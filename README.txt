@@ -1,1 +1,1 @@
-Shamela Modern 0.9.1 — Source-aware reading and index schema probe. Windows verification pending.
+Shamela Modern 0.9.2 — Direct local aya and esnad index readers. Windows verification pending.

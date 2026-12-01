@@ -70,6 +70,8 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'نسخة احتياطية',hint:'حفظ البيانات',icon:Icons.backup_outlined,run:backupResearch),
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
+     (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),
+     (label:'فهرس الأسانيد',hint:'السند والحديث',icon:Icons.account_tree_outlined,run:showIsnadIndex),
      (label:'فحص الفهارس العلمية',hint:'Lucene aya esnad',icon:Icons.storage_outlined,run:showIndexProbe),
      if(readingActive)(label:'فهرس الكتاب المفتوح',hint:'الأبواب',icon:Icons.list_alt,run:showToc),
      if(readingActive)(label:'الانتقال للصفحة المطبوعة',hint:'Ctrl+Shift+G',icon:Icons.numbers,run:jumpPrinted),
@@ -116,7 +118,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Modern 0.9.1',
+     'Shamela Modern 0.9.2',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

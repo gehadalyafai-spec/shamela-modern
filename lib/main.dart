@@ -18,6 +18,7 @@ part 'manuscript.dart';
 part 'navigation_tools.dart';
 part 'science_hub.dart';
 part 'reader_enhancements.dart';
+part 'scientific_indexes.dart';
 
 const root = String.fromEnvironment('SHAMELA_ROOT', defaultValue: r'D:\shamela');
 const green = Color(0xff234b40);
@@ -240,7 +241,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.9.1',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.9.2',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.search,'الوصول السريع — Ctrl+K',ready?showCommandPalette:null),
    action(Icons.home_outlined,'الرئيسية',goHome),
@@ -261,6 +262,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
    navTile('تصنيفات الشاملة القديمة',Icons.account_tree_outlined,legacyGroup(category)!=null&&!home,showLegacyCatalog),
    navTile('المحاضرات المفرغة',Icons.record_voice_over_outlined,!home&&category==lecturesId,()=>browseCollection(lecturesId),count:lectureCount),
    navTile('البحث النصي',Icons.manage_search,false,()=>textSearch()),
+   navTile('فهرس الآيات القرآنية',Icons.menu_book_rounded,false,showVerseIndex),
+   navTile('فهرس الأسانيد',Icons.account_tree_outlined,false,showIsnadIndex),
    navTile('بوابة القرآن والتفسير',Icons.menu_book_outlined,false,()=>showScienceHub('quran')),
    navTile('بوابة الحديث وعلومه',Icons.auto_stories_outlined,false,()=>showScienceHub('hadith')),
    navTile('بوابة اللغة والمعاجم',Icons.translate,false,()=>showScienceHub('language')),

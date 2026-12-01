@@ -53,6 +53,8 @@ extension ScienceHub on _LibraryScreenState{
        TextFormField(initialValue:term,autofocus:true,maxLines:2,decoration:const InputDecoration(labelText:'النص أو العبارة المطلوبة',border:OutlineInputBorder(),prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>term=v),onFieldSubmitted:(_)=>search()),
        Wrap(spacing:12,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
          DropdownButton<String>(value:mode,items:const [DropdownMenuItem(value:'phrase',child:Text('عبارة مرتبة')),DropdownMenuItem(value:'all',child:Text('جميع الكلمات')),DropdownMenuItem(value:'any',child:Text('أي كلمة'))],onChanged:(v){if(v!=null)change(()=>mode=v);}),
+         if(kind=='quran')OutlinedButton(onPressed:()=>showVerseIndex(parent:ctx),child:const Text('فهرس الآيات الأصلي')),
+         if(kind=='hadith')OutlinedButton(onPressed:()=>showIsnadIndex(parent:ctx),child:const Text('فهرس الأسانيد الأصلي')),
          FilterChip(label:const Text('المفضلة فقط'),selected:favoritesFilter,onSelected:(v)=>change(()=>favoritesFilter=v)),
          Text('نطاق البحث: ${ids.length} كتابًا'),
          FilledButton.icon(onPressed:term.trim().isEmpty||ids.isEmpty?null:search,icon:const Icon(Icons.search),label:const Text('فتح البحث المتخصص')),

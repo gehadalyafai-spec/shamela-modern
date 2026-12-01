@@ -23,6 +23,21 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('verse index preserves stored strings and sorts numeric IDs',(){
+    String e(String v)=>base64Encode(utf8.encode(v));
+    final rows=decodeScienceRows('10\t${e('نص')}\t${e('نَصٌّ')}\t${e('رسم')}\n2\t${e('آية')}\t${e('آيَةٌ')}\t${e('رسم آخر')}\nTOTAL\t2\n','aya');
+    expect(rows.rows.map((r)=>r.id),['2','10']);
+    expect(verseDisplay(rows.rows.first,'majma'),'آيَةٌ');
+    expect(rows.total,2);
+  });
+  test('isnad duplicate record identifiers are not collapsed',(){
+    final e=base64Encode(utf8.encode('سند'));
+    final data=decodeScienceRows('711-11\t$e\tMQ==\t\n711-11\t$e\tMg==\t\nTOTAL\t2\n','esnad');
+    expect(data.rows.length,2);
+    expect(data.rows.map((r)=>r.extra),['1','2']);
+    expect(()=>decodeScienceRows('TOTAL\t-1\n','esnad'),throwsFormatException);
+  });
+
   test('explicit source headings preserve exact text and offsets',(){
     final p=parseReaderPage('  <span data-type="title" id="toc-1">بابُ العلم</span><p>النَّص الأصلي &amp; الشرح</p> ');
     expect(p.text,'بابُ العلم\nالنَّص الأصلي & الشرح');
