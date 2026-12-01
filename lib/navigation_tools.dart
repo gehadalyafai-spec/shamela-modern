@@ -43,7 +43,7 @@ extension DesktopNavigation on _LibraryScreenState {
          final entry=entries[i];
          return ListTile(leading:const Icon(Icons.history),title:Text(str(entry['reference'])),onTap:()=>Navigator.pop(d,entry));
        })),
-     ])),actions:[TextButton(onPressed:readingTrail.isEmpty?null:(){setState(()=>readingTrail.clear());change((){});},child:const Text('مسح سجل الجلسة')),TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
+     ])),actions:[TextButton(onPressed:readingTrail.isEmpty?null:(){refreshState(()=>readingTrail.clear());change((){});},child:const Text('مسح سجل الجلسة')),TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
    })));
    if(!mounted||result==null)return;
    final book=byId[result['book']];if(book!=null)await openBook(book,targetPage:result['page'] as int);
@@ -112,7 +112,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Modern 0.8.1',
+     'Shamela Modern 0.8.2',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

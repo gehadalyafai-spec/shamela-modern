@@ -43,7 +43,7 @@ exit /b 0
 if not exist "test" mkdir "test"
 copy /Y "..\checks\manuscript_test.dart" "test\manuscript_test.dart" >nul
 if errorlevel 1 goto failed
-call flutter analyze --no-fatal-infos --no-fatal-warnings lib test\manuscript_test.dart
+call flutter analyze --no-fatal-infos lib test\manuscript_test.dart
 if errorlevel 1 goto failed
 call flutter test test\manuscript_test.dart
 if errorlevel 1 goto failed

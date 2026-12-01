@@ -266,7 +266,7 @@ extension CatalogAudit on _LibraryScreenState {
             if(!ctx.mounted)return;
             change((){for(int i=0;i<batch.length;i++){final b=batch[i];status[b['book_id'] as int]=flags[i];if(!flags[i])missing.add(b);}done+=batch.length;});
           }
-          if(mounted)setState(()=>localFileStatus.addAll(status));
+          refreshState(()=>localFileStatus.addAll(status));
         }catch(e){if(ctx.mounted)change(()=>problem=str(e));}
         finally{if(ctx.mounted)change(()=>busy=false);}
       }

@@ -90,7 +90,7 @@ extension Manuscripts on _LibraryScreenState {
               'saved':saved,'projects':projects,'searchHistory':searchHistory,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,
             })]);
           }catch(_){if(before==null){project.remove('draft');}else{project['draft']=before;}rethrow;}
-          if(mounted)setState((){});
+          refreshState((){});
         },
       ))));
     }catch(e){notice('تعذر فتح محرر البحث: $e');}

@@ -136,7 +136,7 @@ extension AdvancedSearch on _LibraryScreenState {
             final payload=jsonEncode({'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont});
             // Commit to SQLite first; do not alter UI state if writing fails.
             profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[payload]);
-            setState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);});
+            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);});
             change((){loaded=null;message='تم الدمج بنجاح. أضيفت $added فائدة دون حذف المحفوظات الموجودة.';});
           }catch(e){change(()=>message='تعذر الدمج: $e');}
         },child:const Text('دمج البيانات')),

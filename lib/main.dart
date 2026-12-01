@@ -156,7 +156,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
      })]);
    }catch(e){profileError='تعذر حفظ البيانات الشخصية: $e';}
  }
- void setting(VoidCallback change){setState(change);persist();}
+ // State updates from extension-based tools must enter through this State member.
+ void refreshState(VoidCallback change){if(mounted)setState(change);}
+ void setting(VoidCallback change){if(!mounted)return;refreshState(change);persist();}
  void notice(String text){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(text)));}
  int? get bookId=>selected?['book_id'] as int?;
  int? get currentPageId=>pages.isEmpty?null:pages[pos]['id'] as int?;
@@ -271,7 +273,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.8.1',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.8.2',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.search,'الوصول السريع — Ctrl+K',ready?showCommandPalette:null),
    action(Icons.home_outlined,'الرئيسية',goHome),

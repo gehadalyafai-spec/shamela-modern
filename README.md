@@ -79,3 +79,8 @@ Run `Check-Desktop.cmd` (or `Check-Desktop.cmd "E:\\shamela"`) to prepare depend
 - No additional runtime dependencies, no data mutations in source library. Source delimiter checks performed; Flutter analysis and Windows interaction tests pending.
 
 The local check suite now includes six tests, including normalized Arabic command ranking. Tests are not yet executed on Windows.
+
+## 0.8.2 — Analyzer cleanup
+- Windows user report on 0.8.1: all six tests passed; four invalid_use_of_protected_member warnings from extension methods calling State.setState.
+- Route those four updates through a mounted-aware instance member of the State subclass. No lint suppression; local check now treats analyzer warnings as failures (informational lints remain nonfatal).
+- No dependency changes or database modifications. The patched version still requires local verification.
