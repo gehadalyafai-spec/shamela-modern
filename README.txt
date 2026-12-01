@@ -1,1 +1,1 @@
-Shamela Modern 0.6.1 — original local book covers. See README.md. Windows build pending.
+Shamela Modern 0.7.0 — Local PDF comparison. See README.md; native build pending.

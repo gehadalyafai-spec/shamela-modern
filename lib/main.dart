@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart' as pdfx;
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:sqlite3/sqlite3.dart' hide Row;
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
@@ -11,8 +13,9 @@ import 'package:html/parser.dart' as html;
 part 'workspace.dart';
 part 'research_tools.dart';
 part 'advanced_search.dart';
+part 'scanned_reader.dart';
 
-const root = r'D:\shamela';
+const root = String.fromEnvironment('SHAMELA_ROOT', defaultValue: r'D:\shamela');
 const green = Color(0xff234b40);
 const paper = Color(0xfff8f5ed);
 String path(String suffix) => '$root\\$suffix';
@@ -115,7 +118,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
    try{
      final base=Platform.environment['LOCALAPPDATA']??Directory.systemTemp.path;
      final folder=Directory('$base\\ShamelaModern');folder.createSync(recursive:true);
-     profile=sqlite3.open('${folder.path}\\profile.db');
+     final normalized=root.replaceAll('/','\\').replaceFirst(RegExp(r'\\+$'),'').toLowerCase();
+     var suffix='';
+     if(normalized!=r'd:\shamela'){
+       var h=2166136261;
+       for(final c in normalized.codeUnits){h=((h^c)*16777619)&0xffffffff;}
+       suffix='-${h.toRadixString(16)}';
+     }
+     profile=sqlite3.open('${folder.path}\\profile$suffix.db');
      profile!.execute('CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
      final rows=profile!.select('SELECT data FROM preferences WHERE id=1');
      if(rows.isEmpty)return;
@@ -258,7 +268,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.6.1',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.7.0',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.home_outlined,'الرئيسية',goHome),
    action(Icons.local_library_outlined,'تصفح المكتبة',()=>browse(category)),
@@ -334,6 +344,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        OutlinedButton.icon(onPressed:showVisualLibrary,icon:const Icon(Icons.grid_view),label:Text('رفوف الكتب • ${coverIds.length} غلاف أصلي')),
        OutlinedButton.icon(onPressed:restoreResearchBackup,icon:const Icon(Icons.restore),label:const Text('استيراد نسخة احتياطية')),
        OutlinedButton.icon(onPressed:backupResearch,icon:const Icon(Icons.backup_outlined),label:const Text('نسخة احتياطية')),
+       OutlinedButton.icon(onPressed:showScanLibrary,icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('الكتب المصورة')),
        OutlinedButton.icon(onPressed:showLibraryAudit,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص اكتمال المكتبة')),
        OutlinedButton.icon(onPressed:showAuthorIndex,icon:const Icon(Icons.people_outline),label:const Text('فهرس المؤلفين')),
      ]),
@@ -448,6 +459,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        action(Icons.notes_outlined,'الحواشي',loading||body.isEmpty?null:showFootnotes),
        action(Icons.compare_arrows,'مقارنة مع كتاب آخر',loading||body.isEmpty?null:showComparison),
        action(Icons.info_outline,'بيانات الكتاب',showBookDetails),
+       action(Icons.picture_as_pdf_outlined,'عرض المصورة بجانب النص',()=>showScannedBook(selected!)),
        action(Icons.find_in_page_outlined,'بحث في الصفحة',loading||body.isEmpty?null:findOnPage),
        action(Icons.copy_outlined,'نسخ النص مع المصدر',body.isEmpty?null:() async {await Clipboard.setData(ClipboardData(text:'$body\n\n${selected!['book_name']} — ${selected!['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}'));if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم نسخ النص مع المصدر')));}),
      ])),

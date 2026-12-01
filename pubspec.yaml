@@ -1,14 +1,16 @@
 name: shamela_modern
 description: Unofficial read-only Shamela desktop prototype.
 publish_to: 'none'
-version: 0.6.1+10
+version: 0.7.0+11
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
   sqlite3: 2.9.4
   html: 0.15.7
+  pdfrx: '>=2.4.8 <3.0.0'
+  file_selector: ^1.1.0
 flutter:
   uses-material-design: true
   assets:

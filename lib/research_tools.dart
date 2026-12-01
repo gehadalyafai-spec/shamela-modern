@@ -95,6 +95,7 @@ extension ResearchTools on _LibraryScreenState {
       if(pdf.isEmpty)const Text('لا توجد ملفات PDF مسجلة في هذا السجل (قد يوجد غلاف فقط).'),
       for(final file in pdf)SelectableText(file),
       if(pdf.isNotEmpty)const Text('هذه مسارات مسجلة في الفهرس، وليست روابط تنزيل مؤكدة.'),
+      OutlinedButton.icon(onPressed:()=>showScannedBook(book,parent:dialog),icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('اختيار مصورة محلية وعرضها بجانب النص')),
       if(related.isNotEmpty)...[const Divider(),const Text('كتب ضمن المجموعة نفسها في الفهرس',style:TextStyle(fontWeight:FontWeight.bold)),for(final b in related)ListTile(title:Text(str(b['book_name'])),subtitle:Text(str(b['author_name'])),onTap:(){Navigator.pop(dialog);openBook(b);})],
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))])));
   }
