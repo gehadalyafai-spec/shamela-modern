@@ -69,3 +69,6 @@ git pull
 - Project-local ordered headings, researcher paragraphs and immutable snapshots of saved quotations with citation; reorder, delete, edit author-written blocks, preview and copy. Export current draft as native DOCX, HTML or TXT; print HTML to PDF using browser, not direct PDF generation.
 - Explicit local save writes project JSON transactionally as a single SQLite statement, keeps unsaved changes on write failure, prompts before closing, and includes drafts in existing JSON backup. Import validates block shape and separates conflicting same-ID project drafts instead of silently discarding them. Source library stays read-only. References are deduplicated exact citation strings, not full bibliographic normalization.
 - No new dependencies. Windows Flutter build, file dialog and export opening remain to be tested. No GitHub Actions.
+
+### Local verification
+Run `Check-Desktop.cmd` (or `Check-Desktop.cmd "E:\\shamela"`) to prepare dependencies, run Dart analysis on lib and the manuscript test, and execute five draft/export tests. No GitHub Actions. Tests are added but have not been executed here because Flutter/Dart is unavailable. Existing generated starter tests are not run.

@@ -4,7 +4,7 @@ part of 'main.dart';
 bool validDraft(Object? data){
   if(data==null)return true;
   if(data is! List||data.length>10000)return false;
-  return data.every((x)=>x is Map&&['heading','text','quote'].contains(x['kind'])&&x['text'] is String&&(x['kind']!='quote'||x['citation'] is String));
+  return data.every((x)=>x is Map&&['heading','text','quote'].contains(x['kind'])&&x['text'] is String&&str(x['text']).trim().isNotEmpty&&(x['kind']!='quote'||(x['citation'] is String&&str(x['citation']).trim().isNotEmpty)));
 }
 List<Map<String,dynamic>> draftBlocks(Map<String,dynamic> project){
   final value=project['draft'];
@@ -79,6 +79,7 @@ extension Manuscripts on _LibraryScreenState {
       await showDialog<void>(context:parent??context,barrierDismissible:false,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ManuscriptEditor(
         project:project,initial:blocks,quotes:quotes,allQuotes:saved.map((b)=>Map<String,dynamic>.from(b)).toList(),
         save:(next){
+          if(!validDraft(next))throw const FormatException('بنية المسودة غير صالحة');
           if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
           if(!projects.contains(project))throw StateError('المشروع غير موجود');
           final before=project['draft'];
@@ -104,7 +105,7 @@ class _ManuscriptEditor extends StatefulWidget{
 }
 class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   late List<Map<String,dynamic>> blocks;
-  bool dirty=false,preview=false;
+  bool dirty=false,preview=false,closing=false;
   int selected=-1;
   @override void initState(){super.initState();blocks=widget.initial.map((x)=>Map<String,dynamic>.from(x)).toList();}
   void notify(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
@@ -114,14 +115,20 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     catch(e){notify('تعذر حفظ المسودة: $e');return false;}
   }
   Future<void> close()async{
+    if(closing)return;
     if(!dirty){Navigator.pop(context);return;}
+    closing=true;
     final decision=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:const Text('تغييرات غير محفوظة'),content:const Text('هل تريد حفظ المسودة قبل الإغلاق؟'),actions:[
       TextButton(onPressed:()=>Navigator.pop(d,'cancel'),child:const Text('إلغاء')),
       TextButton(onPressed:()=>Navigator.pop(d,'discard'),child:const Text('تجاهل التغييرات')),
       FilledButton(onPressed:()=>Navigator.pop(d,'save'),child:const Text('حفظ وإغلاق')),
     ]));
     if(!mounted)return;
-    if(decision=='discard'||(decision=='save'&&saveNow()))Navigator.pop(context);
+    closing=false;
+    if(decision=='discard'||(decision=='save'&&saveNow())){
+      setState(()=>dirty=false);
+      Navigator.pop(context);
+    }
   }
   Future<void> editBlock(String kind,{int? index})async{
     String text=index==null?'':str(blocks[index]['text']);
@@ -130,7 +137,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       FilledButton(onPressed:(){if(text.trim().isNotEmpty)Navigator.pop(d,text.trim());},child:const Text('اعتماد')),
     ])));
     if(value==null||!mounted)return;
-    update((){if(index==null){final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':kind,'text':value});selected=at;}else{blocks[index]['text']=value;selected=index;}});
+    update((){if(index==null){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':kind,'text':value});selected=at;}else{blocks[index]['text']=value;selected=index;}});
   }
   Future<void> insertQuote()async{
     String q='';bool all=widget.quotes.isEmpty;
@@ -144,7 +151,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء'))]);
     })));
     if(choice==null||!mounted)return;
-    update((){final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':'quote','text':str(choice['text']),'citation':str(choice['citation']),'book':choice['book'],'pageId':choice['pageId']});selected=at;});
+    update((){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':'quote','text':str(choice['text']),'citation':str(choice['citation']),'book':choice['book'],'pageId':choice['pageId']});selected=at;});
   }
   void move(int index,int delta){
     final target=index+delta;if(target<0||target>=blocks.length)return;

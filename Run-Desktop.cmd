@@ -10,6 +10,7 @@ if not exist "desktop\windows\CMakeLists.txt" (
   if errorlevel 1 goto failed
 )
 copy /Y "pubspec.yaml" "desktop\pubspec.yaml" >nul
+if errorlevel 1 goto failed
 copy /Y "lib\main.dart" "desktop\lib\main.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\workspace.dart" "desktop\lib\workspace.dart" >nul
@@ -24,6 +25,7 @@ copy /Y "lib\manuscript.dart" "desktop\lib\manuscript.dart" >nul
 if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
+if errorlevel 1 goto failed
 copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul
@@ -31,8 +33,19 @@ if errorlevel 1 goto failed
 cd desktop
 call flutter pub get
 if errorlevel 1 goto failed
+if "%SHAMELA_CHECK_ONLY%"=="1" goto checks
 call flutter run -d windows "--dart-define=SHAMELA_ROOT=%SHAMELA_ROOT%"
 if errorlevel 1 goto failed
+exit /b 0
+:checks
+if not exist "test" mkdir "test"
+copy /Y "..\checks\manuscript_test.dart" "test\manuscript_test.dart" >nul
+if errorlevel 1 goto failed
+call flutter analyze --no-fatal-infos --no-fatal-warnings lib test\manuscript_test.dart
+if errorlevel 1 goto failed
+call flutter test test\manuscript_test.dart
+if errorlevel 1 goto failed
+echo Source analysis and manuscript tests passed.
 exit /b 0
 :failed
 echo Build or launch failed. Copy the terminal error and send it for diagnosis.
