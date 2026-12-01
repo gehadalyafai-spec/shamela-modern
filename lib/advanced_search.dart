@@ -38,6 +38,7 @@ extension AdvancedSearch on _LibraryScreenState {
     final groups=<int,List<int>>{};
     for(final b in books){final id=b['book_id'] as int,c=b['book_category'];if(c is int)(groups[c]??=[]).add(id);}
     final lectureIds=books.where((b)=>b['book_type']==6).map((b)=>b['book_id'] as int).toList();
+    final legacyMembers=<int,List<int>>{for(final g in _legacyGroups.where((g)=>g.available))g.id:books.where(g.matches).map((b)=>b['book_id'] as int).toList()};
     return showDialog<Set<int>>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       final rows=books.where((b)=>(!selectedOnly||ids.contains(b['book_id']))&&inCategory(b,cat)&&norm('${b['book_name']} ${b['author_name']}').contains(norm(q.trim()))).toList();
       Widget collection(String label,List<int> members){
@@ -58,7 +59,7 @@ extension AdvancedSearch on _LibraryScreenState {
             collection('المحاضرات المفرغة',lectureIds),
             for(final c in categories)collection(str(c['category_name']),groups[c['category_id']]??<int>[]),
             const Divider(),const Padding(padding:EdgeInsets.all(8),child:Text('مجموعات الشاملة القديمة (مطابقة أو تقريبية)')),
-            for(final g in _legacyGroups.where((g)=>g.available))collection(g.name,books.where(g.matches).map((b)=>b['book_id'] as int).toList()),
+            for(final g in _legacyGroups.where((g)=>g.available))collection(g.name,legacyMembers[g.id]??<int>[]),
           ])),
           const VerticalDivider(width:20),
           Expanded(child:Column(children:[
@@ -117,9 +118,13 @@ extension AdvancedSearch on _LibraryScreenState {
             int added=0;
             for(final raw in data['saved'] as List){
               final x=Map<String,dynamic>.from(raw as Map);
-              final same=mergedSaved.any((p)=>p['book']==x['book']&&p['pageId']==x['pageId']&&p['text']==x['text']&&str(p['note'])==str(x['note'])&&str(p['title'])==str(x['title']));
-              if(same)continue;
-              x['projects']=membership(x).where(mapping.containsKey).map((id)=>mapping[id]!).toList();
+              final same=mergedSaved.indexWhere((p)=>p['book']==x['book']&&p['pageId']==x['pageId']&&p['text']==x['text']&&str(p['note'])==str(x['note'])&&str(p['title'])==str(x['title']));
+              final links=membership(x).where(mapping.containsKey).map((id)=>mapping[id]!).toSet();
+              if(same>=0){
+                mergedSaved[same]['projects']={...membership(mergedSaved[same]),...links}.toList();
+                continue;
+              }
+              x['projects']=links.toList();
               mergedSaved.add(x);added++;
             }
             final fav={...favorites,...(data['favorites'] as List).whereType<int>()};
