@@ -133,7 +133,7 @@ extension AdvancedSearch on _LibraryScreenState {
             for(final entry in (data['pageRefs'] as Map).entries){final key=int.tryParse(str(entry.key));if(key!=null&&entry.value is int)refs.putIfAbsent(key,()=>entry.value as int);}
             final history={...searchHistory,...(data['searchHistory'] as List).whereType<String>()}.take(20).toList();
             final last={...recent,...(data['recent'] as List).whereType<int>()}.where(byId.containsKey).take(12).toList();
-            final payload=jsonEncode({'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont});
+            final payload=jsonEncode({'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences});
             // Commit to SQLite first; do not alter UI state if writing fails.
             profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[payload]);
             refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);});

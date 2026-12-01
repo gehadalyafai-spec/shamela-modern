@@ -110,7 +110,7 @@ extension ResearchTools on _LibraryScreenState {
     ])),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(dialog),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
       change((){busy=true;message='';});
       try{final f=File(filename.trim());if(!f.path.toLowerCase().endsWith('.json'))throw Exception('امتداد الملف يجب أن يكون JSON');
-        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing}});
+        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
         await f.create(exclusive:true);await f.writeAsString(payload,flush:true);if(ctx.mounted)change(()=>message='تم حفظ النسخة: ${f.path}');
       }catch(e){if(ctx.mounted)change(()=>message='تعذر الحفظ: $e');}finally{if(ctx.mounted)change(()=>busy=false);}
     },child:const Text('حفظ النسخة'))]))));
@@ -167,7 +167,7 @@ extension ResearchTools on _LibraryScreenState {
             itemCount:rows.length,itemBuilder:(_,i){
               final book=rows[i],id=book['book_id'] as int,isChosen=wide&&chosen?['book_id']==id;
               return Material(color:surface,borderRadius:BorderRadius.circular(10),child:InkWell(borderRadius:BorderRadius.circular(10),onTap:(){if(wide){change(()=>selectedId=id);}else{open(book);}},onDoubleTap:wide?()=>open(book):null,child:AnimatedContainer(
-                duration:const Duration(milliseconds:160),decoration:BoxDecoration(border:Border.all(color:isChosen?accent:line,width:isChosen?1.7:1),borderRadius:BorderRadius.circular(10)),padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                duration:studioDuration(160),decoration:BoxDecoration(border:Border.all(color:isChosen?accent:line,width:isChosen?1.7:1),borderRadius:BorderRadius.circular(10)),padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                   Expanded(child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[canvas,active]),borderRadius:BorderRadius.circular(7)),child:coverArt(book))),
                   const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,color:ink)),
                   Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11)),
@@ -183,7 +183,7 @@ extension ResearchTools on _LibraryScreenState {
           if(!wide)return panel;
           return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Expanded(child:panel),const SizedBox(width:12),
-            SizedBox(width:310,child:Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:AnimatedSwitcher(duration:const Duration(milliseconds:180),child:chosen==null?const Center(key:ValueKey('empty'),child:Text('اختر كتابًا')):SingleChildScrollView(key:ValueKey(chosen['book_id']),padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            SizedBox(width:310,child:Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:AnimatedSwitcher(duration:studioDuration(180),child:chosen==null?const Center(key:ValueKey('empty'),child:Text('اختر كتابًا')):SingleChildScrollView(key:ValueKey(chosen['book_id']),padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               Text('بطاقة المصدر',style:TextStyle(color:accent,fontWeight:FontWeight.w700,fontSize:12)),const SizedBox(height:12),
               Center(child:InkWell(onTap:coverIds.contains(chosen['book_id'])?()=>showCover(chosen,parent:ctx):null,child:SizedBox(width:145,height:202,child:coverArt(chosen)))),
               const SizedBox(height:14),Text(str(chosen['book_name']),style:TextStyle(color:ink,fontSize:21,fontWeight:FontWeight.w700,height:1.4)),

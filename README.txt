@@ -1,1 +1,1 @@
-Shamela Studio 0.13.1 — Author directory analyzer cleanup. Windows verification pending.
+Shamela Studio 0.14.0 — Personalization, startup and optional session restore. Windows verification pending.

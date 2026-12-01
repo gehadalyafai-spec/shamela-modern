@@ -49,6 +49,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
  bool readerInspector=false;
  String readerInspectorTab='toc';
  double readerMeasure=780;
+ String studioPaletteId='heritage';
+ bool studioMotion=true,studioDense=false,restoreSession=false;
+ int startupStage=0;
+ bool initializing=false;
  int? studioPreviewId;
  final studioCategoryFilter=<int>{};
  final expandedStudioGroups=<String>{'القرآن وعلومه'};
@@ -123,6 +127,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(state['fontSize'] is num)size=(state['fontSize'] as num).clamp(16,44).toDouble();
      if(state['spacing'] is num)spacing=(state['spacing'] as num).clamp(1.4,2.4).toDouble();
      if(['Traditional Arabic','Arial','Tahoma'].contains(state['font']))readerFont=state['font'] as String;
+     final prefs=StudioPreferences.fromJson(state['studio']);
+     studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
+     railCollapsed=prefs.railCollapsed;studioCatalogWidth=prefs.catalogWidth;readerMeasure=prefs.readerMeasure;readerInspector=prefs.inspector;formatHeadings=prefs.headings;
+     if(restoreSession)tabs.addAll(prefs.tabs.where(byId.containsKey));
    }catch(e){profileWritable=false;profileError='تعذر تحميل البيانات الشخصية: $e';}
  }
  void persist(){
@@ -131,7 +139,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(profile==null){if(profileError.isEmpty)profileError='التخزين المحلي غير متاح';return;}
      profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({
        'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
-       'saved':saved,'projects':projects,'searchHistory':searchHistory,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,
+       'saved':saved,'projects':projects,'searchHistory':searchHistory,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences,
      })]);
    }catch(e){profileError='تعذر حفظ البيانات الشخصية: $e';}
  }
@@ -145,14 +153,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
  @override void initState(){super.initState(); init();}
  Future<void> init() async {
+  if(initializing||ready)return;
+  refreshState((){initializing=true;startup='';startupStage=0;});
   try {
    final db=sqlite3.open(path(r'database\master.db'),mode:OpenMode.readOnly);
    try {books=db.select('SELECT b.book_id, b.book_name, b.book_category, b.main_author, b.group_id, b.cover_ondisk, b.pdf_ondisk, a.author_name, a.death_text, a.death_number, b.book_type, b.printed, b.pdf_links, b.major_ondisk FROM book b LEFT JOIN author a ON a.author_id=b.main_author ORDER BY b.book_name').map((r)=>Map<String,Object?>.from(r)).toList();categories=db.select('SELECT category_id,category_name FROM category ORDER BY category_order').map((r)=>Map<String,Object?>.from(r)).toList();} finally {db.dispose();}
+   refreshState(()=>startupStage=1);
    final directJava=File(path(r'app\win\64\jre\2\bin\java.exe')); final directJar=File(path(r'app\lucene\2\lucene-core-10.4.0.jar'));
    if(await directJava.exists())java=directJava.path;
    if(await directJar.exists())jars=directJar.parent.path;
    if(java==null || jars==null){await for(final item in Directory(path('app')).list(recursive:true,followLinks:false)){if(item is File){final name=item.uri.pathSegments.last.toLowerCase();if(name=='java.exe')java??=item.path;if(name=='lucene-core-10.4.0.jar')jars??=item.parent.path;}if(java!=null&&jars!=null)break;}}
    if(java==null||jars==null)throw Exception('لم يتم العثور على Java أو Lucene 10.4.0');
+   refreshState(()=>startupStage=2);
    bridge=await Directory.systemTemp.createTemp('shamela_modern_'); final data=await rootBundle.load('bridge/PageReader.class'); await File('${bridge!.path}\\PageReader.class').writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes));
    try {
      final packed=await rootBundle.loadString('bridge/ResearchReader.class.gz.b64');
@@ -168,14 +180,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
      await File('${bridge!.path}\\ScopedReader.class').writeAsBytes(bytes);
      scopedReady=researchReady;
    }catch(e){scopedError='تعذر تجهيز البحث المتقدم: $e';}
+   refreshState(()=>startupStage=3);
    for(final b in books){byId[b['book_id'] as int]=b;}
    initCovers();
    restoreProfile();
    final totals=<int,int>{};
    for(final b in books){final id=b['book_category'];if(id is int)totals[id]=(totals[id]??0)+1;}
    categories.removeWhere((c)=>c['category_name']=='#'&&(totals[c['category_id']]??0)==0);
-   if(mounted)setState((){counts=totals;ready=true;});
+   if(mounted){
+     setState((){counts=totals;ready=true;startupStage=4;});
+     if(restoreSession&&tabs.isNotEmpty&&recent.isNotEmpty){final last=byId[recent.first];if(last!=null&&tabs.contains(recent.first))await openBook(last);}
+   }
   }catch(e){if(mounted)setState(()=>startup='$e');}
+  finally{if(mounted)refreshState(()=>initializing=false);}
  }
  Future<void> openBook(Map<String,Object?> b,{int? targetPage,String? searchTerm}) async {
   if(!ready)return;
@@ -191,14 +208,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  @override void dispose(){searchController.dispose();coverDatabase?.dispose();coverCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
- Color get canvas=>night?const Color(0xff17191e):const Color(0xfff5f2eb);
- Color get surface=>night?const Color(0xff1e2127):const Color(0xfffcfaf6);
- Color get ink=>night?const Color(0xffe9eaf0):const Color(0xff202e2b);
- Color get muted=>night?const Color(0xffa6acb9):const Color(0xff6e756b);
- Color get line=>night?const Color(0xff343842):const Color(0xffe2ddd2);
- Color get accent=>night?const Color(0xff9fceb0):const Color(0xff326b54);
- Color get readerPaper=>night?const Color(0xff202925):tone==1?Colors.white:const Color(0xfffaf6eb);
- Color get active=>night?const Color(0xff2b3835):const Color(0xffe5ece5);
+ StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
+ Color get canvas=>night?palette.darkCanvas:palette.canvas;
+ Color get surface=>night?palette.darkSurface:palette.surface;
+ Color get ink=>night?const Color(0xffe9eaf0):palette.ink;
+ Color get muted=>night?const Color(0xffa6acb9):palette.muted;
+ Color get line=>night?const Color(0xff343842):palette.line;
+ Color get accent=>night?palette.darkAccent:palette.accent;
+ Color get readerPaper=>night?palette.darkPaper:tone==1?Colors.white:palette.paper;
+ Color get active=>night?palette.darkActive:palette.active;
  List<Map<String,Object?>> get filtered {
    final q=norm(query.trim());
    final rows=books.where((b)=>(!favoritesOnly||favorites.contains(b['book_id']))&&inCategory(b,category)&&(studioCategoryFilter.isEmpty||studioCategoryFilter.contains(b['book_category']))&&(!localOnly||catalogLocal(b))&&norm('${b['book_name']} ${b['author_name']}').contains(q)).toList();
@@ -223,14 +241,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(detail!=null)Text(detail,style:TextStyle(fontSize:12,color:muted)),
  ]);
  @override Widget build(BuildContext context){
-   return Theme(data:studioTheme(),child:CallbackShortcuts(bindings:desktopShortcuts(),child:Focus(autofocus:true,child:Scaffold(
+   return AnimatedTheme(data:studioTheme(),duration:studioDuration(180),child:CallbackShortcuts(bindings:desktopShortcuts(),child:Focus(autofocus:true,child:Scaffold(
      key:studioScopeKey,backgroundColor:canvas,body:SafeArea(child:LayoutBuilder(builder:(ctx,bounds){
        final compact=railCollapsed||bounds.maxWidth<1060;
        return Padding(padding:const EdgeInsets.all(10),child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-         if(!focus)...[SizedBox(width:compact?62:240,child:studioRail(compact)),const SizedBox(width:10)],
+         if(!focus&&ready)...[SizedBox(width:compact?62:240,child:studioRail(compact)),const SizedBox(width:10)],
          Expanded(child:Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),clipBehavior:Clip.antiAlias,child:Column(children:[
-           studioHeader(),
-           Expanded(child:!ready?Center(child:startup.isEmpty?const CircularProgressIndicator():SelectableText('تعذر تهيئة المكتبة:\n$startup')):home?studioHome():studioWorkArea()),
+           if(ready)studioHeader(),
+           Expanded(child:!ready?studioStartup():home?studioHome():studioWorkArea()),
          ]))),
        ]));
      })),
@@ -316,14 +334,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
  void closeStudioTab(int id){
    final activeBook=id==bookId,index=tabs.indexOf(id);
    if(index<0)return;
-   refreshState(()=>tabs.remove(id));
+   setting(()=>tabs.remove(id));
    if(activeBook){
      if(tabs.isNotEmpty){openBook(byId[tabs[index.clamp(0,tabs.length-1).toInt()]]!);}
      else{ticket++;refreshState((){selected=null;pages=[];tocRows=[];body='';error='';loading=false;home=true;focus=false;});}
    }
  }
  Widget tabStrip()=>Container(color:canvas,height:46,child:Row(children:[
-   Expanded(child:ReorderableListView.builder(scrollDirection:Axis.horizontal,buildDefaultDragHandles:false,padding:const EdgeInsets.symmetric(horizontal:6,vertical:4),itemCount:tabs.length,onReorderItem:(oldIndex,newIndex)=>refreshState(()=>studioReorder(tabs,oldIndex,newIndex)),itemBuilder:(ctx,i){
+   Expanded(child:ReorderableListView.builder(scrollDirection:Axis.horizontal,buildDefaultDragHandles:false,padding:const EdgeInsets.symmetric(horizontal:6,vertical:4),itemCount:tabs.length,onReorderItem:(oldIndex,newIndex)=>setting(()=>studioReorder(tabs,oldIndex,newIndex)),itemBuilder:(ctx,i){
      final id=tabs[i],b=byId[id]!,chosen=id==bookId;
      return Container(key:ValueKey(id),margin:const EdgeInsetsDirectional.only(end:4),decoration:BoxDecoration(color:chosen?surface:canvas,border:Border.all(color:chosen?accent:line),borderRadius:BorderRadius.circular(7)),child:Row(mainAxisSize:MainAxisSize.min,children:[
        ReorderableDragStartListener(index:i,child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Icon(Icons.drag_indicator,size:15,color:muted))),

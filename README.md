@@ -140,3 +140,8 @@ Design follow-up: custom compact top-centered command palette with book/action t
 
 ## 0.13.1 — Author directory analyzer cleanup
 - Remove the redundant null assertion and null-aware access in the author directory after Dart flow promotion, at the two lines reported by the user's analyzer. No behavior or dependency changes. Windows analyzer and the existing 20 tests still need local verification.
+
+## 0.14.0 — Studio personalization and startup
+- Three complete color palettes (heritage, research, manuscript), light/dark modes, preview before applying, density, motion, reading typeface/size/line spacing/paper and layout controls. Settings apply only on explicit confirmation. Reset restores appearance defaults without deleting research.
+- StudioPreferences validates/clamps restored values and preserves optional session tabs. The new settings are included in every profile JSON write, including manuscript save and backup merge; backup export records them while merge intentionally keeps current settings. Existing profile schema unchanged. Session resume is opt-in and restores the last book only if it was among open tabs.
+- Startup shows actual initialization stages, failure details and copy diagnostics. Motion option controls theme and shelf transitions. No native window acrylic, no new dependencies, no original library DB writes or GitHub Actions. Added preference round-trip test (21 authored tests). Static review only; Windows analyzer and tests pending.

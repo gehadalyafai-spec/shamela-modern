@@ -24,6 +24,20 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('studio preferences round trip and validate old or malformed data',(){
+    final defaults=StudioPreferences.fromJson(null);
+    expect(defaults.palette,'heritage');
+    expect(defaults.restoreSession,isFalse);
+    final prefs=StudioPreferences.fromJson({'palette':'research','dense':true,'motion':false,'restoreSession':true,'tabs':[12,12,-1,14,'15'],'catalogWidth':999,'readerMeasure':1});
+    expect(prefs.tabs,[12,14]);
+    expect(prefs.catalogWidth,680);
+    expect(prefs.readerMeasure,600);
+    expect(prefs.motion,isFalse);
+    expect(StudioPreferences.fromJson(prefs.toJson()).toJson(),prefs.toJson());
+    expect(StudioPreferences.fromJson({'palette':'invalid','readerMeasure':double.nan}).readerMeasure,780);
+    expect(StudioPreferences.fromJson({'palette':'invalid'}).palette,'heritage');
+  });
+
   test('author directory groups exact IDs even for identical names',(){
     final books=<Map<String,Object?>>[
       {'book_id':1,'main_author':12,'author_name':'محمد'},
