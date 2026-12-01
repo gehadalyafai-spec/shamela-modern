@@ -102,7 +102,7 @@ extension ResearchTools on _LibraryScreenState {
     final stamp=DateTime.now().millisecondsSinceEpoch;
     String filename='$dir\\Shamela-backup-$stamp.json',message='';bool busy=false;
     await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('نسخة احتياطية لبيانات الباحث'),content:SizedBox(width:580,child:Column(mainAxisSize:MainAxisSize.min,children:[
-      const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات ومواضع القراءة والإعدادات. لا تشمل قاعدة الكتب. الاستعادة الآلية غير متاحة بعد.'),
+      const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات ومواضع القراءة والإعدادات. لا تشمل قاعدة الكتب. يمكن استيرادها ودمجها من الصفحة الرئيسية دون حذف المحفوظات الحالية.'),
       TextFormField(initialValue:filename,enabled:!busy,decoration:const InputDecoration(labelText:'مسار النسخة الاحتياطية'),onChanged:(v)=>filename=v),
       if(message.isNotEmpty)SelectableText(message),
     ])),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(dialog),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{

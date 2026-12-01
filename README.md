@@ -47,3 +47,9 @@ git pull
 - Native DOCX export using standard Dart ZIP/XML, HTML/TXT remain supported; JSON research backup export only (no restore yet).
 - Book details parse pdf_links JSON, distinguish cover-only records, expose related group and associated authors. PDF paths are metadata only; no embedded viewer or automatic download.
 - No added dependencies, no source database changes. Delimiter and SQLite schema checks; Windows build and DOCX opening pending.
+
+## 0.6.0 — Search scopes and research backup import
+- Multi-select actual book IDs from scientific categories, authors via book search, old compatibility collections, favorite books, or individual titles. Scope applies at Lucene query time (not just loaded-result filtering), with exact total and up to 500 hits, subject to runtime validation. Optional exclusion of any entered word. Works on body/title indexes via same existing analyzer approximation; not morphological search.
+- ScopedReader.java extends the existing read-only helper; locally compiled using javac --release 17. New gzip/base64 helper is copied by launcher. Scope files are private temporary files. Existing reader and previous global and single-book search paths preserved.
+- Backup import validates v1 JSON format, merges projects, saved quotations, favorites and previously absent reading positions, preserves existing settings and notes. Preview and explicit confirmation before committing SQLite changes. No library database changes.
+- No new dependencies or CI. Java compilation and source delimiter checks performed. Real Lucene 10.4 indexes and Windows Flutter build not available here. Original cover.db not provided; authentic covers and embedded PDF viewer remain pending.

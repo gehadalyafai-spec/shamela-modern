@@ -1,1 +1,1 @@
-Shamela Modern 0.5.0 — Run Run-Desktop.cmd. See README.md for features and test status.
+Shamela Modern 0.6.0 — Multi-scope search and backup import. Run Run-Desktop.cmd; Windows integration testing pending.

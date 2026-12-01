@@ -14,10 +14,14 @@ copy /Y "lib\workspace.dart" "desktop\lib\workspace.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\research_tools.dart" "desktop\lib\research_tools.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\advanced_search.dart" "desktop\lib\advanced_search.dart" >nul
 if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
 copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
+if errorlevel 1 goto failed
+copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul
+if errorlevel 1 goto failed
 cd desktop
 call flutter pub get
 if errorlevel 1 goto failed

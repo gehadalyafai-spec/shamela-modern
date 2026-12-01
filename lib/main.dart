@@ -10,6 +10,7 @@ import 'package:html/parser.dart' as html;
 
 part 'workspace.dart';
 part 'research_tools.dart';
+part 'advanced_search.dart';
 
 const root = r'D:\shamela';
 const green = Color(0xff234b40);
@@ -103,7 +104,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  List<Map<String,Object?>> tocRows=[];
  Database? profile;
  String profileError='', researchError='', highlight='';
- bool researchReady=false;
+ bool researchReady=false,scopedReady=false;
+ String scopedError='';
  // Local personal data is deliberately separate from the original library.
  void restoreProfile(){
    try{
@@ -161,6 +163,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
      await File('${bridge!.path}\\ResearchReader.class').writeAsBytes(bytes);
      researchReady=true;
    }catch(e){researchError='تعذر تجهيز مساعد البحث: $e';}
+   try{
+     final packed=await rootBundle.loadString('bridge/ScopedReader.class.gz.b64');
+     final bytes=gzip.decode(base64Decode(packed.trim()));
+     if(bytes.length!=4805)throw const FormatException('Unexpected scoped helper length');
+     await File('${bridge!.path}\\ScopedReader.class').writeAsBytes(bytes);
+     scopedReady=researchReady;
+   }catch(e){scopedError='تعذر تجهيز البحث المتقدم: $e';}
    for(final b in books){byId[b['book_id'] as int]=b;}
    restoreProfile();
    final totals=<int,int>{};
@@ -244,7 +253,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.5.0',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.6.0',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.home_outlined,'الرئيسية',goHome),
    action(Icons.local_library_outlined,'تصفح المكتبة',()=>browse(category)),
@@ -318,6 +327,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      Wrap(spacing:10,runSpacing:10,children:[
        OutlinedButton.icon(onPressed:showLegacyCatalog,icon:const Icon(Icons.account_tree_outlined),label:const Text('تصنيفات الشاملة القديمة')),
        OutlinedButton.icon(onPressed:showVisualLibrary,icon:const Icon(Icons.grid_view),label:const Text('رفوف الكتب')),
+       OutlinedButton.icon(onPressed:restoreResearchBackup,icon:const Icon(Icons.restore),label:const Text('استيراد نسخة احتياطية')),
        OutlinedButton.icon(onPressed:backupResearch,icon:const Icon(Icons.backup_outlined),label:const Text('نسخة احتياطية')),
        OutlinedButton.icon(onPressed:showLibraryAudit,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص اكتمال المكتبة')),
        OutlinedButton.icon(onPressed:showAuthorIndex,icon:const Icon(Icons.people_outline),label:const Text('فهرس المؤلفين')),
@@ -509,6 +519,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
    int limit=100, resultIndex=0;
    String submittedMode='',submittedScope='';
    bool titlesOnly=false, submittedTitles=false;
+   Set<int>? chosenBooks,submittedBooks;
+   String exclude='',submittedExclude='';
    final scopeChoices=<String,Map<String,Object?>>{if(scopeBook!=null)str(scopeBook['book_id']):scopeBook};
    String message='',submittedTerm='',resultFilter='';int? total;int? resultCategory;bool busy=false;int generation=0;
    List<Map<String,String>> results=[];
@@ -517,10 +529,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
        if((more?submittedTerm:term).trim().isEmpty||busy)return;
        final token=++generation;final input=more?submittedTerm:term.trim();final queryMode=more?submittedMode:mode;final queryScope=more?submittedScope:scope;
        final useTitles=more?submittedTitles:titlesOnly;
+       final ids=more?submittedBooks:chosenBooks==null?(queryScope.isEmpty?null:<int>{int.parse(queryScope)}):Set<int>.of(chosenBooks!);
+       final omitted=more?submittedExclude:exclude.trim();
        final nextLimit=more?(limit+100).clamp(100,500).toInt():100;
-       change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;});
+       change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;submittedBooks=ids;submittedExclude=omitted;});
        if(!more){searchHistory.remove(input);searchHistory.insert(0,input);if(searchHistory.length>20)searchHistory.removeLast();persist();}
-       try{final data=await research(useTitles?'title':'page',queryMode,queryScope,input,nextLimit);
+       try{final data=ids==null&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,'',input,nextLimit):ids!=null&&ids.length==1&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,ids.first.toString(),input,nextLimit):await scopedResearch(useTitles?'title':'page',queryMode,ids,input,omitted,nextLimit);
          if(!ctx.mounted||token!=generation)return;
          change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();limit=nextLimit;});
        }catch(e){if(ctx.mounted&&token==generation)change(()=>message='تعذر البحث: $e');}
@@ -535,16 +549,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
        const SizedBox(height:10),
        Wrap(spacing:16,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
          DropdownButton<String>(value:mode,items:const [DropdownMenuItem(value:'phrase',child:Text('عبارة مرتبة')),DropdownMenuItem(value:'all',child:Text('جميع الكلمات')),DropdownMenuItem(value:'any',child:Text('أي كلمة'))],onChanged:busy?null:(v){if(v!=null)change(()=>mode=v);}),
-         DropdownButton<String>(value:scope,items:[const DropdownMenuItem(value:'',child:Text('جميع الكتب')),for(final entry in scopeChoices.entries)DropdownMenuItem(value:entry.key,child:Text(str(entry.value['book_name']).length>30?'${str(entry.value['book_name']).substring(0,30)}…':str(entry.value['book_name'])))],onChanged:busy?null:(v){if(v!=null)change(()=>scope=v);}),
-         OutlinedButton.icon(onPressed:busy?null:()async{final b=await chooseBook(ctx);if(b!=null&&ctx.mounted)change((){final id=str(b['book_id']);scopeChoices[id]=b;scope=id;});},icon:const Icon(Icons.menu_book),label:const Text('تحديد كتاب')),
+         DropdownButton<String>(value:scope,items:[const DropdownMenuItem(value:'',child:Text('جميع الكتب')),for(final entry in scopeChoices.entries)DropdownMenuItem(value:entry.key,child:Text(str(entry.value['book_name']).length>30?'${str(entry.value['book_name']).substring(0,30)}…':str(entry.value['book_name'])))],onChanged:busy?null:(v){if(v!=null)change((){scope=v;chosenBooks=null;});}),
+         OutlinedButton.icon(onPressed:busy?null:()async{final b=await chooseBook(ctx);if(b!=null&&ctx.mounted)change((){final id=str(b['book_id']);scopeChoices[id]=b;scope=id;chosenBooks=null;});},icon:const Icon(Icons.menu_book),label:const Text('تحديد كتاب')),
+         OutlinedButton.icon(onPressed:busy?null:()async{final ids=await chooseSearchScope(ctx,chosenBooks??(scope.isEmpty?<int>{}:<int>{int.parse(scope)}));if(ids!=null&&ctx.mounted)change((){chosenBooks=ids;scope='';});},icon:const Icon(Icons.checklist),label:Text(chosenBooks==null?'اختيار عدة كتب وأقسام':'${chosenBooks!.length} كتابًا محددًا')),
          FilterChip(label:const Text('عناوين الأبواب'),selected:titlesOnly,onSelected:busy?null:(v)=>change(()=>titlesOnly=v)),
          FilledButton.icon(onPressed:busy?null:()=>run(),icon:const Icon(Icons.search),label:const Text('بحث')),
        ]),
        const SizedBox(height:10),
+       TextFormField(enabled:!busy,decoration:const InputDecoration(labelText:'استبعاد أي من هذه الكلمات (اختياري)',prefixIcon:Icon(Icons.remove_circle_outline)),onChanged:(v)=>exclude=v),
        if(busy)const LinearProgressIndicator(),
        if(message.isNotEmpty)SelectableText(message,style:const TextStyle(color:Colors.red)),
        if(searchHistory.isNotEmpty&&!busy&&total==null)SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,children:searchHistory.take(8).map((q)=>Padding(padding:const EdgeInsetsDirectional.only(end:6),child:ActionChip(label:Text(q.length>32?'${q.substring(0,32)}…':q),onPressed:()=>change((){term=q;resultIndex++;})))).toList())),
-       if(total!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('$total ${submittedTitles?'عنوانًا':'صفحة'} مطابقة في الفهرس • عرض ${results.length} نتيجة (حتى 500)')),
+       if(total!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('$total ${submittedTitles?'عنوانًا':'صفحة'} مطابقة في الفهرس • عرض ${results.length} نتيجة (حتى 500)${submittedBooks==null?' • جميع الكتب':' • نطاق ${submittedBooks!.length} كتاب'}')),
        if(total!=null&&results.length<total!&&limit<500)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:busy?null:()=>run(more:true),icon:const Icon(Icons.expand_more),label:const Text('تحميل 100 نتيجة إضافية'))),
        if(total!=null)Wrap(spacing:12,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[SizedBox(width:265,child:TextFormField(key:ValueKey('result-$generation'),initialValue:resultFilter,decoration:const InputDecoration(hintText:'تصفية النتائج المحمّلة بالكتاب أو المؤلف'),onChanged:(v)=>change(()=>resultFilter=v))),SizedBox(width:240,child:DropdownButton<int?>(isExpanded:true,value:resultCategory,items:[const DropdownMenuItem<int?>(value:null,child:Text('كل أقسام النتائج المحمّلة')), ...categories.map((c)=>DropdownMenuItem<int?>(value:c['category_id'] as int,child:Text(str(c['category_name']),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>change(()=>resultCategory=v))),Text('${shown.length} نتيجة بعد التصفية')]),
        Expanded(child:ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
