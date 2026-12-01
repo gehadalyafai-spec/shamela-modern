@@ -17,6 +17,7 @@ part 'scanned_reader.dart';
 part 'manuscript.dart';
 part 'navigation_tools.dart';
 part 'science_hub.dart';
+part 'reader_enhancements.dart';
 
 const root = String.fromEnvironment('SHAMELA_ROOT', defaultValue: r'D:\shamela');
 const green = Color(0xff234b40);
@@ -25,43 +26,7 @@ String path(String suffix) => '$root\\$suffix';
 String str(Object? v) => v?.toString() ?? '';
 String norm(String s) => s.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '').replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى','ي');
 // Convert stored Shamela markup into selectable plain text without editing the index.
-String readableText(String source) {
-  final fragment = html.parseFragment(source);
-  final out = StringBuffer();
-  bool atLineStart = true;
-  void append(String value) {
-    if (value.isEmpty) return;
-    out.write(value);
-    atLineStart = value.endsWith('\n');
-  }
-  void boundary() {
-    if (out.isNotEmpty && !atLineStart) append('\n');
-  }
-  const blocks = {'p', 'div', 'section', 'article', 'blockquote', 'li',
-    'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'pre'};
-  void visit(dom.Node node) {
-    if (node is dom.Text) {
-      append(node.data);
-      return;
-    }
-    if (node is dom.Element) {
-      final tag = node.localName;
-      if (tag == 'script' || tag == 'style') return;
-      if (tag == 'br') { append('\n'); return; }
-      if (tag == 'hr') { boundary(); return; }
-      final block = blocks.contains(tag) ||
-          node.attributes['data-type'] == 'title';
-      if (block) boundary();
-      for (final child in node.nodes) { visit(child); }
-      if (tag == 'td' || tag == 'th') append(' ');
-      if (block) boundary();
-      return;
-    }
-    for (final child in node.nodes) { visit(child); }
-  }
-  visit(fragment);
-  return out.toString().trim();
-}
+String readableText(String source) => parseReaderPage(source).text;
 void main() => runApp(const LibraryApp());
 class LibraryApp extends StatelessWidget {
  const LibraryApp({super.key});
@@ -109,7 +74,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  String selectedQuote='';
  final projects=<Map<String,dynamic>>[];
  final searchHistory=<String>[];
- final pageCache=<String,String>{};
+ final pageCache=<String,ReaderPage>{};
+ bool formatHeadings=true;
  bool favoritesOnly=false;
  bool profileWritable=true;
  List<Map<String,Object?>> tocRows=[];
@@ -274,7 +240,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.9.0',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.9.1',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.search,'الوصول السريع — Ctrl+K',ready?showCommandPalette:null),
    action(Icons.home_outlined,'الرئيسية',goHome),
@@ -297,6 +263,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    navTile('البحث النصي',Icons.manage_search,false,()=>textSearch()),
    navTile('بوابة القرآن والتفسير',Icons.menu_book_outlined,false,()=>showScienceHub('quran')),
    navTile('بوابة الحديث وعلومه',Icons.auto_stories_outlined,false,()=>showScienceHub('hadith')),
+   navTile('بوابة اللغة والمعاجم',Icons.translate,false,()=>showScienceHub('language')),
    navTile('المحفوظات',Icons.bookmarks_outlined,false,showSaved),
    navTile('مشروعات البحوث',Icons.folder_special_outlined,false,showProjects,count:projects.length),
    navTile('مقارنة كتابين',Icons.compare_arrows,false,showComparison),
@@ -359,6 +326,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        OutlinedButton.icon(onPressed:restoreResearchBackup,icon:const Icon(Icons.restore),label:const Text('استيراد نسخة احتياطية')),
        OutlinedButton.icon(onPressed:backupResearch,icon:const Icon(Icons.backup_outlined),label:const Text('نسخة احتياطية')),
        OutlinedButton.icon(onPressed:showScanLibrary,icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('الكتب المصورة')),
+       OutlinedButton.icon(onPressed:showIndexProbe,icon:const Icon(Icons.storage_outlined),label:const Text('فحص الفهارس العلمية')),
        OutlinedButton.icon(onPressed:showLibraryAudit,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص اكتمال المكتبة')),
        OutlinedButton.icon(onPressed:showAuthorIndex,icon:const Icon(Icons.people_outline),label:const Text('فهرس المؤلفين')),
      ]),
@@ -465,6 +433,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        PopupMenuButton<String>(tooltip:'خط القراءة',icon:Icon(Icons.font_download_outlined,color:ink),onSelected:(v)=>setting(()=>readerFont=v),itemBuilder:(_)=>const [PopupMenuItem(value:'Traditional Arabic',child:Text('Traditional Arabic')),PopupMenuItem(value:'Arial',child:Text('Arial')),PopupMenuItem(value:'Tahoma',child:Text('Tahoma'))]),
        PopupMenuButton<double>(tooltip:'تباعد الأسطر',icon:Icon(Icons.format_line_spacing,color:ink),onSelected:(v)=>setting(()=>spacing=v),itemBuilder:(_)=>const [PopupMenuItem(value:1.5,child:Text('متقارب')),PopupMenuItem(value:1.85,child:Text('متوسط')),PopupMenuItem(value:2.2,child:Text('واسع'))]),
        action(Icons.palette_outlined,'التبديل بين الورقي والأبيض',()=>setting((){night=false;tone=1-tone;})),
+       action(formatHeadings?Icons.format_bold:Icons.text_format,'تمييز العناوين الأصلية / نص عادي',()=>refreshState(()=>formatHeadings=!formatHeadings)),
        action(Icons.format_list_bulleted,'فهرس الكتاب',loading||pages.isEmpty?null:showToc),
        action(Icons.manage_search,'بحث داخل الكتاب',()=>textSearch(inBook:true)),
        action(Icons.travel_explore,'البحث عن النص المحدد في علوم أخرى',loading||body.isEmpty?null:researchSelection),
@@ -480,7 +449,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        action(Icons.copy_outlined,'نسخ النص مع المصدر',body.isEmpty?null:() async {await Clipboard.setData(ClipboardData(text:'$body\n\n${selected!['book_name']} — ${selected!['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}'));if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم نسخ النص مع المصدر')));}),
      ])),
      Divider(color:line,height:1),
-     Expanded(child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(24),child:SelectableText('تعذرت قراءة الصفحة:\n$error',style:TextStyle(color:ink))):selected==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.auto_stories_outlined,size:55,color:muted),const SizedBox(height:14),Text('اختر كتابًا لبدء القراءة',style:TextStyle(color:ink,fontSize:20))])):SingleChildScrollView(key:ValueKey('${selected?['book_id']}-$pos'),padding:const EdgeInsets.symmetric(horizontal:28,vertical:34),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:880),child:SizedBox(width:double.infinity,child:SelectableText.rich(marked(body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body,highlight,TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont)),textAlign:TextAlign.start,onSelectionChanged:(selection,_) {if(selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=body.length){selectedQuote=body.substring(selection.start,selection.end);}})))))),
+     Expanded(child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(24),child:SelectableText('تعذرت قراءة الصفحة:\n$error',style:TextStyle(color:ink))):selected==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.auto_stories_outlined,size:55,color:muted),const SizedBox(height:14),Text('اختر كتابًا لبدء القراءة',style:TextStyle(color:ink,fontSize:20))])):SingleChildScrollView(key:ValueKey('${selected?['book_id']}-$pos'),padding:const EdgeInsets.symmetric(horizontal:28,vertical:34),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:880),child:SizedBox(width:double.infinity,child:SelectableText.rich(formattedReaderText(),textAlign:TextAlign.start,onSelectionChanged:(selection,_) {if(selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=body.length){selectedQuote=body.substring(selection.start,selection.end);}})))))),
      Divider(color:line,height:1),
      Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),child:Row(children:[
        TextButton.icon(onPressed:!loading&&pos>0?()=>loadPage(pos-1):null,icon:const Icon(Icons.chevron_right),label:const Text('السابق')),

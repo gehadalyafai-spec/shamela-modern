@@ -1,1 +1,1 @@
-Shamela Modern 0.9.0 — Scientific research gateways. See README.md. Local verification pending.
+Shamela Modern 0.9.1 — Source-aware reading and index schema probe. Windows verification pending.

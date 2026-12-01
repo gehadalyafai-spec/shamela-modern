@@ -23,6 +23,25 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('explicit source headings preserve exact text and offsets',(){
+    final p=parseReaderPage('  <span data-type="title" id="toc-1">بابُ العلم</span><p>النَّص الأصلي &amp; الشرح</p> ');
+    expect(p.text,'بابُ العلم\nالنَّص الأصلي & الشرح');
+    expect(p.headings.length,1);
+    expect(p.text.substring(p.headings.first.start,p.headings.first.end),'بابُ العلم');
+    expect(readableText('<p>نص</p><p>آخر</p>'),'نص\nآخر');
+  });
+  test('nested heading ranges merge without duplicating text',(){
+    final p=parseReaderPage('<h2><span data-type="title">عنوان</span></h2><p>نص</p>');
+    expect(p.text,'عنوان\nنص');
+    expect(p.headings.length,1);
+    expect(p.text.substring(p.headings.first.start,p.headings.first.end).trim(),'عنوان');
+  });
+  test('ordinary paragraphs are not inferred to be headings',(){
+    final p=parseReaderPage('<p>باب العلم</p><script>ignored</script><p>حديث</p>');
+    expect(p.text,'باب العلم\nحديث');
+    expect(p.headings,isEmpty);
+  });
+
   test('science scope uses current category names and deduplicates IDs',(){
     final categories=<Map<String,Object?>>[
       {'category_id':93,'category_name':'التفسير'},

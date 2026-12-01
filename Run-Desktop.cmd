@@ -27,12 +27,16 @@ copy /Y "lib\navigation_tools.dart" "desktop\lib\navigation_tools.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\science_hub.dart" "desktop\lib\science_hub.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\reader_enhancements.dart" "desktop\lib\reader_enhancements.dart" >nul
+if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul
+if errorlevel 1 goto failed
+copy /Y "bridge\IndexProbe.class.gz.b64" "desktop\bridge\IndexProbe.class.gz.b64" >nul
 if errorlevel 1 goto failed
 rem Synchronize the project's own analyzer configuration and tests.
 copy /Y "checks\analysis_options.yaml" "desktop\analysis_options.yaml" >nul

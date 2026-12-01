@@ -22,7 +22,7 @@ extension ResearchWorkspace on _LibraryScreenState {
   }
   Future<String> readPageText(String key)async{
     final cached=pageCache.remove(key);
-    if(cached!=null){pageCache[key]=cached;return cached;}
+    if(cached!=null){pageCache[key]=cached;return cached.text;}
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز');
     final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),key]);
     try{
@@ -30,9 +30,9 @@ extension ResearchWorkspace on _LibraryScreenState {
       final err=proc.stderr.transform(utf8.decoder).join();
       final result=await Future.wait<Object>([out,err,proc.exitCode]).timeout(const Duration(seconds:45));
       if(result[2]!=0)throw Exception(result[1]);
-      final text=readableText((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
-      pageCache[key]=text;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);
-      return text;
+      final parsed=parseReaderPage((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
+      pageCache[key]=parsed;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);
+      return parsed.text;
     }catch(_){proc.kill();rethrow;}
   }
   Future<Map<String,Object?>?> chooseBook(BuildContext parent)async{
