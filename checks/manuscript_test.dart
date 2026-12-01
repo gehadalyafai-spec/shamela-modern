@@ -23,6 +23,15 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('quick navigation ranks exact and normalized title matches',(){
+    expect(commandScore('تفسير القرآن','ابن كثير','تفسير القرآن'),100);
+    expect(commandScore('الأذكار','النووي','الاذكار'),100);
+    expect(commandScore('رياض الصالحين','النووي','رياض'),80);
+    expect(commandScore('رياض الصالحين','النووي','النووي'),50);
+    expect(commandScore('رياض الصالحين','النووي','رياض النووي'),20);
+    expect(commandScore('رياض الصالحين','النووي','الطبري'),0);
+  });
+
   final project=<String,dynamic>{'name':'بحث & دراسة'};
   final blocks=<Map<String,dynamic>>[
     {'kind':'heading','text':'المقدمة'},
