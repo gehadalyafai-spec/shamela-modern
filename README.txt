@@ -1,1 +1,1 @@
-Shamela Modern 0.4.2 — legacy catalog compatibility. See README.md.
+Shamela Modern 0.5.0 — Run Run-Desktop.cmd. See README.md for features and test status.

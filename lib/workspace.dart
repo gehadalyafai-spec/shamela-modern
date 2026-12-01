@@ -59,16 +59,7 @@ extension ResearchWorkspace on _LibraryScreenState {
     if(mounted&&result!=null){setting(()=>highlight=result);}
   }
   Future<void> showBookDetails()async{
-    final b=selected;if(b==null)return;
-    final cats=categories.where((c)=>c['category_id']==b['book_category']);
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text(str(b['book_name'])),content:SizedBox(width:560,child:SelectableText([
-      'المؤلف: ${b['author_name']??'غير محدد'}',
-      'الوفاة: ${b['death_text']??'غير محددة'}',
-      'القسم: ${cats.isEmpty?'غير محدد':cats.first['category_name']}',
-      'معرف الكتاب في الشاملة: ${b['book_id']}',
-      'عدد الصفحات في الملف المحلي: ${pages.length}',
-      'بيانات المصورة: ${str(b['pdf_links']).isEmpty?'لا توجد روابط مسجلة':'توجد روابط في قاعدة البيانات؛ العارض المصور غير مفعّل بعد'}',
-    ].join('\n\n'))),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))])));
+    final book=selected;if(book!=null)await detailedBook(book);
   }
   Future<Map<String,dynamic>?> editProject(BuildContext parent,{Map<String,dynamic>? existing})async{
     String name=str(existing?['name']),description=str(existing?['description']);String? validation;
@@ -144,7 +135,7 @@ extension ResearchWorkspace on _LibraryScreenState {
     await showDialog<void>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(
       title:const Text('تصدير المشروع'),
       content:SizedBox(width:600,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'html',child:Text('HTML — يفتح في المتصفح وWord')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:(v){if(v!=null)change((){type=v;filename=filename.replaceFirst(RegExp(r'\.(html|txt)$'),'.$v');});}),
+        DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'docx',child:Text('Word — DOCX')),DropdownMenuItem(value:'html',child:Text('HTML — يفتح في المتصفح وWord')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:(v){if(v!=null)change((){type=v;filename=filename.replaceFirst(RegExp(r'\.(html|txt|docx)$',caseSensitive:false),'.$v');});}),
         TextFormField(key:ValueKey(type),initialValue:filename,decoration:const InputDecoration(labelText:'مسار الملف على جهازك'),onChanged:(v)=>filename=v),
         const SizedBox(height:10),
         const Text('يتضمن عنوان البحث والفوائد كاملة ومراجعها وملاحظاتك. لا يُستبدل ملف موجود.'),
@@ -155,8 +146,8 @@ extension ResearchWorkspace on _LibraryScreenState {
           final dest=File(filename.trim());if(!filename.toLowerCase().endsWith('.$type'))throw Exception('امتداد الملف يجب أن يكون .$type');
           if(await dest.exists())throw Exception('الملف موجود؛ اختر اسمًا آخر');
           if(!await dest.parent.exists())throw Exception('المجلد غير موجود');
-          final content=type=='html'?projectHtml(project,items):projectText(project,items);
-          await dest.create(exclusive:true);await dest.writeAsString('\uFEFF$content',flush:true);
+          final bytes=type=='docx'?projectDocx(project,items):utf8.encode('\uFEFF${type=='html'?projectHtml(project,items):projectText(project,items)}');
+          await dest.create(exclusive:true);await dest.writeAsBytes(bytes,flush:true);
           if(ctx.mounted)Navigator.pop(dialog);notice('تم التصدير إلى ${dest.path}');
         }catch(e){if(ctx.mounted)change(()=>message=str(e));}
       },child:const Text('تصدير'))],

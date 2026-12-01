@@ -39,3 +39,11 @@ git pull
 - 46 groups transcribed from the three old Shamela screenshots, accessible via a separate catalog with counts and report export. Existing 40 original scientific categories remain untouched.
 - Author collections by current primary author ID; merged categories by current IDs; approximate thematic collections by title terms or related book types, explicitly marked. Two unverified groups (كتب الطوائف المبتدعة, other langh) are listed as unresolved rather than populated with fabricated matches.
 - All 8,598 master.db records have a valid category. Screenshots contain category names only, so exact old membership and missing book-level records cannot be established from them. The prior local-file audit remains available. No new books downloaded, no data changes, no dependencies. Windows build pending.
+
+## 0.5.0 — Reading and research tools
+- Visual catalog with clearly labeled generated typographic covers (not original cover images), section and registered PDF filters.
+- Printed part/page navigation, selected-text quotations, multiple quotations per page, editable titles and notes, direct project assignment, saved quote search.
+- Filter only loaded search results by category/book/author; preview the original page without closing the search and copy/save it with citation. Global Lucene scope is unchanged.
+- Native DOCX export using standard Dart ZIP/XML, HTML/TXT remain supported; JSON research backup export only (no restore yet).
+- Book details parse pdf_links JSON, distinguish cover-only records, expose related group and associated authors. PDF paths are metadata only; no embedded viewer or automatic download.
+- No added dependencies, no source database changes. Delimiter and SQLite schema checks; Windows build and DOCX opening pending.
