@@ -1,1 +1,1 @@
-Shamela Studio 0.11.1 — Flutter reorder API compatibility. Run Check-Desktop.cmd for verification.
+Shamela Studio 0.12.0 — Visual library and science gateways. Windows verification pending.

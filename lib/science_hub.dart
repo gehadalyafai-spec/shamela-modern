@@ -47,12 +47,18 @@ extension ScienceHub on _LibraryScreenState{
        if(term.trim().isEmpty||ids.isEmpty)return;
        Navigator.pop(d,(term:term.trim(),mode:mode,ids:Set<int>.of(ids),book:null));
      }
-     return AlertDialog(title:Text(scienceNames[kind]!),content:SizedBox(width:940,height:545,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     final scienceColor=kind=='quran'?const Color(0xff326b54):kind=='hadith'?const Color(0xff967543):const Color(0xff4d7191);
+     final scienceIcon=kind=='quran'?Icons.menu_book_rounded:kind=='hadith'?Icons.hub_outlined:Icons.translate;
+     return Dialog.fullscreen(child:Scaffold(backgroundColor:surface,appBar:AppBar(title:Text(scienceNames[kind]!,style:const TextStyle(fontWeight:FontWeight.w700)),leading:IconButton(tooltip:'إغلاق البوابة',onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.fromLTRB(22,12,22,18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Container(padding:const EdgeInsets.all(17),decoration:BoxDecoration(color:scienceColor.withAlpha(night?42:22),borderRadius:BorderRadius.circular(12),border:Border.all(color:scienceColor.withAlpha(80))),child:Row(children:[
+         Container(width:58,height:58,decoration:BoxDecoration(color:scienceColor,borderRadius:BorderRadius.circular(12)),child:Icon(scienceIcon,color:Colors.white,size:30)),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(scienceNames[kind]!,style:TextStyle(color:ink,fontFamily:'Traditional Arabic',fontWeight:FontWeight.bold,fontSize:30)),Text('${studioNumber(sources.length)} سجل مصدر · ${matching.length} أقسام علمية',style:TextStyle(color:muted,fontSize:12))])),
+       ])),const SizedBox(height:10),
        Text(kind=='quran'?'ابحث بجزء من الآية أو بعبارة في كتب التفسير وعلوم القرآن. النتائج نصية ولا تثبت أنها تفسير للآية نفسها.':kind=='hadith'?'ابحث بلفظ الحديث أو بجزء منه في كتب السنة والشروح والتخريج. النتائج ليست حكمًا على صحة الحديث أو تخريجًا آليًا.':'ابحث بكلمة أو عبارة في المعاجم وكتب اللغة. البحث لفظي وليس تحليلًا صرفيًا أو استخراجًا للجذور.'),
        const SizedBox(height:12),
        TextFormField(initialValue:term,autofocus:true,maxLines:2,decoration:const InputDecoration(labelText:'النص أو العبارة المطلوبة',border:OutlineInputBorder(),prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>term=v),onFieldSubmitted:(_)=>search()),
        Wrap(spacing:12,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
-         DropdownButton<String>(value:mode,items:const [DropdownMenuItem(value:'phrase',child:Text('عبارة مرتبة')),DropdownMenuItem(value:'all',child:Text('جميع الكلمات')),DropdownMenuItem(value:'any',child:Text('أي كلمة'))],onChanged:(v){if(v!=null)change(()=>mode=v);}),
+         SegmentedButton<String>(segments:const [ButtonSegment(value:'phrase',label:Text('عبارة مرتبة')),ButtonSegment(value:'all',label:Text('كل الكلمات')),ButtonSegment(value:'any',label:Text('أي كلمة'))],selected:{mode},showSelectedIcon:false,onSelectionChanged:(v)=>change(()=>mode=v.first)),
+         StudioCategoryMenu(label:'${choices.length} أقسام محددة',options:studioOptions.where((o)=>matching.contains(o.id)).toList(),initial:choices,onApply:(v){if(ctx.mounted)change((){choices..clear()..addAll(v);});}),
          if(kind=='quran')OutlinedButton(onPressed:()=>showVerseIndex(parent:ctx),child:const Text('فهرس الآيات الأصلي')),
          if(kind=='hadith')OutlinedButton(onPressed:()=>showIsnadIndex(parent:ctx),child:const Text('فهرس الأسانيد الأصلي')),
          FilterChip(label:const Text('المفضلة فقط'),selected:favoritesFilter,onSelected:(v)=>change(()=>favoritesFilter=v)),
@@ -60,15 +66,15 @@ extension ScienceHub on _LibraryScreenState{
          FilledButton.icon(onPressed:term.trim().isEmpty||ids.isEmpty?null:search,icon:const Icon(Icons.search),label:const Text('فتح البحث المتخصص')),
        ]),
        const Divider(),
-       Expanded(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-         SizedBox(width:270,child:ListView(children:[
+       Expanded(child:LayoutBuilder(builder:(ctx,bounds)=>Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         if(bounds.maxWidth>=780)...[SizedBox(width:250,child:Container(decoration:BoxDecoration(color:canvas,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:ListView(children:[
            const Padding(padding:EdgeInsets.all(8),child:Text('اختيار الأقسام',style:TextStyle(fontWeight:FontWeight.bold))),
            for(final c in categories.where((c)=>matching.contains(c['category_id'])))CheckboxListTile(dense:true,title:Text(str(c['category_name'])),subtitle:Text('${counts[c['category_id']]??0} سجل'),value:choices.contains(c['category_id']),onChanged:(v)=>change((){final id=c['category_id'] as int;if(v==true){choices.add(id);}else{choices.remove(id);}})),
            TextButton(onPressed:()=>change(()=>choices.addAll(matching)),child:const Text('تحديد جميع الأقسام')),
            TextButton(onPressed:()=>change(()=>choices.clear()),child:const Text('إلغاء تحديد الأقسام')),
            if(matching.isEmpty)const Text('لم توجد أقسام مطابقة بأسمائها في الفهرس الحالي.'),
-         ])),
-         const VerticalDivider(width:20),
+         ]))),
+         const SizedBox(width:12)],
          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
            TextField(decoration:const InputDecoration(hintText:'تصفية قائمة الكتب فقط (لا تغير نطاق البحث)',prefixIcon:Icon(Icons.filter_list)),onChanged:(v)=>change(()=>filter=v)),
            Padding(padding:const EdgeInsets.all(8),child:Text('${visible.length} سجل معروض')),
@@ -77,8 +83,8 @@ extension ScienceHub on _LibraryScreenState{
              return ListTile(leading:SizedBox(width:32,height:43,child:coverArt(b,compact:true)),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(str(b['author_name'])),trailing:IconButton(tooltip:'بحث في هذا الكتاب فقط',icon:const Icon(Icons.manage_search),onPressed:term.trim().isEmpty?null:()=>Navigator.pop(d,(term:term.trim(),mode:mode,ids:<int>{b['book_id'] as int},book:null))),onTap:()=>Navigator.pop(d,(term:'',mode:mode,ids:<int>{},book:b)));
            })),
          ])),
-       ])),
-     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
+       ]))),
+     ]))));
    })));
    if(!mounted||result==null)return;
    if(result.book!=null){await openBook(result.book!);return;}

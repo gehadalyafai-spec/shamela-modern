@@ -125,3 +125,8 @@ Follow-up: reader catalog and source inspector controls have narrow-window fallb
 - Fix the reported analyzer error: ReorderableListView padding requires EdgeInsets, not EdgeInsetsDirectional. Symmetric padding preserves RTL appearance.
 - Migrate both book tabs and manuscript outline to onReorderItem, which supplies the final index after removal. Remove the old manual index decrement. Update the existing test for forward/backward moves, last position, invalid indices, singleton and no-op. 17 tests total; local execution pending.
 - Requires Flutter SDK supporting onReorderItem (the user's installed SDK reports it as the replacement). No new packages, database changes or Actions.
+
+## 0.12.0 — Visual library and science gateway redesign
+- Full-screen visual library, original-cover grid and detailed list, adjustable tile dimensions, live combined multi-category/lecture scope, favorites/registered-PDF/original-cover filters, title/author/relevance sorting, and a source inspector on wide layouts. On smaller layouts a book opens directly. Source metadata and cover data remain local and read-only. Subtle selection/preview transitions, no native acrylic effects.
+- Full-screen Quran, Hadith and language gateways with differentiated color/icon, real counts, segmented query modes and searchable category selection; narrow layouts retain scope controls. No new scientific matching claims or query engine changes.
+- One new shelf filter and sorting test (18 authored tests). Static delimiter and wiring checks only; Windows analysis, tests and visual validation pending. No new packages, database changes or Actions.

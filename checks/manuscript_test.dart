@@ -24,6 +24,19 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('visual shelf filters combine categories, lectures and original covers',(){
+    final books=<Map<String,Object?>>[
+      {'book_id':1,'book_name':'التفسير','author_name':'أحمد','book_category':3,'book_type':1},
+      {'book_id':2,'book_name':'دروس التفسير','author_name':'أحمد','book_category':10,'book_type':6},
+      {'book_id':3,'book_name':'الحديث','author_name':'محمد','book_category':6,'book_type':1},
+    ];
+    final rows=studioShelfRows(books,query:'التفسير',sort:'match',categories:{3,-6},hasPdf:{1,2},hasCover:{1,2},favorites:{2},onlyPdf:true,onlyCover:true);
+    expect(rows.map((b)=>b['book_id']),[1,2]);
+    final favoritesOnly=studioShelfRows(books,query:'',sort:'author',categories:{3,-6},hasPdf:{1,2},hasCover:{1,2},favorites:{2},onlyFavorites:true);
+    expect(favoritesOnly.map((b)=>b['book_id']),[2]);
+    expect(books.map((b)=>b['book_id']),[1,2,3]);
+  });
+
   test('studio reorder preserves all entries and moves in both directions',(){
     final items=[1,2,3,4];
     studioReorder(items,0,2);

@@ -26,6 +26,26 @@ Map<String,List<StudioCategory>> groupStudioCategories(List<StudioCategory> opti
 void studioReorder<T>(List<T> items,int oldIndex,int newIndex){if(oldIndex<0||oldIndex>=items.length||newIndex<0||newIndex>=items.length||oldIndex==newIndex)return;final item=items.removeAt(oldIndex);items.insert(newIndex,item);}
 String studioNumber(int n)=>n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>',');
 
+// Catalog-only selection, without mutating the input or duplicating titles.
+List<Map<String,Object?>> studioShelfRows(List<Map<String,Object?>> books,{required String query,required String sort,required Set<int> categories,required Set<Object?> hasPdf,required Set<int> hasCover,required Set<int> favorites,bool onlyPdf=false,bool onlyCover=false,bool onlyFavorites=false}){
+ final scores=<int,int>{};
+ final rows=books.where((b){
+   final id=b['book_id'];if(id is! int)return false;
+   final inScope=categories.isEmpty||categories.contains(b['book_category'])||(categories.contains(-6)&&b['book_type']==6);
+   if(!inScope||(onlyPdf&&!hasPdf.contains(id))||(onlyCover&&!hasCover.contains(id))||(onlyFavorites&&!favorites.contains(id)))return false;
+   final score=commandScore(str(b['book_name']),str(b['author_name']),query);
+   if(score<=0)return false;
+   scores[id]=score;return true;
+ }).toList();
+ rows.sort((a,b){
+   if(sort=='match'){final compare=(scores[b['book_id']]??0).compareTo(scores[a['book_id']]??0);if(compare!=0)return compare;}
+   if(sort=='author'){final compare=norm(str(a['author_name'])).compareTo(norm(str(b['author_name'])));if(compare!=0)return compare;}
+   final compare=norm(str(a['book_name'])).compareTo(norm(str(b['book_name'])));
+   return compare!=0?compare:(a['book_id'] as int).compareTo(b['book_id'] as int);
+ });
+ return rows;
+}
+
 // An anchored, bounded dialog route owns its filter and draft independently.
 // It captures the caller's theme and restores focus when the route closes.
 class StudioCategoryMenu extends StatefulWidget{

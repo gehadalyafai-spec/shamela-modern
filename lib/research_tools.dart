@@ -116,35 +116,92 @@ extension ResearchTools on _LibraryScreenState {
     },child:const Text('حفظ النسخة'))]))));
   }
   Future<void> showVisualLibrary()async{
-    String q='';int? cat;bool onlyPdf=false,onlyCover=false,onlyFavorites=false;
+    String q='',sort='title';final selectedCategories=<int>{};
+    bool onlyPdf=false,onlyCover=false,onlyFavorites=false,asList=false;
+    double coverSize=190;
+    int? selectedId;
     final pdfIds=books.where((b)=>pdfFiles(b).isNotEmpty).map((b)=>b['book_id']).toSet();
+    final options=<StudioCategory>[...studioOptions,(id:_LibraryScreenState.lecturesId,label:'المحاضرات المفرغة والدروس',count:lectureCount)];
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
-      final rows=books.where((b)=>inCategory(b,cat)&&(!onlyPdf||pdfIds.contains(b['book_id']))&&(!onlyCover||coverIds.contains(b['book_id']))&&(!onlyFavorites||favorites.contains(b['book_id']))&&norm('${b['book_name']} ${b['author_name']}').contains(norm(q))).toList();
-      return Dialog.fullscreen(child:Scaffold(appBar:AppBar(title:const Text('رفوف الكتب'),leading:IconButton(tooltip:'إغلاق',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(dialog))),body:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
-          SizedBox(width:300,child:TextField(decoration:const InputDecoration(hintText:'ابحث عن كتاب أو مؤلف',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v))),
-          SizedBox(width:220,child:DropdownButton<int?>(value:cat,isExpanded:true,items:[const DropdownMenuItem<int?>(value:null,child:Text('جميع الأقسام')),const DropdownMenuItem<int?>(value:_LibraryScreenState.lecturesId,child:Text('المحاضرات المفرغة')), ...categories.map((c)=>DropdownMenuItem<int?>(value:c['category_id'] as int,child:Text(str(c['category_name']),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>change(()=>cat=v))),
+      final rows=studioShelfRows(books,query:q,sort:sort,categories:selectedCategories,hasPdf:pdfIds,hasCover:coverIds,favorites:favorites,onlyPdf:onlyPdf,onlyCover:onlyCover,onlyFavorites:onlyFavorites);
+      final chosen=studioFirst(rows.where((b)=>b['book_id']==selectedId))??studioFirst(rows);
+      final coverCount=rows.where((b)=>coverIds.contains(b['book_id'])).length;
+      void open(Map<String,Object?> book){Navigator.pop(dialog);openBook(book);}
+      return Dialog.fullscreen(child:Scaffold(backgroundColor:canvas,appBar:AppBar(
+        title:const Text('مكتبة الأغلفة',style:TextStyle(fontWeight:FontWeight.w700)),leading:IconButton(tooltip:'إغلاق الرفوف',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(dialog)),
+        actions:[Padding(padding:const EdgeInsetsDirectional.only(end:16),child:Text('SHAMELA STUDIO',style:TextStyle(color:muted,fontSize:11,letterSpacing:1.5)))],
+      ),body:Padding(padding:const EdgeInsets.fromLTRB(18,10,18,18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(gradient:LinearGradient(colors:night?[const Color(0xff253a35),const Color(0xff252b33)]:[const Color(0xffe5ece1),const Color(0xfff2e8d6)]),border:Border.all(color:line),borderRadius:BorderRadius.circular(12)),child:Row(children:[
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('الرفوف / تصفح بصري',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.w700)),
+            const SizedBox(height:4),Text('مكتبتك، كتابًا بعد كتاب.',style:TextStyle(fontFamily:'Traditional Arabic',fontSize:31,fontWeight:FontWeight.bold,color:ink,height:1.2)),
+            Text('${studioNumber(rows.length)} سجلًا معروضًا · ${studioNumber(coverCount)} غلافًا أصليًا محليًا',style:TextStyle(color:muted,fontSize:12)),
+          ])),Icon(Icons.auto_stories_outlined,color:accent,size:38),
+        ])),
+        const SizedBox(height:12),
+        Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+          SizedBox(width:285,child:TextField(decoration:const InputDecoration(hintText:'عنوان الكتاب أو المؤلف...',prefixIcon:Icon(Icons.search,size:19)),onChanged:(v)=>change(()=>q=v))),
+          StudioCategoryMenu(label:selectedCategories.isEmpty?'جميع الأقسام':'${selectedCategories.length} أقسام',options:options,initial:selectedCategories,onApply:(v){if(ctx.mounted)change((){selectedCategories..clear()..addAll(v);selectedId=null;});}),
+          PopupMenuButton<String>(tooltip:'ترتيب الرفوف',initialValue:sort,onSelected:(v)=>change(()=>sort=v),itemBuilder:(_)=>const [
+            PopupMenuItem(value:'title',child:Text('اسم الكتاب')),PopupMenuItem(value:'author',child:Text('اسم المؤلف')),PopupMenuItem(value:'match',child:Text('قوة التطابق')),
+          ],child:Container(padding:const EdgeInsets.all(11),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.sort,size:18),const SizedBox(width:6),Text(sort=='author'?'المؤلف':sort=='match'?'التطابق':'العنوان')]))),
+          FilterChip(label:const Text('أغلفة أصلية'),selected:onlyCover,onSelected:(v)=>change(()=>onlyCover=v)),
+          FilterChip(label:const Text('مفضلة'),selected:onlyFavorites,onSelected:(v)=>change(()=>onlyFavorites=v)),
           FilterChip(label:const Text('مصورة مسجلة'),selected:onlyPdf,onSelected:(v)=>change(()=>onlyPdf=v)),
-          FilterChip(label:const Text('غلاف أصلي محلي'),selected:onlyCover,onSelected:(v)=>change(()=>onlyCover=v)),
-          FilterChip(label:const Text('المفضلة'),selected:onlyFavorites,onSelected:(v)=>change(()=>onlyFavorites=v)),
+          IconButton(tooltip:'مسح خيارات التصفية',onPressed:()=>change((){selectedCategories.clear();onlyPdf=false;onlyCover=false;onlyFavorites=false;selectedId=null;}),icon:const Icon(Icons.filter_alt_off_outlined)),
+          SegmentedButton<bool>(segments:const [ButtonSegment(value:false,icon:Icon(Icons.grid_view_rounded),tooltip:'عرض الأغلفة'),ButtonSegment(value:true,icon:Icon(Icons.view_list_outlined),tooltip:'عرض قائمة')],selected:{asList},showSelectedIcon:false,onSelectionChanged:(v)=>change(()=>asList=v.first)),
+          if(!asList)SizedBox(width:125,child:Slider(value:coverSize,min:150,max:250,divisions:5,label:'حجم الغلاف',onChanged:(v)=>change(()=>coverSize=v))),
         ]),
-        Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text('${rows.length} سجل • ${rows.where((b)=>coverIds.contains(b['book_id'])).length} غلاف أصلي متاح في النطاق • $coverStatus')),
-        if(coverDatabase==null)const Text('تظهر الأغلفة التعريفية عند غياب قاعدة الأغلفة. أعد تشغيل التطبيق بعد تنزيل الأغلفة في الشاملة الرسمية.'),
-        Expanded(child:GridView.builder(gridDelegate:const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:205,mainAxisExtent:300,crossAxisSpacing:12,mainAxisSpacing:12),itemCount:rows.length,itemBuilder:(_,i){
-          final b=rows[i],id=rows[i]['book_id'] as int;
-          return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:(){Navigator.pop(dialog);openBook(b);},child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Expanded(child:Padding(padding:const EdgeInsets.fromLTRB(12,12,12,4),child:coverArt(b))),
-            Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w600))),
-            Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-              Expanded(child:Text(coverIds.contains(id)?'غلاف محلي':'غلاف تعريفي',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11))),
-              IconButton(tooltip:'معاينة الغلاف',visualDensity:VisualDensity.compact,icon:const Icon(Icons.visibility_outlined,size:17),onPressed:coverIds.contains(id)?()=>showCover(b,parent:ctx):null),
-            ])),
-            Padding(padding:const EdgeInsets.fromLTRB(10,0,10,10),child:Text(str(b['author_name']),maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center)),
-          ])));
+        if(coverDatabase==null)Padding(padding:const EdgeInsets.only(top:6),child:Text('قاعدة الأغلفة غير متاحة؛ تعرض أغلفة تعريفية.',style:TextStyle(color:muted,fontSize:12))),
+        const SizedBox(height:10),
+        Expanded(child:LayoutBuilder(builder:(context,bounds){
+          final wide=bounds.maxWidth>=1040;
+          final results=rows.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.search_off,size:42,color:muted),const SizedBox(height:10),Text('لا توجد كتب مطابقة',style:TextStyle(color:muted))])):asList?ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>Divider(color:line,height:1),itemBuilder:(_,i){
+            final book=rows[i],id=book['book_id'] as int;
+            return Material(color:chosen?['book_id']==id&&wide?active:surface,child:ListTile(
+              leading:SizedBox(width:34,height:48,child:coverArt(book,compact:true)),title:Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(str(book['author_name'])),
+              trailing:IconButton(tooltip:'فتح الكتاب',onPressed:()=>open(book),icon:const Icon(Icons.arrow_back)),onTap:()=>wide?change(()=>selectedId=id):open(book),
+            ));
+          }):GridView.builder(
+            gridDelegate:SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:coverSize,mainAxisExtent:coverSize+94,crossAxisSpacing:12,mainAxisSpacing:12),
+            itemCount:rows.length,itemBuilder:(_,i){
+              final book=rows[i],id=book['book_id'] as int,isChosen=wide&&chosen?['book_id']==id;
+              return Material(color:surface,borderRadius:BorderRadius.circular(10),child:InkWell(borderRadius:BorderRadius.circular(10),onTap:()=>wide?change(()=>selectedId=id):open(book),onDoubleTap:()=>open(book),child:AnimatedContainer(
+                duration:const Duration(milliseconds:160),decoration:BoxDecoration(border:Border.all(color:isChosen?accent:line,width:isChosen?1.7:1),borderRadius:BorderRadius.circular(10)),padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  Expanded(child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[canvas,active]),borderRadius:BorderRadius.circular(7)),child:coverArt(book))),
+                  const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,color:ink)),
+                  Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11)),
+                  Row(children:[
+                    Expanded(child:Text(coverIds.contains(id)?'غلاف أصلي':'غلاف تعريفي',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:10))),
+                    IconButton(tooltip:favorites.contains(id)?'إزالة من المفضلة':'إضافة إلى المفضلة',visualDensity:VisualDensity.compact,icon:Icon(favorites.contains(id)?Icons.star:Icons.star_border,size:17,color:favorites.contains(id)?accent:muted),onPressed:(){studioFavorite(book);change((){});}),
+                    if(!wide)IconButton(tooltip:'معاينة الغلاف',visualDensity:VisualDensity.compact,icon:const Icon(Icons.visibility_outlined,size:16),onPressed:coverIds.contains(id)?()=>showCover(book,parent:ctx):null),
+                  ]),
+                ]),
+              )));
+            });
+          final panel=Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),clipBehavior:Clip.antiAlias,child:results);
+          if(!wide)return panel;
+          return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Expanded(child:panel),const SizedBox(width:12),
+            SizedBox(width:310,child:Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:AnimatedSwitcher(duration:const Duration(milliseconds:180),child:chosen==null?const Center(key:ValueKey('empty'),child:Text('اختر كتابًا')):SingleChildScrollView(key:ValueKey(chosen['book_id']),padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text('بطاقة المصدر',style:TextStyle(color:accent,fontWeight:FontWeight.w700,fontSize:12)),const SizedBox(height:12),
+              Center(child:InkWell(onTap:coverIds.contains(chosen['book_id'])?()=>showCover(chosen,parent:ctx):null,child:SizedBox(width:145,height:202,child:coverArt(chosen)))),
+              const SizedBox(height:14),Text(str(chosen['book_name']),style:TextStyle(color:ink,fontSize:21,fontWeight:FontWeight.w700,height:1.4)),
+              const SizedBox(height:5),Text(str(chosen['author_name']),style:TextStyle(color:muted)),
+              const Divider(height:26),Text(studioCategoryOf(chosen),style:TextStyle(color:accent,fontSize:13)),
+              const SizedBox(height:5),Text('معرف الكتاب: ${chosen['book_id']}',style:TextStyle(color:muted,fontSize:12)),
+              Text('${pdfFiles(chosen).length} ملف مصور مسجل',style:TextStyle(color:muted,fontSize:12)),
+              const SizedBox(height:16),FilledButton.icon(onPressed:()=>open(chosen),icon:const Icon(Icons.menu_book_outlined),label:const Text('فتح القارئ')),
+              const SizedBox(height:6),OutlinedButton.icon(onPressed:(){studioFavorite(chosen);change((){});},icon:Icon(favorites.contains(chosen['book_id'])?Icons.star:Icons.star_border),label:Text(favorites.contains(chosen['book_id'])?'إزالة من المفضلة':'حفظ في المفضلة')),
+              const SizedBox(height:6),OutlinedButton.icon(onPressed:(){Navigator.pop(dialog);detailedBook(chosen);},icon:const Icon(Icons.info_outline),label:const Text('بيانات الكتاب الكاملة')),
+              const SizedBox(height:6),OutlinedButton.icon(onPressed:(){Navigator.pop(dialog);textSearch(initialBooks:{chosen['book_id'] as int});},icon:const Icon(Icons.search),label:const Text('بحث داخل الكتاب')),
+            ]))))),
+          ]);
         })),
       ]))));
     })));
   }
+
 }
 
 // Native DOCX, a minimal Open XML package using only SDK primitives.
