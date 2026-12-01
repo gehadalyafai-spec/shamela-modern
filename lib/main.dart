@@ -32,7 +32,7 @@ String readableText(String source) => parseReaderPage(source).text;
 void main() => runApp(const LibraryApp());
 class LibraryApp extends StatelessWidget {
  const LibraryApp({super.key});
- @override Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner:false, title:'Shamela Modern', theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:green),fontFamily:'Segoe UI'),home:const Directionality(textDirection:TextDirection.rtl,child:LibraryScreen()));
+ @override Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner:false, title:'Shamela Studio', theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:green),fontFamily:'Segoe UI'),home:const Directionality(textDirection:TextDirection.rtl,child:LibraryScreen()));
 }
 class LibraryScreen extends StatefulWidget {
  const LibraryScreen({super.key});
@@ -509,23 +509,74 @@ class _LibraryScreenState extends State<LibraryScreen> {
    await saveCaptured(selected!,pg,body,citation(selected!,pages[pos]),context);
  }
  Future<void> showSaved()async{
-   String filter='';
-   await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(
-     title:const Text('محفوظاتي ومفضلاتي'),
-     content:SizedBox(width:750,height:500,child:ListView(children:[
-       Text('الكتب المفضلة (${favorites.length})',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
-       if(favorites.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('أضف كتابًا إلى المفضلة من قارئ الكتب.')),
-       for(final id in favorites.where(byId.containsKey))ListTile(leading:const Icon(Icons.star_outline),title:Text(str(byId[id]!['book_name'])),subtitle:Text(str(byId[id]!['author_name'])),trailing:IconButton(tooltip:'إزالة من المفضلة',icon:const Icon(Icons.close),onPressed:(){setState(()=>favorites.remove(id));persist();change((){});}),onTap:(){Navigator.pop(dialog);openBook(byId[id]!);}),
-       const Divider(),
-       Text('الفوائد المحفوظة (${saved.length})',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
-       TextField(decoration:const InputDecoration(hintText:'البحث في الفوائد والملاحظات',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
-       if(saved.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('احفظ صفحة مع ملاحظتك من القارئ.')),
-       for(final item in saved.where((x)=>norm('${x['title']??''} ${x['citation']} ${x['text']} ${x['note']}').contains(norm(filter))))ListTile(leading:const Icon(Icons.bookmark_outline),title:Text(str(item['title']).isEmpty?str(item['citation']):'${item['title']} — ${item['citation']}'),subtitle:Text(str(item['note']).isEmpty?excerpt(str(item['text']),''):str(item['note']),maxLines:3,overflow:TextOverflow.ellipsis),
-         onTap:byId[item['book']]==null?null:(){Navigator.pop(dialog);openBook(byId[item['book']]!,targetPage:item['pageId'] as int);},
-         trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:'عرض الفائدة وتعديل الملاحظة',icon:const Icon(Icons.edit_outlined),onPressed:()async{await editSaved(item,ctx);if(ctx.mounted)change((){});}),IconButton(tooltip:'إضافة إلى مشروع بحثي',icon:const Icon(Icons.create_new_folder_outlined),onPressed:()async{await assignProject(item,ctx);if(ctx.mounted)change((){});}),IconButton(tooltip:'حذف الفائدة',icon:const Icon(Icons.delete_outline),onPressed:(){setState(()=>saved.remove(item));persist();change((){});})]),
-       ),
-     ])),
-     actions:[TextButton.icon(onPressed:saved.isEmpty?null:()async{final content=saved.map((s)=>'${s['text']}\n\n${s['citation']}\n${str(s['note']).isEmpty?'':'ملاحظة: ${s['note']}'}').join('\n\n────────────\n\n');await Clipboard.setData(ClipboardData(text:content));notice('نُسخت الفوائد مع مراجعها');},icon:const Icon(Icons.copy),label:const Text('نسخ جميع الفوائد')),TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))],
-   ))));
+   String filter='',mode='quotes',projectId='';
+   Map<String,dynamic>? selectedItem;
+   bool narrowPreview=false;
+   await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     final rows=saved.where((item)=>studioSavedMatch(item,filter,projectId)).toList();
+     final chosen=studioFirst(rows.where((x)=>identical(x,selectedItem)))??studioFirst(rows);
+     final favoriteBooks=favorites.where(byId.containsKey).map((id)=>byId[id]!).where((b)=>commandScore(str(b['book_name']),str(b['author_name']),filter)>0).toList();
+     Future<void> copyQuotes(List<Map<String,dynamic>> items)async{
+       final content=items.map((item)=>'${item['text']}\n\n${item['citation']}${str(item['note']).isEmpty?'':'\nملاحظة: ${item['note']}'}').join('\n\n────────────\n\n');
+       await Clipboard.setData(ClipboardData(text:content));
+       if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('نُسخت الفوائد مع مصادرها')));
+     }
+     void openSource(Map<String,dynamic> item){
+       final book=byId[item['book']],page=item['pageId'];
+       if(book!=null&&page is int){Navigator.pop(dialog);openBook(book,targetPage:page);}
+     }
+     Future<void> removeQuote(Map<String,dynamic> item)async{
+       final yes=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:const Text('حذف الفائدة؟'),content:const Text('ستُحذف من المحفوظات والمشروعات المرتبطة بها. الاقتباسات المدرجة سابقًا في المسودات تبقى كما هي.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
+       if(yes==true&&ctx.mounted){setting(()=>saved.remove(item));change((){selectedItem=null;narrowPreview=false;});}
+     }
+     return Dialog.fullscreen(child:Scaffold(backgroundColor:canvas,appBar:AppBar(title:const Text('المحفوظات'),leading:IconButton(tooltip:'إغلاق المحفوظات',onPressed:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       studioBanner('دفتر الباحث','${studioNumber(saved.length)} فائدة محفوظة · ${studioNumber(favorites.length)} كتاب مفضل',Icons.bookmarks_outlined),
+       const SizedBox(height:12),
+       Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+         SegmentedButton<String>(segments:const [ButtonSegment(value:'quotes',icon:Icon(Icons.bookmark_outline),label:Text('الفوائد')),ButtonSegment(value:'favorites',icon:Icon(Icons.star_border),label:Text('الكتب المفضلة'))],selected:{mode},showSelectedIcon:false,onSelectionChanged:(v)=>change((){mode=v.first;narrowPreview=false;})),
+         SizedBox(width:270,child:TextField(decoration:const InputDecoration(hintText:'ابحث في المحفوظات',prefixIcon:Icon(Icons.search,size:18)),onChanged:(v)=>change((){filter=v;selectedItem=null;narrowPreview=false;}))),
+         if(mode=='quotes')PopupMenuButton<String>(tooltip:'تصفية حسب المشروع',initialValue:projectId,onSelected:(v)=>change((){projectId=v;selectedItem=null;narrowPreview=false;}),itemBuilder:(_)=>[const PopupMenuItem(value:'',child:Text('كل الفوائد')),for(final p in projects)PopupMenuItem(value:str(p['id']),child:Text(str(p['name'])))],child:Padding(padding:const EdgeInsets.all(10),child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.folder_outlined,size:18),const SizedBox(width:6),ConstrainedBox(constraints:const BoxConstraints(maxWidth:150),child:Text(projectId.isEmpty?'كل المشروعات':str(studioFirst(projects.where((p)=>p['id']==projectId))?['name']),overflow:TextOverflow.ellipsis))]))),
+         if(mode=='quotes')OutlinedButton.icon(onPressed:rows.isEmpty?null:()=>copyQuotes(rows),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النتائج')),
+         if(mode=='quotes')TextButton(onPressed:saved.isEmpty?null:()=>copyQuotes(saved),child:const Text('نسخ جميع الفوائد')),
+       ]),
+       const SizedBox(height:10),
+       Expanded(child:LayoutBuilder(builder:(context,box){
+         final wide=box.maxWidth>=850;
+         if(mode=='favorites')return studioPanel(favoriteBooks.isEmpty?const Center(child:Text('لا توجد كتب مفضلة مطابقة')):GridView.builder(padding:const EdgeInsets.all(12),gridDelegate:const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:230,mainAxisExtent:270,crossAxisSpacing:12,mainAxisSpacing:12),itemCount:favoriteBooks.length,itemBuilder:(_,i){
+           final book=favoriteBooks[i];return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:(){Navigator.pop(dialog);openBook(book);},child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+             Expanded(child:coverArt(book)),const SizedBox(height:7),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),
+             Row(children:[Expanded(child:Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),IconButton(tooltip:'إزالة من المفضلة',onPressed:(){studioFavorite(book);change((){});},icon:Icon(Icons.star,color:accent,size:19))]),
+           ]))));
+         }));
+         final list=rows.isEmpty?const Center(child:Text('لا توجد فوائد مطابقة')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+           final item=rows[i];return Material(color:identical(item,chosen)?active:surface,child:ListTile(
+             leading:Icon(Icons.bookmark_outline,color:accent),title:Text(str(item['title']).isEmpty?str(item['citation']):str(item['title']),maxLines:2,overflow:TextOverflow.ellipsis),
+             subtitle:Text(str(item['note']).isEmpty?excerpt(str(item['text']),''):str(item['note']),maxLines:3,overflow:TextOverflow.ellipsis),trailing:const Icon(Icons.chevron_left,size:16),
+             onTap:()=>change((){selectedItem=item;narrowPreview=true;}),
+           ));
+         });
+         final preview=chosen==null?const Center(child:Text('اختر فائدة للمعاينة')):SingleChildScrollView(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+           if(!wide)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:()=>change(()=>narrowPreview=false),icon:const Icon(Icons.arrow_forward),label:const Text('قائمة الفوائد'))),
+           Text('معاينة الفائدة',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.bold)),const SizedBox(height:8),
+           if(str(chosen['title']).isNotEmpty)Text(str(chosen['title']),style:TextStyle(color:ink,fontSize:23,fontWeight:FontWeight.w700)),
+           const SizedBox(height:6),SelectableText(str(chosen['citation']),style:TextStyle(color:muted,fontSize:13)),
+           const SizedBox(height:16),Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:SelectableText(str(chosen['text']),style:TextStyle(color:ink,fontFamily:readerFont,fontSize:23,height:1.8))),
+           if(str(chosen['note']).isNotEmpty)...[const SizedBox(height:14),Text('ملاحظة الباحث',style:TextStyle(color:accent,fontWeight:FontWeight.bold)),const SizedBox(height:5),SelectableText(str(chosen['note']))],
+           const SizedBox(height:14),
+           Wrap(spacing:6,runSpacing:6,children:[for(final p in projects.where((p)=>membership(chosen).contains(p['id'])))Chip(label:Text(str(p['name'])),avatar:const Icon(Icons.folder_outlined,size:15))]),
+           const SizedBox(height:12),Wrap(spacing:8,runSpacing:8,children:[
+             FilledButton.icon(onPressed:byId[chosen['book']]==null||chosen['pageId'] is! int?null:()=>openSource(chosen),icon:const Icon(Icons.menu_book_outlined,size:18),label:const Text('فتح المصدر')),
+             OutlinedButton.icon(onPressed:()=>copyQuotes([chosen]),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ')),
+             OutlinedButton.icon(onPressed:()async{await editSaved(chosen,ctx);if(ctx.mounted)change((){});},icon:const Icon(Icons.edit_outlined,size:17),label:const Text('تعديل الملاحظة')),
+             OutlinedButton.icon(onPressed:()async{await assignProject(chosen,ctx);if(ctx.mounted)change((){});},icon:const Icon(Icons.create_new_folder_outlined,size:17),label:const Text('إضافة إلى مشروع')),
+             TextButton.icon(onPressed:()=>removeQuote(chosen),icon:const Icon(Icons.delete_outline,size:17),label:const Text('حذف')),
+           ]),
+         ]));
+         if(!wide)return studioPanel(narrowPreview&&chosen!=null?preview:list);
+         return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:320,child:studioPanel(list)),const SizedBox(width:12),Expanded(child:studioPanel(preview))]);
+       })),
+     ]))));
+   })));
  }
+
 }

@@ -1,6 +1,38 @@
 part of 'main.dart';
 
 typedef StudioCategory=({int id,String label,int count});
+// Identity comes from the original primary-author ID, never a display-name guess.
+Map<int,List<Map<String,Object?>>> studioAuthorGroups(List<Map<String,Object?>> books){
+ final groups=<int,List<Map<String,Object?>>>{};
+ for(final b in books){final id=b['main_author'];if(id is int&&id>0&&str(b['author_name']).trim().isNotEmpty)(groups[id]??=[]).add(b);}
+ return groups;
+}
+bool studioSavedMatch(Map<String,dynamic> item,String query,String projectId){
+ final projects=item['projects'];
+ if(projectId.isNotEmpty&&(projects is! List||!projects.contains(projectId)))return false;
+ return norm('${str(item['title'])} ${str(item['citation'])} ${str(item['text'])} ${str(item['note'])}').contains(norm(query.trim()));
+}
+class StudioMark extends StatelessWidget{
+ const StudioMark({super.key});
+ @override Widget build(BuildContext context)=>Semantics(label:'Shamela Studio',child:CustomPaint(size:const Size(40,40),painter:_StudioMarkPainter()));
+}
+class _StudioMarkPainter extends CustomPainter{
+ @override void paint(Canvas canvas,Size size){
+   canvas.save();canvas.scale(size.width/40,size.height/40);
+   final border=Paint()..color=const Color(0xffb79b69)..style=PaintingStyle.stroke..strokeWidth=1.1..strokeJoin=StrokeJoin.round;
+   final gold=Paint()..color=const Color(0xffead9b1)..style=PaintingStyle.stroke..strokeWidth=1.65..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round;
+   canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(.6,.6,38.8,38.8),const Radius.circular(10)),Paint()..color=const Color(0xff203e36));
+   canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(.6,.6,38.8,38.8),const Radius.circular(10)),border);
+   final arch=Path()..moveTo(9,23)..lineTo(9,16)..quadraticBezierTo(9,10,20,5)..quadraticBezierTo(31,10,31,16)..lineTo(31,23);
+   canvas.drawPath(arch,border);
+   final book=Path()..moveTo(20,32)..quadraticBezierTo(14,26,7,28)..lineTo(7,18)..quadraticBezierTo(15,17,20,23)..quadraticBezierTo(25,17,33,18)..lineTo(33,28)..quadraticBezierTo(26,26,20,32)..lineTo(20,23);
+   canvas.drawPath(book,gold);
+   canvas.drawPath(Path()..moveTo(11,23)..quadraticBezierTo(15,22,17,25)..moveTo(29,23)..quadraticBezierTo(25,22,23,25),border);
+   canvas.restore();
+ }
+ @override bool shouldRepaint(covariant _StudioMarkPainter oldDelegate)=>false;
+}
+
 T? studioFirst<T>(Iterable<T> items)=>items.isEmpty?null:items.first;
 const studioGroups=<String,List<int>>{
  'القرآن وعلومه':[3,4,5],
@@ -131,6 +163,11 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
  }
 }
 extension StudioDesign on _LibraryScreenState{
+ Widget studioPanel(Widget content)=>Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),clipBehavior:Clip.antiAlias,child:content);
+ Widget studioBanner(String title,String detail,IconData icon)=>Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(gradient:LinearGradient(colors:night?[const Color(0xff243c35),const Color(0xff292d35)]:[const Color(0xffe5ece1),const Color(0xfff2e8d6)]),border:Border.all(color:line),borderRadius:BorderRadius.circular(12)),child:Row(children:[
+   const StudioMark(),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(color:ink,fontFamily:'Traditional Arabic',fontSize:30,fontWeight:FontWeight.bold,height:1.15)),Text(detail,style:TextStyle(color:muted,fontSize:12))])),Icon(icon,color:accent,size:30),
+ ]));
+
  ThemeData studioTheme(){
    final brightness=night?Brightness.dark:Brightness.light;
    final colors=ColorScheme.fromSeed(seedColor:const Color(0xff21584b),brightness:brightness).copyWith(surface:surface,onSurface:ink,onSurfaceVariant:muted,primary:accent,secondaryContainer:active,outline:line);
@@ -179,7 +216,8 @@ extension StudioDesign on _LibraryScreenState{
    final groups=groupStudioCategories(studioOptions);
    final main=<({String label,IconData icon,VoidCallback run,bool chosen})>[
      (label:'الرئيسية',icon:Icons.home_outlined,run:goHome,chosen:home),
-     (label:'استكشاف المكتبة',icon:Icons.library_books_outlined,run:()=>browseCollection(null),chosen:!home&&studioBrowsing),
+     (label:'استكشاف المكتبة',icon:Icons.library_books_outlined,run:()=>browseCollection(null),chosen:!home&&studioBrowsing&&!favoritesOnly),
+     (label:'دليل المؤلفين',icon:Icons.people_outline,run:showAuthorIndex,chosen:false),
      (label:'البحث العلمي',icon:Icons.manage_search,run:()=>textSearch(),chosen:false),
      (label:'المفضلة',icon:Icons.star_border,run:(){browseCollection(null);refreshState(()=>favoritesOnly=true);},chosen:!home&&studioBrowsing&&favoritesOnly),
      (label:'مساحة الباحث',icon:Icons.edit_note,run:showProjects,chosen:false),
@@ -187,7 +225,7 @@ extension StudioDesign on _LibraryScreenState{
    ];
    return Container(decoration:BoxDecoration(color:surface.withAlpha(242),border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(children:[
      Padding(padding:EdgeInsets.fromLTRB(compact?4:12,14,compact?4:12,12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-       Container(width:39,height:39,decoration:BoxDecoration(color:night?active:green,borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xffb49a6a))),child:const Icon(Icons.auto_stories_outlined,color:Color(0xffead9b1),size:23)),
+       const StudioMark(),
        if(!compact)...[const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('الشاملة',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:ink)),Text('SHAMELA STUDIO',style:TextStyle(fontSize:9,letterSpacing:1.4,color:muted))]))],
      ])),
      Expanded(child:ListView(padding:EdgeInsets.symmetric(horizontal:compact?5:9),children:[

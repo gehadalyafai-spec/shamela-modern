@@ -132,3 +132,8 @@ Follow-up: reader catalog and source inspector controls have narrow-window fallb
 - One new shelf filter and sorting test (18 authored tests). Static delimiter and wiring checks only; Windows analysis, tests and visual validation pending. No new packages, database changes or Actions.
 
 Design follow-up: custom compact top-centered command palette with book/action tabs, ranked primary result and Enter action, real recent books and explicit keyboard hints. Both shelf tap callbacks use explicit control flow; wide grid double-click opens, narrow grid tap opens. Windows verification pending.
+
+## 0.13.0 — Author directory, saved notebook and Studio mark
+- Full-screen author directory groups primary author IDs, not display names. Sort by name, source count or recorded death year; lecture scope, title filter, exact-ID book-scoped search and individual book access. Includes authors linked as primary authors to named catalog records, not an exhaustive author table or coauthor index.
+- Saved notebook separates quotes and favorite books, filters by project and text, previews original saved text/citation/notes and supports source navigation, copying filtered/all quotes, project assignment, note editing and confirmed deletion. Existing profile data format unchanged. Narrow-screen fallback shows the list and preview separately.
+- Original vector Studio mark drawn in Flutter (no external logo or native executable icon changes), reusable editorial banner and panel. Two extra tests (20 authored total). No new packages, DB changes or Actions. Static source review only; Windows Flutter analyzer, tests and visual checks pending.

@@ -300,24 +300,69 @@ extension CatalogAudit on _LibraryScreenState {
     })));
   }
   Future<void> showAuthorIndex() async {
-    final groups=<String,List<Map<String,Object?>>>{};
-    for(final b in books){final name=str(b['author_name']).trim();if(name.isNotEmpty)(groups[name]??=[]).add(b);}
-    final names=groups.keys.toList()..sort();
-    String q='';bool onlyLectures=false;
-    final chosen=await showDialog<String>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
-      final shown=names.where((name)=>norm(name).contains(norm(q))&&(!onlyLectures||groups[name]!.any((b)=>b['book_type']==6))).toList();
-      return AlertDialog(title:const Text('فهرس المؤلفين'),content:SizedBox(width:600,height:480,child:Column(children:[
-        TextField(autofocus:true,decoration:const InputDecoration(hintText:'اسم المؤلف أو الشيخ',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v)),
-        FilterChip(label:const Text('أصحاب المحاضرات والدروس فقط'),selected:onlyLectures,onSelected:(v)=>change(()=>onlyLectures=v)),
-        Text('${shown.length} اسمًا'),
-        Expanded(child:ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
-          final name=shown[i];final matches=groups[name]!;final count=onlyLectures?matches.where((b)=>b['book_type']==6).length:matches.length;
-          return ListTile(leading:const Icon(Icons.person_outline),title:Text(name),subtitle:Text('$count سجلًا'),onTap:()=>Navigator.pop(dialog,name));
+    final groups=studioAuthorGroups(books);
+    String q='',bookQuery='',sort='name';bool onlyLectures=false;
+    int? authorId;
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+      final shown=groups.entries.where((e)=>norm(str(e.value.first['author_name'])).contains(norm(q.trim()))&&(!onlyLectures||e.value.any((b)=>b['book_type']==6))).toList();
+      int count(List<Map<String,Object?>> b)=>onlyLectures?b.where((x)=>x['book_type']==6).length:b.length;
+      shown.sort((a,b){
+        final aa=a.value.first,bb=b.value.first;
+        if(sort=='count'){final c=count(b.value).compareTo(count(a.value));if(c!=0)return c;}
+        if(sort=='death'){final x=aa['death_number'],y=bb['death_number'];final c=(x is int&&x>0?x:999999).compareTo(y is int&&y>0?y:999999);if(c!=0)return c;}
+        final c=norm(str(aa['author_name'])).compareTo(norm(str(bb['author_name'])));
+        return c!=0?c:a.key.compareTo(b.key);
+      });
+      final selected=studioFirst(shown.where((e)=>e.key==authorId))??studioFirst(shown);
+      final author=selected==null?null:selected.value.first;
+      final titles=selected==null?<Map<String,Object?>>[]:selected.value.where((b)=>(!onlyLectures||b['book_type']==6)&&norm(str(b['book_name'])).contains(norm(bookQuery.trim()))).toList();
+      void open(Map<String,Object?> book){Navigator.pop(dialog);openBook(book);}
+      return Dialog.fullscreen(child:Scaffold(backgroundColor:canvas,appBar:AppBar(title:const Text('دليل المؤلفين'),leading:IconButton(tooltip:'إغلاق الدليل',onPressed:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        studioBanner('أعلام المكتبة','${studioNumber(groups.length)} مؤلفًا رئيسيًا مرتبطًا بسجلات الكتب',Icons.people_outline),
+        const SizedBox(height:12),
+        Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+          SizedBox(width:280,child:TextField(decoration:const InputDecoration(hintText:'ابحث عن مؤلف أو شيخ',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change((){q=v;authorId=null;bookQuery='';}))),
+          FilterChip(label:const Text('أصحاب المحاضرات فقط'),selected:onlyLectures,onSelected:(v)=>change((){onlyLectures=v;authorId=null;bookQuery='';})),
+          PopupMenuButton<String>(tooltip:'ترتيب المؤلفين',initialValue:sort,onSelected:(v)=>change(()=>sort=v),itemBuilder:(_)=>const [PopupMenuItem(value:'name',child:Text('الاسم')),PopupMenuItem(value:'count',child:Text('عدد الكتب')),PopupMenuItem(value:'death',child:Text('تاريخ الوفاة'))],child:Padding(padding:const EdgeInsets.all(10),child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.sort,size:18),const SizedBox(width:6),Text(sort=='count'?'عدد الكتب':sort=='death'?'الوفاة':'الاسم')]))),
+          Text('${studioNumber(shown.length)} نتيجة',style:TextStyle(color:muted)),
+        ]),
+        const SizedBox(height:10),
+        Expanded(child:LayoutBuilder(builder:(context,box){
+          final wide=box.maxWidth>=790;
+          final directory=ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+            final entry=shown[i],data=entry.value.first;
+            return Material(color:entry.key==selected?.key?active:surface,child:ListTile(
+              leading:CircleAvatar(backgroundColor:active,foregroundColor:accent,child:const Icon(Icons.person_outline,size:20)),
+              title:Text(str(data['author_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${count(entry.value)} سجل · ${str(data['death_text']).isEmpty?'وفاة غير مسجلة':str(data['death_text'])}',maxLines:2,overflow:TextOverflow.ellipsis),
+              trailing:const Icon(Icons.chevron_left,size:17),onTap:()=>change((){authorId=entry.key;bookQuery='';}),
+            ));
+          });
+          final details=author==null?const Center(child:Text('لا يوجد مؤلف مطابق')):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text('ملف المؤلف',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.bold)),const SizedBox(height:5),
+              Text(str(author['author_name']),style:TextStyle(color:ink,fontFamily:'Traditional Arabic',fontWeight:FontWeight.bold,fontSize:29)),
+              Text('${str(author['death_text']).isEmpty?'الوفاة غير مسجلة':str(author['death_text'])} · ${count(selected!.value)} سجل',style:TextStyle(color:muted,fontSize:12)),
+              const SizedBox(height:10),
+              Wrap(spacing:8,runSpacing:6,children:[
+                FilledButton.icon(onPressed:(){final ids=selected!.value.where((b)=>!onlyLectures||b['book_type']==6).map((b)=>b['book_id'] as int).toSet();Navigator.pop(dialog);textSearch(initialBooks:ids);},icon:const Icon(Icons.search,size:18),label:const Text('بحث في مؤلفاته')),
+                if(!wide)OutlinedButton(onPressed:()=>change(()=>authorId=null),child:const Text('دليل الأسماء')),
+              ]),
+              const SizedBox(height:10),
+              TextField(key:ValueKey(selected?.key),decoration:const InputDecoration(hintText:'تصفية عناوين المؤلفات',prefixIcon:Icon(Icons.filter_list,size:18)),onChanged:(v)=>change(()=>bookQuery=v)),
+            ])),
+            Divider(height:1,color:line),
+            Expanded(child:titles.isEmpty?const Center(child:Text('لا توجد مؤلفات مطابقة')):ListView.separated(itemCount:titles.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+              final book=titles[i];
+              return ListTile(leading:SizedBox(width:36,height:48,child:coverArt(book,compact:true)),title:Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(studioCategoryOf(book)),trailing:IconButton(tooltip:'بيانات الكتاب',icon:const Icon(Icons.info_outline),onPressed:(){Navigator.pop(dialog);detailedBook(book);}),onTap:()=>open(book));
+            })),
+          ]);
+          if(!wide)return studioPanel(authorId==null?directory:details);
+          return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:320,child:studioPanel(directory)),const SizedBox(width:12),Expanded(child:studioPanel(details))]);
         })),
-      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
+      ]))));
     })));
-    if(chosen!=null&&mounted){searchController.text=chosen;query=chosen;browse(onlyLectures?_LibraryScreenState.lecturesId:null);}
   }
+
 }
 
  

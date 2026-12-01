@@ -1,1 +1,1 @@
-Shamela Studio 0.12.0 — Visual library and science gateways. Windows verification pending.
+Shamela Studio 0.13.0 — Author directory and saved notebook. Windows verification pending.

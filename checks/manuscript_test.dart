@@ -24,6 +24,26 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('author directory groups exact IDs even for identical names',(){
+    final books=<Map<String,Object?>>[
+      {'book_id':1,'main_author':12,'author_name':'محمد'},
+      {'book_id':2,'main_author':13,'author_name':'محمد'},
+      {'book_id':3,'main_author':12,'author_name':'محمد'},
+      {'book_id':4,'main_author':0,'author_name':''},
+    ];
+    final groups=studioAuthorGroups(books);
+    expect(groups.keys.toSet(),{12,13});
+    expect(groups[12]!.map((b)=>b['book_id']),[1,3]);
+    expect(groups[13]!.length,1);
+  });
+  test('saved quote filters by normalized text and exact project ID',(){
+    final item=<String,dynamic>{'title':'الإخلاص','text':'نص','note':'ملاحظة','projects':['p1']};
+    expect(studioSavedMatch(item,'الاخلاص','p1'),isTrue);
+    expect(studioSavedMatch(item,'ملاحظة',''),isTrue);
+    expect(studioSavedMatch(item,'الاخلاص','p2'),isFalse);
+    expect(studioSavedMatch(item,'غير موجود',''),isFalse);
+  });
+
   test('visual shelf filters combine categories, lectures and original covers',(){
     final books=<Map<String,Object?>>[
       {'book_id':1,'book_name':'التفسير','author_name':'أحمد','book_category':3,'book_type':1},
