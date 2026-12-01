@@ -1,1 +1,1 @@
-Shamela Modern 0.4.0 — See README.md. Run Run-Desktop.cmd. Windows integration testing pending.
+Shamela Modern 0.4.1 — catalog coverage and local audit. See README.md. Run Run-Desktop.cmd.

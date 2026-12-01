@@ -250,3 +250,80 @@ class _ComparePaneState extends State<_ComparePane>{
     ]));
   }
 }
+
+
+// Catalog audit: checks only the expected SQLite files, without touching originals.
+extension CatalogAudit on _LibraryScreenState {
+  Future<void> showLibraryAudit() async {
+    final expected=List<Map<String,Object?>>.from(books);
+    final missing=<Map<String,Object?>>[];
+    final status=<int,bool>{};
+    final metadataMissing=expected.where((b)=>(b['major_ondisk'] as int? ?? 0)<=0).length;
+    int done=0;bool busy=false;bool started=false;String problem='';
+    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+      Future<void> scan() async {
+        if(busy)return;
+        change((){busy=true;done=0;missing.clear();status.clear();problem='';});
+        try{
+          final dir=Directory(path(r'database\book'));
+          if(!await dir.exists())throw Exception('مجلد ملفات الكتب غير موجود');
+          for(int start=0;start<expected.length;start+=64){
+            if(!ctx.mounted)return;
+            final batch=expected.skip(start).take(64).toList();
+            final flags=await Future.wait(batch.map((b)=>File(bookFile(b['book_id'] as int)).exists()));
+            if(!ctx.mounted)return;
+            change((){for(int i=0;i<batch.length;i++){final b=batch[i];status[b['book_id'] as int]=flags[i];if(!flags[i])missing.add(b);}done+=batch.length;});
+          }
+          if(mounted)setState(()=>localFileStatus.addAll(status));
+        }catch(e){if(ctx.mounted)change(()=>problem=str(e));}
+        finally{if(ctx.mounted)change(()=>busy=false);}
+      }
+      if(!started){started=true;WidgetsBinding.instance.addPostFrameCallback((_){if(ctx.mounted)scan();});}
+      final complete=done==expected.length&&!busy&&problem.isEmpty;
+      final lectureMissing=missing.where((b)=>b['book_type']==6).length;
+      return AlertDialog(title:const Text('فحص اكتمال ملفات المكتبة'),content:SizedBox(width:710,height:480,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('عدد سجلات الفهرس: ${expected.length} • مؤشر عدم التثبيت: $metadataMissing'),
+        const SizedBox(height:8),
+        LinearProgressIndicator(value:expected.isEmpty?0.0:done/expected.length),
+        const SizedBox(height:8),
+        Text('تم فحص $done سجلًا • ملفات موجودة: ${done-missing.length} • ملفات غير موجودة: ${missing.length}'),
+        Text('ملفات المحاضرات غير الموجودة: $lectureMissing'),
+        const SizedBox(height:8),
+        const Text('الفحص يتحقق من وجود ملفات SQLite المتوقعة فقط؛ لا يثبت سلامة النصوص داخل Lucene ولا يضيف كتبًا أو ينزلها.'),
+        if(problem.isNotEmpty)SelectableText(problem),
+        const Divider(),
+        Expanded(child:missing.isEmpty?Center(child:Text(complete?'لم تُكتشف ملفات كتب مفقودة.':'يجري فحص الملفات...')):ListView.builder(itemCount:missing.length,itemBuilder:(_,i){
+          final b=missing[i];
+          return ListTile(leading:const Icon(Icons.error_outline),title:Text(str(b['book_name'])),subtitle:Text('معرف ${b['book_id']} • ${str(b['author_name'])}'));
+        })),
+      ])),actions:[
+        TextButton(onPressed:busy?null:()=>scan(),child:const Text('إعادة الفحص')),
+        TextButton.icon(onPressed:!complete?null:()async{
+          final report=StringBuffer('Shamela Modern — فحص ملفات الكتب\nسجلات الفهرس: ${expected.length}\nملفات موجودة: ${done-missing.length}\nملفات مفقودة: ${missing.length}\nمؤشر عدم التثبيت: $metadataMissing\nمحاضرات مفقودة: $lectureMissing\n');
+          for(final b in missing){report.writeln('${b['book_id']}\t${b['book_name']}\t${bookFile(b['book_id'] as int)}');}
+          await Clipboard.setData(ClipboardData(text:report.toString()));if(ctx.mounted)notice('نُسخ تقرير الفحص');
+        },icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),
+        TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+      ]);
+    })));
+  }
+  Future<void> showAuthorIndex() async {
+    final groups=<String,List<Map<String,Object?>>>{};
+    for(final b in books){final name=str(b['author_name']).trim();if(name.isNotEmpty)(groups[name]??=[]).add(b);}
+    final names=groups.keys.toList()..sort();
+    String q='';bool onlyLectures=false;
+    final chosen=await showDialog<String>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+      final shown=names.where((name)=>norm(name).contains(norm(q))&&(!onlyLectures||groups[name]!.any((b)=>b['book_type']==6))).toList();
+      return AlertDialog(title:const Text('فهرس المؤلفين'),content:SizedBox(width:600,height:480,child:Column(children:[
+        TextField(autofocus:true,decoration:const InputDecoration(hintText:'اسم المؤلف أو الشيخ',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v)),
+        FilterChip(label:const Text('أصحاب المحاضرات والدروس فقط'),selected:onlyLectures,onSelected:(v)=>change(()=>onlyLectures=v)),
+        Text('${shown.length} اسمًا'),
+        Expanded(child:ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
+          final name=shown[i];final matches=groups[name]!;final count=onlyLectures?matches.where((b)=>b['book_type']==6).length:matches.length;
+          return ListTile(leading:const Icon(Icons.person_outline),title:Text(name),subtitle:Text('$count سجلًا'),onTap:()=>Navigator.pop(dialog,name));
+        })),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
+    })));
+    if(chosen!=null&&mounted){searchController.text=chosen;query=chosen;browse(onlyLectures?_LibraryScreenState.lecturesId:null);}
+  }
+}

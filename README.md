@@ -28,3 +28,9 @@ git pull
 - Search in body or title index, choose any single book or all books, search history, progressive top-result expansion to 500, and printed page metadata when available.
 - Favorite filter, author death-year ordering, book information, word highlighting on current page, bounded 60-page in-memory cache and timeout cleanup.
 - No dependency or Lucene helper upgrade. Source delimiter checks and schema validation performed; Flutter Windows build and live indexes not tested in development environment.
+
+## 0.4.1 — Catalog coverage
+- Dedicated lecture collection, derived from book_type=6 (297 entries in the supplied master.db, spanning 23 scientific categories); original categories preserved and no duplicate records created. The label is a presentation grouping inferred from actual book names, not a category in master.db.
+- Hide empty # placeholder only; clear stale search when explicitly selecting collections. Author directory and local availability filter.
+- Read-only audit checks expected book SQLite file paths and allows copying the missing file report. Does not verify Lucene document integrity, discover all external titles, or download books. Missing books should be installed using official Shamela, then restart this application.
+- Supplied master.db contains 8598 unique IDs and 6 entries with major_ondisk=0. Actual availability is checked on Windows. No database changes and no new dependencies. Windows build pending.
