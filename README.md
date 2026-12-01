@@ -20,3 +20,11 @@ git pull
 - ResearchReader.java مترجم محليًا بـ javac --release 17 -encoding UTF-8، ومضمّن بترميز gzip/base64؛ لا يتطلب JDK على جهاز المستخدم. فك الترميز يتم في مجلد مؤقت. يستعمل Java وLucene المثبتين مع الشاملة.
 - اختبار Windows وفهارس Lucene الفعلية لهذا الإصدار ما زال مطلوبًا. محرك القراءة الأساسي السابق محفوظ. 
 - لا تُشحن كتب أو قواعد بيانات أو مكتبات الشاملة. لا يمثل المشروع إصدارًا رسميًا.
+
+## 0.4.0 — Research workspace
+- Independent side-by-side reading of two books, with separate page navigation and citations; no automatic alignment of editions or verse locations.
+- Persistent research projects, assignment of saved pages to multiple projects, editing and removal without deleting global saved pages.
+- UTF-8 TXT and escaped HTML export (Word can open HTML; not native DOCX or PDF).
+- Search in body or title index, choose any single book or all books, search history, progressive top-result expansion to 500, and printed page metadata when available.
+- Favorite filter, author death-year ordering, book information, word highlighting on current page, bounded 60-page in-memory cache and timeout cleanup.
+- No dependency or Lucene helper upgrade. Source delimiter checks and schema validation performed; Flutter Windows build and live indexes not tested in development environment.

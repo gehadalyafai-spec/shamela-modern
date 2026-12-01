@@ -1,1 +1,1 @@
-Shamela Modern v0.3.0 — see README.md. Run Run-Desktop.cmd. Windows integration testing pending.
+Shamela Modern 0.4.0 — See README.md. Run Run-Desktop.cmd. Windows integration testing pending.

@@ -1,0 +1,252 @@
+part of 'main.dart';
+
+// The workspace uses only read-only book connections and the existing Java page reader.
+extension ResearchWorkspace on _LibraryScreenState {
+  String bookFile(int id)=>path('database\\book\\${(id%1000).toString().padLeft(3,'0')}\\$id.db');
+  List<Map<String,Object?>> listBookPages(int id){
+    final db=sqlite3.open(bookFile(id),mode:OpenMode.readOnly);
+    try{return db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();}
+    finally{db.dispose();}
+  }
+  Map<String,Object?>? pageMeta(int book,int id){
+    try{final db=sqlite3.open(bookFile(book),mode:OpenMode.readOnly);
+      try{final rows=db.select('SELECT id,part,page FROM page WHERE id=?',[id]);return rows.isEmpty?null:Map<String,Object?>.from(rows.first);}
+      finally{db.dispose();}
+    }catch(_){return null;}
+  }
+  int? titlePageId(int book,int title){
+    try{final db=sqlite3.open(bookFile(book),mode:OpenMode.readOnly);
+      try{final rows=db.select('SELECT page FROM title WHERE id=?',[title]);return rows.isEmpty?null:rows.first['page'] as int?;}
+      finally{db.dispose();}
+    }catch(_){return null;}
+  }
+  Future<String> readPageText(String key)async{
+    final cached=pageCache.remove(key);
+    if(cached!=null){pageCache[key]=cached;return cached;}
+    if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز');
+    final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),key]);
+    try{
+      final out=proc.stdout.transform(utf8.decoder).join();
+      final err=proc.stderr.transform(utf8.decoder).join();
+      final result=await Future.wait<Object>([out,err,proc.exitCode]).timeout(const Duration(seconds:45));
+      if(result[2]!=0)throw Exception(result[1]);
+      final text=readableText((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
+      pageCache[key]=text;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);
+      return text;
+    }catch(_){proc.kill();rethrow;}
+  }
+  Future<Map<String,Object?>?> chooseBook(BuildContext parent)async{
+    String filter='';
+    return showDialog<Map<String,Object?>>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+      final q=norm(filter.trim());
+      final matches=books.where((b)=>norm('${b['book_name']} ${b['author_name']}').contains(q)).toList();
+      return AlertDialog(title:const Text('اختيار كتاب'),content:SizedBox(width:570,height:440,child:Column(children:[
+        TextField(autofocus:true,decoration:const InputDecoration(hintText:'اسم الكتاب أو المؤلف',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
+        Padding(padding:const EdgeInsets.all(8),child:Text('${matches.length} كتاب')),
+        Expanded(child:ListView.builder(itemCount:matches.length,itemBuilder:(_,i){final b=matches[i];return ListTile(leading:const Icon(Icons.menu_book_outlined),title:Text(str(b['book_name'])),subtitle:Text(str(b['author_name'])),onTap:()=>Navigator.pop(dialog,b));})),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء'))]);
+    })));
+  }
+  Future<void> showComparison()async{
+    final initial=selected;
+    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ComparisonWorkspace(
+      choose:chooseBook,loadPages:listBookPages,loadText:readPageText,reference:citation,initial:initial,initialPage:currentPageId,font:readerFont,fontSize:size,
+    ))));
+  }
+  Future<void> findOnPage()async{
+    String q=highlight;
+    final result=await showDialog<String>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تمييز كلمات في الصفحة'),content:TextFormField(initialValue:q,autofocus:true,onChanged:(v)=>q=v,onFieldSubmitted:(v)=>Navigator.pop(dialog,v)),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,''),child:const Text('مسح التمييز')),FilledButton(onPressed:()=>Navigator.pop(dialog,q),child:const Text('تمييز'))])));
+    if(mounted&&result!=null){setting(()=>highlight=result);}
+  }
+  Future<void> showBookDetails()async{
+    final b=selected;if(b==null)return;
+    final cats=categories.where((c)=>c['category_id']==b['book_category']);
+    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text(str(b['book_name'])),content:SizedBox(width:560,child:SelectableText([
+      'المؤلف: ${b['author_name']??'غير محدد'}',
+      'الوفاة: ${b['death_text']??'غير محددة'}',
+      'القسم: ${cats.isEmpty?'غير محدد':cats.first['category_name']}',
+      'معرف الكتاب في الشاملة: ${b['book_id']}',
+      'عدد الصفحات في الملف المحلي: ${pages.length}',
+      'بيانات المصورة: ${str(b['pdf_links']).isEmpty?'لا توجد روابط مسجلة':'توجد روابط في قاعدة البيانات؛ العارض المصور غير مفعّل بعد'}',
+    ].join('\n\n'))),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))])));
+  }
+  Future<Map<String,dynamic>?> editProject(BuildContext parent,{Map<String,dynamic>? existing})async{
+    String name=str(existing?['name']),description=str(existing?['description']);String? validation;
+    return showDialog<Map<String,dynamic>>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+      title:Text(existing==null?'مشروع بحثي جديد':'تعديل المشروع'),
+      content:SizedBox(width:500,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextFormField(initialValue:name,autofocus:true,maxLength:100,decoration:InputDecoration(labelText:'عنوان البحث',errorText:validation),onChanged:(v)=>name=v),
+        TextFormField(initialValue:description,maxLines:4,decoration:const InputDecoration(labelText:'الهدف أو وصف البحث'),onChanged:(v)=>description=v),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء')),FilledButton(onPressed:(){
+        if(name.trim().isEmpty){change(()=>validation='اكتب عنوانًا للمشروع');return;}
+        Navigator.pop(dialog,<String,dynamic>{'id':existing?['id']??DateTime.now().microsecondsSinceEpoch.toString(),'name':name.trim(),'description':description.trim()});
+      },child:const Text('حفظ'))],
+    ))));
+  }
+  List<String> membership(Map<String,dynamic> item)=>(item['projects'] as List? ?? []).whereType<String>().toList();
+  Future<void> assignProject(Map<String,dynamic> item,BuildContext parent)async{
+    if(projects.isEmpty){
+      final p=await editProject(parent);if(p==null||!mounted||!parent.mounted)return;
+      setting(()=>projects.add(p));
+    }
+    final selectedIds=membership(item).toSet();
+    final ok=await showDialog<bool>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('إضافة الفائدة إلى مشروعاتك'),content:SizedBox(width:480,height:360,child:ListView(children:[
+      for(final p in projects)CheckboxListTile(title:Text(str(p['name'])),value:selectedIds.contains(p['id']),onChanged:(v)=>change((){if(v==true)selectedIds.add(str(p['id']));else selectedIds.remove(str(p['id']));})),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('حفظ'))]))));
+    if(ok==true&&mounted)setting(()=>item['projects']=selectedIds.toList());
+  }
+  Future<void> showProjects()async{
+    String? activeId;String filter='';
+    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+      Map<String,dynamic>? active;for(final p in projects){if(p['id']==activeId)active=p;}
+      final current=active;
+      final items=current==null?<Map<String,dynamic>>[]:saved.where((item)=>membership(item).contains(current['id'])).toList();
+      final shown=items.where((item)=>norm('${item['citation']} ${item['note']} ${item['text']}').contains(norm(filter))).toList();
+      return AlertDialog(title:const Text('مساحة الباحث — المشروعات'),content:SizedBox(width:980,height:540,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        SizedBox(width:230,child:Column(children:[
+          FilledButton.icon(onPressed:()async{final p=await editProject(ctx);if(p!=null&&ctx.mounted){setting(()=>projects.add(p));change((){activeId=str(p['id']);filter='';});}},icon:const Icon(Icons.add),label:const Text('مشروع جديد')),
+          const SizedBox(height:12),
+          Expanded(child:ListView(children:[for(final p in projects)ListTile(selected:p['id']==activeId,leading:const Icon(Icons.folder_outlined),title:Text(str(p['name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${saved.where((x)=>membership(x).contains(p['id'])).length} فائدة'),onTap:()=>change((){activeId=str(p['id']);filter='';}))])),
+        ])),
+        const VerticalDivider(width:24),
+        Expanded(child:current==null?const Center(child:Text('أنشئ مشروعًا بحثيًا أو اختر مشروعًا من القائمة')):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(str(current['name']),style:const TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+          if(str(current['description']).isNotEmpty)Text(str(current['description'])),
+          Wrap(spacing:8,runSpacing:4,children:[
+            OutlinedButton.icon(onPressed:()async{final updated=await editProject(ctx,existing:current);if(updated!=null&&ctx.mounted){setting(()=>current.addAll(updated));change((){});}},icon:const Icon(Icons.edit_outlined),label:const Text('تعديل')),
+            OutlinedButton.icon(onPressed:items.isEmpty?null:()=>exportProject(ctx,current,items),icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير البحث')),
+            OutlinedButton.icon(onPressed:()async{
+              final yes=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:const Text('حذف المشروع؟'),content:const Text('ستبقى الفوائد في المحفوظات العامة.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),TextButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
+              if(yes==true&&ctx.mounted){setting((){projects.remove(current);for(final item in saved){item['projects']=membership(item)..remove(str(current['id']));}});change(()=>activeId=null);}
+            },icon:const Icon(Icons.delete_outline),label:const Text('حذف المشروع')),
+          ]),
+          const SizedBox(height:10),
+          TextFormField(key:ValueKey(activeId),initialValue:filter,decoration:const InputDecoration(hintText:'البحث داخل الفوائد',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
+          const SizedBox(height:8),
+          Text('${shown.length} من ${items.length} فائدة'),
+          Expanded(child:shown.isEmpty?const Center(child:Text('أضف فوائد من المحفوظات باستخدام زر المجلد.')):ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
+            final item=shown[i];final b=byId[item['book']];
+            return ListTile(title:Text(str(item['citation']),style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text('${str(item['note'])}\n${excerpt(str(item['text']),'')}',maxLines:4,overflow:TextOverflow.ellipsis),
+              onTap:b==null?null:(){Navigator.pop(dialog);openBook(b,targetPage:item['pageId'] as int);},
+              trailing:IconButton(tooltip:'إزالة من المشروع فقط',icon:const Icon(Icons.remove_circle_outline),onPressed:(){setting(()=>item['projects']=membership(item)..remove(str(current['id'])));change((){});}));
+          })),
+        ])),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
+    })));
+  }
+  Future<void> exportProject(BuildContext parent,Map<String,dynamic> project,List<Map<String,dynamic>> items)async{
+    final documents=Platform.environment['USERPROFILE'];
+    String folder=documents==null?Directory.systemTemp.path:'$documents\\Documents';
+    if(!Directory(folder).existsSync())folder=Platform.environment['LOCALAPPDATA']??Directory.systemTemp.path;
+    String filename='$folder\\Shamela-${DateTime.now().millisecondsSinceEpoch}.html';
+    String type='html';String? message;
+    await showDialog<void>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+      title:const Text('تصدير المشروع'),
+      content:SizedBox(width:600,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'html',child:Text('HTML — يفتح في المتصفح وWord')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:(v){if(v!=null)change((){type=v;filename=filename.replaceFirst(RegExp(r'\.(html|txt)$'),'.$v');});}),
+        TextFormField(key:ValueKey(type),initialValue:filename,decoration:const InputDecoration(labelText:'مسار الملف على جهازك'),onChanged:(v)=>filename=v),
+        const SizedBox(height:10),
+        const Text('يتضمن عنوان البحث والفوائد كاملة ومراجعها وملاحظاتك. لا يُستبدل ملف موجود.'),
+        if(message!=null)Text(message!,style:const TextStyle(color:Colors.red)),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء')),FilledButton(onPressed:()async{
+        try{
+          final dest=File(filename.trim());if(!filename.toLowerCase().endsWith('.$type'))throw Exception('امتداد الملف يجب أن يكون .$type');
+          if(await dest.exists())throw Exception('الملف موجود؛ اختر اسمًا آخر');
+          if(!await dest.parent.exists())throw Exception('المجلد غير موجود');
+          final content=type=='html'?projectHtml(project,items):projectText(project,items);
+          await dest.create(exclusive:true);await dest.writeAsString('\uFEFF$content',flush:true);
+          if(ctx.mounted)Navigator.pop(dialog);notice('تم التصدير إلى ${dest.path}');
+        }catch(e){if(ctx.mounted)change(()=>message=str(e));}
+      },child:const Text('تصدير'))],
+    ))));
+  }
+}
+
+String projectText(Map<String,dynamic> project,List<Map<String,dynamic>> items){
+  final out=StringBuffer('${project['name']}\n${project['description']??''}\n\n');
+  for(var i=0;i<items.length;i++){
+    final item=items[i];
+    out.writeln('${i+1}. ${item['citation']}');out.writeln(item['text']??'');
+    if(str(item['note']).isNotEmpty)out.writeln('ملاحظة الباحث: ${item['note']}');
+    out.writeln('\n────────────\n');
+  }
+  return out.toString();
+}
+String projectHtml(Map<String,dynamic> project,List<Map<String,dynamic>> items){
+  String esc(Object? o)=>const HtmlEscape().convert(str(o));
+  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(project['name'])}</title><style>body{font-family:Arial,sans-serif;line-height:1.8;margin:2.5em;color:#24362c}h1,h2{color:#234b40}section{border-top:1px solid #ccc;padding:1em 0}.quote{white-space:pre-wrap;font-size:16pt}.note{background:#f2f5ed;padding:0.7em;white-space:pre-wrap}</style></head><body><h1>${esc(project['name'])}</h1><p>${esc(project['description'])}</p>');
+  for(var i=0;i<items.length;i++){
+    final item=items[i];out.write('<section><h2>${i+1}. ${esc(item['citation'])}</h2><div class="quote">${esc(item['text'])}</div>');
+    if(str(item['note']).isNotEmpty)out.write('<p class="note">ملاحظة الباحث: ${esc(item['note'])}</p>');
+    out.write('</section>');
+  }
+  return '$out</body></html>';
+}
+
+class _ComparisonWorkspace extends StatelessWidget {
+  const _ComparisonWorkspace({required this.choose,required this.loadPages,required this.loadText,required this.reference,required this.initial,required this.initialPage,required this.font,required this.fontSize});
+  final Future<Map<String,Object?>?> Function(BuildContext) choose;
+  final List<Map<String,Object?>> Function(int) loadPages;
+  final Future<String> Function(String) loadText;
+  final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
+  final Map<String,Object?>? initial;
+  final int? initialPage;
+  final String font;final double fontSize;
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('مقارنة الكتب'),leading:IconButton(icon:const Icon(Icons.close),tooltip:'إغلاق المقارنة',onPressed:()=>Navigator.pop(context))),body:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:LayoutBuilder(builder:(context,box){
+    Widget pane(String label,Map<String,Object?>? initialBook,int? pg)=>_ComparePane(key:ValueKey(label),label:label,choose:choose,loadPages:loadPages,loadText:loadText,reference:reference,initial:initialBook,initialPage:pg,font:font,fontSize:fontSize);
+    final children=[Expanded(child:pane('الكتاب الأول',initial,initialPage)),const SizedBox(width:12,height:12),Expanded(child:pane('الكتاب الثاني',null,null))];
+    return box.maxWidth>=850?Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:children):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children);
+  }))));
+}
+class _ComparePane extends StatefulWidget {
+  const _ComparePane({super.key,required this.label,required this.choose,required this.loadPages,required this.loadText,required this.reference,required this.initial,required this.initialPage,required this.font,required this.fontSize});
+  final String label,font;final double fontSize;
+  final Future<Map<String,Object?>?> Function(BuildContext) choose;
+  final List<Map<String,Object?>> Function(int) loadPages;
+  final Future<String> Function(String) loadText;
+  final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
+  final Map<String,Object?>? initial;final int? initialPage;
+  @override State<_ComparePane> createState()=>_ComparePaneState();
+}
+class _ComparePaneState extends State<_ComparePane>{
+  Map<String,Object?>? book;List<Map<String,Object?>> rows=[];
+  int pos=0,token=0;bool busy=false;String body='',error='';
+  @override void initState(){super.initState();if(widget.initial!=null)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)open(widget.initial!,widget.initialPage);});}
+  Future<void> open(Map<String,Object?> b,int? pg)async{
+    token++;setState((){book=b;rows=[];body='';error='';pos=0;busy=true;});
+    try{final result=widget.loadPages(b['book_id'] as int);if(result.isEmpty)throw Exception('لا توجد صفحات محلية');
+      final ix=pg==null?0:result.indexWhere((r)=>r['id']==pg);
+      if(!mounted)return;setState(()=>rows=result);await load(ix<0?0:ix);
+    }catch(e){if(mounted)setState((){error=str(e);busy=false;});}
+  }
+  Future<void> load(int index)async{
+    if(index<0||index>=rows.length||book==null)return;
+    final t=++token;final id='${book!['book_id']}-${rows[index]['id']}';
+    setState((){pos=index;body='';error='';busy=true;});
+    try{final text=await widget.loadText(id);if(mounted&&t==token)setState(()=>body=text);}
+    catch(e){if(mounted&&t==token)setState(()=>error=str(e));}
+    finally{if(mounted&&t==token)setState(()=>busy=false);}
+  }
+  Future<void> choose()async{final selected=await widget.choose(context);if(mounted&&selected!=null)await open(selected,null);}
+  Future<void> jump()async{
+    String input='${pos+1}';
+    final target=await showDialog<int>(context:context,builder:(dialog)=>AlertDialog(title:const Text('ترتيب الصفحة داخل الكتاب'),content:TextFormField(initialValue:input,keyboardType:TextInputType.number,onChanged:(v)=>input=v),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء')),FilledButton(onPressed:(){final n=int.tryParse(input);if(n!=null&&n>=1&&n<=rows.length)Navigator.pop(dialog,n-1);},child:const Text('انتقال'))]));
+    if(mounted&&target!=null)await load(target);
+  }
+  @override Widget build(BuildContext context){
+    final theme=Theme.of(context);final page=rows.isEmpty?null:rows[pos];
+    return Card(clipBehavior:Clip.antiAlias,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.label,style:theme.textTheme.labelMedium),Text(str(book?['book_name']??'اختر كتابًا'),maxLines:2,overflow:TextOverflow.ellipsis,style:theme.textTheme.titleMedium)])),
+        IconButton(tooltip:'اختيار كتاب',icon:const Icon(Icons.menu_book),onPressed:choose),
+        IconButton(tooltip:'نسخ النص مع مصدره',icon:const Icon(Icons.copy),onPressed:body.isEmpty||book==null?null:()=>Clipboard.setData(ClipboardData(text:'$body\n\n${widget.reference(book!,page)}'))),
+      ])),
+      const Divider(height:1),
+      Expanded(child:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(15),child:SelectableText(error)):book==null?Center(child:OutlinedButton.icon(onPressed:choose,icon:const Icon(Icons.add),label:const Text('اختر كتابًا للمقارنة'))):SingleChildScrollView(key:ValueKey('${book!['book_id']}-$pos'),padding:const EdgeInsets.all(20),child:SelectableText(body,style:TextStyle(fontFamily:widget.font,fontSize:widget.fontSize.clamp(18,32).toDouble(),height:1.8)))),
+      const Divider(height:1),
+      Row(children:[TextButton(onPressed:busy||pos==0?null:()=>load(pos-1),child:const Text('السابق')),Expanded(child:TextButton(onPressed:rows.isEmpty||busy?null:jump,child:Text(page==null?'—':'${pos+1}/${rows.length} • ج ${page['part']??'—'} ص ${page['page']??'—'}',textAlign:TextAlign.center))),TextButton(onPressed:busy||pos+1>=rows.length?null:()=>load(pos+1),child:const Text('التالي'))]),
+    ]));
+  }
+}
