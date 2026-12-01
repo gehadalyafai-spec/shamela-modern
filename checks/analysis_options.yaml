@@ -1,0 +1,6 @@
+# Project-owned analyzer configuration. Do not require the Flutter template's flutter_lints package.
+# No errors or warnings are suppressed.
+analyzer:
+  exclude:
+    - build/**
+    - .dart_tool/**

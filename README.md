@@ -84,3 +84,8 @@ The local check suite now includes six tests, including normalized Arabic comman
 - Windows user report on 0.8.1: all six tests passed; four invalid_use_of_protected_member warnings from extension methods calling State.setState.
 - Route those four updates through a mounted-aware instance member of the State subclass. No lint suppression; local check now treats analyzer warnings as failures (informational lints remain nonfatal).
 - No dependency changes or database modifications. The patched version still requires local verification.
+
+## 0.8.3 — Generated desktop workspace cleanup
+- Windows report for 0.8.2: scoped analysis found no issues and all six tests passed. VS Code separately reported the generated counter test referencing MyApp and missing flutter_lints in the generated analysis_options.yaml.
+- Launcher now synchronizes a project-owned analyzer config without a missing lint-package include, archives only the recognized default counter test to widget_test.dart.bak, and copies the actual tests on every run. Custom tests are not removed. Generated desktop analyzer configuration is managed by the launcher.
+- Check-Desktop.cmd now analyzes the entire generated desktop project and runs all tests, not just the selected source/test paths. No analyzer warnings are suppressed; no runtime dependency changes. Windows verification of this patch is pending.

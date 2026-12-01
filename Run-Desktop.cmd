@@ -32,6 +32,28 @@ copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.clas
 if errorlevel 1 goto failed
 copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
+rem Synchronize the project's own analyzer configuration and tests.
+copy /Y "checks\analysis_options.yaml" "desktop\analysis_options.yaml" >nul
+if errorlevel 1 goto failed
+if not exist "desktop\test" mkdir "desktop\test"
+rem Archive only the recognized, obsolete Flutter counter sample, not custom tests.
+if exist "desktop\test\widget_test.dart" (
+  findstr /L /C:"Counter increments smoke test" "desktop\test\widget_test.dart" >nul
+  if not errorlevel 1 (
+    findstr /L /C:"MyApp()" "desktop\test\widget_test.dart" >nul
+    if not errorlevel 1 (
+      if not exist "desktop\test\widget_test.dart.bak" (
+        move "desktop\test\widget_test.dart" "desktop\test\widget_test.dart.bak" >nul
+      ) else (
+        echo An old widget_test.dart backup exists. Please move the obsolete counter test out of the test folder.
+        goto failed
+      )
+      if errorlevel 1 goto failed
+    )
+  )
+)
+copy /Y "checks\manuscript_test.dart" "desktop\test\manuscript_test.dart" >nul
+if errorlevel 1 goto failed
 cd desktop
 call flutter pub get
 if errorlevel 1 goto failed
@@ -40,12 +62,9 @@ call flutter run -d windows "--dart-define=SHAMELA_ROOT=%SHAMELA_ROOT%"
 if errorlevel 1 goto failed
 exit /b 0
 :checks
-if not exist "test" mkdir "test"
-copy /Y "..\checks\manuscript_test.dart" "test\manuscript_test.dart" >nul
+call flutter analyze --no-fatal-infos
 if errorlevel 1 goto failed
-call flutter analyze --no-fatal-infos lib test\manuscript_test.dart
-if errorlevel 1 goto failed
-call flutter test test\manuscript_test.dart
+call flutter test
 if errorlevel 1 goto failed
 echo Source analysis and manuscript tests passed.
 exit /b 0
