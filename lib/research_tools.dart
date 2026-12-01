@@ -144,7 +144,7 @@ extension ResearchTools on _LibraryScreenState {
 // Native DOCX, a minimal Open XML package using only SDK primitives.
 String xmlText(Object? v)=>const HtmlEscape().convert(str(v).replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'),''));
 String docParagraph(String text,{bool heading=false}){
-  return text.replaceAll('\r\n','\n').replaceAll('\r','\n').split('\n').map((line)=>'<w:p><w:pPr><w:bidi/><w:jc w:val="right"/><w:spacing w:after="100"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${heading?'<w:b/><w:bCs/>':''}<w:sz w:val="${heading?32:26}"/><w:szCs w:val="${heading?32:26}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText(line)}</w:t></w:r></w:p>').join();
+  return text.replaceAll('\r\n','\n').replaceAll('\r','\n').split('\n').map((line)=>'<w:p><w:pPr><w:bidi/><w:spacing w:after="100"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${heading?'<w:b/><w:bCs/>':''}<w:sz w:val="${heading?32:26}"/><w:szCs w:val="${heading?32:26}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText(line)}</w:t></w:r></w:p>').join();
 }
 Uint8List projectDocx(Map<String,dynamic> project,List<Map<String,dynamic>> items){
   final xml=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>');

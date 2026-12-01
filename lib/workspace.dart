@@ -93,7 +93,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       Map<String,dynamic>? active;for(final p in projects){if(p['id']==activeId)active=p;}
       final current=active;
       final items=current==null?<Map<String,dynamic>>[]:saved.where((item)=>membership(item).contains(current['id'])).toList();
-      final shown=items.where((item)=>norm('${item['citation']} ${item['note']} ${item['text']}').contains(norm(filter))).toList();
+      final shown=items.where((item)=>norm('${item['title']??''} ${item['citation']} ${item['note']} ${item['text']}').contains(norm(filter))).toList();
       return AlertDialog(title:const Text('مساحة الباحث — المشروعات'),content:SizedBox(width:980,height:540,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         SizedBox(width:230,child:Column(children:[
           FilledButton.icon(onPressed:()async{final p=await editProject(ctx);if(p!=null&&ctx.mounted){setting(()=>projects.add(p));change((){activeId=str(p['id']);filter='';});}},icon:const Icon(Icons.add),label:const Text('مشروع جديد')),
@@ -159,7 +159,7 @@ String projectText(Map<String,dynamic> project,List<Map<String,dynamic>> items){
   final out=StringBuffer('${project['name']}\n${project['description']??''}\n\n');
   for(var i=0;i<items.length;i++){
     final item=items[i];
-    out.writeln('${i+1}. ${item['citation']}');out.writeln(item['text']??'');
+    out.writeln('${i+1}. ${str(item['title']).isEmpty?item['citation']:item['title']}');if(str(item['title']).isNotEmpty)out.writeln(item['citation']);out.writeln(item['text']??'');
     if(str(item['note']).isNotEmpty)out.writeln('ملاحظة الباحث: ${item['note']}');
     out.writeln('\n────────────\n');
   }
@@ -169,7 +169,7 @@ String projectHtml(Map<String,dynamic> project,List<Map<String,dynamic>> items){
   String esc(Object? o)=>const HtmlEscape().convert(str(o));
   final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(project['name'])}</title><style>body{font-family:Arial,sans-serif;line-height:1.8;margin:2.5em;color:#24362c}h1,h2{color:#234b40}section{border-top:1px solid #ccc;padding:1em 0}.quote{white-space:pre-wrap;font-size:16pt}.note{background:#f2f5ed;padding:0.7em;white-space:pre-wrap}</style></head><body><h1>${esc(project['name'])}</h1><p>${esc(project['description'])}</p>');
   for(var i=0;i<items.length;i++){
-    final item=items[i];out.write('<section><h2>${i+1}. ${esc(item['citation'])}</h2><div class="quote">${esc(item['text'])}</div>');
+    final item=items[i];out.write('<section><h2>${i+1}. ${esc(str(item['title']).isEmpty?item['citation']:item['title'])}</h2>');if(str(item['title']).isNotEmpty)out.write('<p>${esc(item['citation'])}</p>');out.write('<div class="quote">${esc(item['text'])}</div>');
     if(str(item['note']).isNotEmpty)out.write('<p class="note">ملاحظة الباحث: ${esc(item['note'])}</p>');
     out.write('</section>');
   }
