@@ -189,7 +189,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    categories.removeWhere((c)=>c['category_name']=='#'&&(totals[c['category_id']]??0)==0);
    if(mounted){
      setState((){counts=totals;ready=true;startupStage=4;});
-     if(restoreSession&&tabs.isNotEmpty&&recent.isNotEmpty){final last=byId[recent.first];if(last!=null&&tabs.contains(recent.first))await openBook(last);}
+     if(restoreSession&&tabs.isNotEmpty){final lastId=studioFirst(recent.where(tabs.contains))??tabs.last;final last=byId[lastId];if(last!=null)await openBook(last);}
    }
   }catch(e){if(mounted)setState(()=>startup='$e');}
   finally{if(mounted)refreshState(()=>initializing=false);}

@@ -88,43 +88,89 @@ extension ResearchWorkspace on _LibraryScreenState {
     if(ok==true&&mounted)setting(()=>item['projects']=selectedIds.toList());
   }
   Future<void> showProjects()async{
-    String? activeId;String filter='';
+    String? activeId=projects.isEmpty?null:str(projects.first['id']);
+    String filter='',projectFilter='';
+    bool narrowDetail=false;
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
-      Map<String,dynamic>? active;for(final p in projects){if(p['id']==activeId)active=p;}
-      final current=active;
+      final visibleProjects=projects.where((p)=>norm('${str(p['name'])} ${str(p['description'])}').contains(norm(projectFilter.trim()))).toList();
+      final current=studioFirst(visibleProjects.where((p)=>p['id']==activeId))??studioFirst(visibleProjects);
       final items=current==null?<Map<String,dynamic>>[]:saved.where((item)=>membership(item).contains(current['id'])).toList();
-      final shown=items.where((item)=>norm('${item['title']??''} ${item['citation']} ${item['note']} ${item['text']}').contains(norm(filter))).toList();
-      return AlertDialog(title:const Text('مساحة الباحث — المشروعات'),content:SizedBox(width:980,height:540,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        SizedBox(width:230,child:Column(children:[
-          FilledButton.icon(onPressed:()async{final p=await editProject(ctx);if(p!=null&&ctx.mounted){setting(()=>projects.add(p));change((){activeId=str(p['id']);filter='';});}},icon:const Icon(Icons.add),label:const Text('مشروع جديد')),
-          const SizedBox(height:12),
-          Expanded(child:ListView(children:[for(final p in projects)ListTile(selected:p['id']==activeId,leading:const Icon(Icons.folder_outlined),title:Text(str(p['name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${saved.where((x)=>membership(x).contains(p['id'])).length} فائدة'),onTap:()=>change((){activeId=str(p['id']);filter='';}))])),
-        ])),
-        const VerticalDivider(width:24),
-        Expanded(child:current==null?const Center(child:Text('أنشئ مشروعًا بحثيًا أو اختر مشروعًا من القائمة')):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text(str(current['name']),style:const TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
-          if(str(current['description']).isNotEmpty)Text(str(current['description'])),
-          Wrap(spacing:8,runSpacing:4,children:[
-            OutlinedButton.icon(onPressed:()async{final updated=await editProject(ctx,existing:current);if(updated!=null&&ctx.mounted){setting(()=>current.addAll(updated));change((){});}},icon:const Icon(Icons.edit_outlined),label:const Text('تعديل')),
-            FilledButton.icon(onPressed:()async{await openManuscript(current,parent:ctx);if(ctx.mounted)change((){});},icon:const Icon(Icons.edit_document),label:const Text('تحرير مسودة البحث')),
-            OutlinedButton.icon(onPressed:items.isEmpty?null:()=>exportProject(ctx,current,items),icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير البحث')),
-            OutlinedButton.icon(onPressed:()async{
-              final yes=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:const Text('حذف المشروع؟'),content:const Text('سيُحذف المشروع ومسودته، وستبقى الفوائد في المحفوظات العامة.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),TextButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
-              if(yes==true&&ctx.mounted){setting((){projects.remove(current);for(final item in saved){item['projects']=membership(item)..remove(str(current['id']));}});change(()=>activeId=null);}
-            },icon:const Icon(Icons.delete_outline),label:const Text('حذف المشروع')),
-          ]),
-          const SizedBox(height:10),
-          TextFormField(key:ValueKey(activeId),initialValue:filter,decoration:const InputDecoration(hintText:'البحث داخل الفوائد',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
-          const SizedBox(height:8),
-          Text('${shown.length} من ${items.length} فائدة'),
-          Expanded(child:shown.isEmpty?const Center(child:Text('أضف فوائد من المحفوظات باستخدام زر المجلد.')):ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
-            final item=shown[i];final b=byId[item['book']];
-            return ListTile(title:Text(str(item['citation']),style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text('${str(item['note'])}\n${excerpt(str(item['text']),'')}',maxLines:4,overflow:TextOverflow.ellipsis),
-              onTap:b==null?null:(){Navigator.pop(dialog);openBook(b,targetPage:item['pageId'] as int);},
-              trailing:IconButton(tooltip:'إزالة من المشروع فقط',icon:const Icon(Icons.remove_circle_outline),onPressed:(){setting(()=>item['projects']=membership(item)..remove(str(current['id'])));change((){});}));
-          })),
-        ])),
-      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
+      final shown=items.where((item)=>studioSavedMatch(item,filter,'')).toList();
+      final draft=current==null?<Map<String,dynamic>>[]:validDraft(current['draft'])?draftBlocks(current):<Map<String,dynamic>>[];
+      final refs=manuscriptReferences(draft);
+      Future<void> create()async{
+        final project=await editProject(ctx);
+        if(project!=null&&ctx.mounted){setting(()=>projects.add(project));change((){activeId=str(project['id']);projectFilter='';filter='';narrowDetail=true;});}
+      }
+      return Dialog.fullscreen(child:Scaffold(backgroundColor:canvas,appBar:AppBar(title:const Text('استوديو المشروعات العلمية'),leading:IconButton(tooltip:'إغلاق المشروعات',onPressed:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        studioBanner('مساحة الباحث','${studioNumber(projects.length)} مشروعًا · ${studioNumber(saved.length)} فائدة في المحفوظات العامة',Icons.folder_special_outlined),
+        const SizedBox(height:12),
+        Expanded(child:LayoutBuilder(builder:(layout,bounds){
+          final wide=bounds.maxWidth>=900;
+          final directory=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              FilledButton.icon(onPressed:create,icon:const Icon(Icons.add,size:19),label:const Text('مشروع جديد')),
+              const SizedBox(height:10),TextFormField(key:ValueKey('projects-${projects.length}'),initialValue:projectFilter,decoration:const InputDecoration(hintText:'البحث في المشروعات',prefixIcon:Icon(Icons.search,size:18)),onChanged:(v)=>change((){projectFilter=v;filter='';narrowDetail=false;})),
+            ])),Divider(height:1,color:line),
+            Expanded(child:visibleProjects.isEmpty?const Center(child:Text('لا توجد مشروعات مطابقة')):ListView.separated(itemCount:visibleProjects.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+              final project=visibleProjects[i];
+              final count=saved.where((item)=>membership(item).contains(project['id'])).length;
+              return Material(color:project['id']==current?['id']?active:surface,child:ListTile(
+                leading:Icon(Icons.folder_outlined,color:accent),
+                title:Text(str(project['name']),maxLines:2,overflow:TextOverflow.ellipsis),
+                subtitle:Text('$count فائدة · ${validDraft(project['draft'])?draftBlocks(project).length:0} مقطع في المسودة',maxLines:2,overflow:TextOverflow.ellipsis),
+                trailing:const Icon(Icons.chevron_left,size:17),onTap:()=>change((){activeId=str(project['id']);filter='';narrowDetail=true;}),
+              ));
+            })),
+          ]);
+          final detail=current==null?const Center(child:Text('أنشئ مشروعًا بحثيًا أو اختر مشروعًا من القائمة')):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              if(!wide)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:()=>change(()=>narrowDetail=false),icon:const Icon(Icons.arrow_forward),label:const Text('جميع المشروعات'))),
+              Text('ملف المشروع',style:TextStyle(color:accent,fontWeight:FontWeight.w700,fontSize:12)),
+              const SizedBox(height:5),Text(str(current['name']),style:TextStyle(color:ink,fontSize:26,fontWeight:FontWeight.w700),maxLines:3,overflow:TextOverflow.ellipsis),
+              if(str(current['description']).isNotEmpty)Padding(padding:const EdgeInsets.only(top:5),child:Text(str(current['description']),maxLines:4,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted))),
+              const SizedBox(height:12),
+              Wrap(spacing:8,runSpacing:8,children:[
+                for(final entry in [('الفوائد',items.length),('مقاطع المسودة',draft.length),('العناوين',draft.where((b)=>b['kind']=='heading').length),('مراجع المسودة',refs.length)])Container(width:112,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:canvas,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${entry.$2}',style:TextStyle(color:accent,fontSize:24,fontWeight:FontWeight.bold)),Text(entry.$1,style:TextStyle(color:muted,fontSize:11))])),
+              ]),
+              const SizedBox(height:12),
+              Wrap(spacing:8,runSpacing:6,children:[
+                FilledButton.icon(onPressed:()async{await openManuscript(current,parent:ctx);if(ctx.mounted)change((){});},icon:const Icon(Icons.edit_document),label:const Text('تحرير المسودة')),
+                OutlinedButton.icon(onPressed:items.isEmpty?null:()=>exportProject(ctx,current,items),icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير الفوائد')),
+                OutlinedButton.icon(onPressed:()async{final updated=await editProject(ctx,existing:current);if(updated!=null&&ctx.mounted){setting(()=>current.addAll(updated));change((){});}},icon:const Icon(Icons.edit_outlined),label:const Text('تعديل المشروع')),
+                PopupMenuButton<String>(tooltip:'إدارة المشروع',onSelected:(v)async{
+                  if(v!='delete')return;
+                  final yes=await showDialog<bool>(context:ctx,builder:(dialog)=>AlertDialog(title:const Text('حذف المشروع؟'),content:const Text('سيُحذف المشروع ومسودته، وستبقى الفوائد في المحفوظات العامة.'),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('حذف'))]));
+                  if(yes==true&&ctx.mounted){setting((){projects.remove(current);for(final item in saved){item['projects']=membership(item)..remove(str(current['id']));}});change((){activeId=null;narrowDetail=false;filter='';});}
+                },itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف المشروع'))]),
+              ]),
+            ])),
+            Divider(height:1,color:line),
+            Expanded(child:DefaultTabController(key:ValueKey(current['id']),length:3,child:Column(children:[
+              const TabBar(tabs:[Tab(text:'الفوائد'),Tab(text:'هيكل المسودة'),Tab(text:'المراجع')]),
+              Expanded(child:TabBarView(children:[
+                Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  Padding(padding:const EdgeInsets.all(12),child:TextFormField(key:ValueKey(current['id']),initialValue:filter,decoration:const InputDecoration(hintText:'البحث داخل فوائد المشروع',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v))),
+                  Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Text('${shown.length} من ${items.length} فائدة',style:TextStyle(color:muted,fontSize:12))),
+                  Expanded(child:shown.isEmpty?const Center(child:Text('أضف فوائد من دفتر الباحث أو غيّر البحث.')):ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+                    final item=shown[i],book=byId[item['book']],page=item['pageId'];
+                    return ListTile(leading:Icon(Icons.bookmark_outline,color:accent),title:Text(str(item['title']).isEmpty?str(item['citation']):str(item['title']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${str(item['citation'])}\n${str(item['note']).isEmpty?excerpt(str(item['text']),''):str(item['note'])}',maxLines:3,overflow:TextOverflow.ellipsis),
+                      onTap:book==null||page is! int?null:(){Navigator.pop(dialog);openBook(book,targetPage:page);},
+                      trailing:IconButton(tooltip:'إزالة من المشروع فقط',icon:const Icon(Icons.remove_circle_outline),onPressed:(){setting(()=>item['projects']=membership(item)..remove(str(current['id'])));change((){});}));
+                  })),
+                ]),
+                draft.isEmpty?const Center(child:Text('لا توجد مقاطع في المسودة حتى الآن.')):ListView.separated(padding:const EdgeInsets.all(12),itemCount:draft.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+                  final block=draft[i],kind=block['kind'];
+                  return ListTile(leading:Icon(kind=='heading'?Icons.title:kind=='quote'?Icons.format_quote:Icons.notes,color:accent),title:Text(str(block['text']),maxLines:kind=='heading'?2:3,overflow:TextOverflow.ellipsis),subtitle:kind=='quote'?Text(str(block['citation']),maxLines:2,overflow:TextOverflow.ellipsis):null);
+                }),
+                refs.isEmpty?const Center(child:Text('تظهر مراجع المسودة عند إدراج اقتباسات موثقة.')):ListView.separated(padding:const EdgeInsets.all(12),itemCount:refs.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i)=>ListTile(leading:CircleAvatar(backgroundColor:active,foregroundColor:accent,child:Text('${i+1}')),title:SelectableText(refs[i]))),
+              ])),
+            ]))),
+          ]);
+          if(!wide)return studioPanel(narrowDetail&&current!=null?detail:directory);
+          return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:285,child:studioPanel(directory)),const SizedBox(width:12),Expanded(child:studioPanel(detail))]);
+        })),
+      ]))));
     })));
   }
   Future<void> exportProject(BuildContext parent,Map<String,dynamic> project,List<Map<String,dynamic>> items)async{
