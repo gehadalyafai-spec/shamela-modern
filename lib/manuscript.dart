@@ -107,9 +107,13 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   late List<Map<String,dynamic>> blocks;
   bool dirty=false,preview=false,closing=false;
   int selected=-1;
+  bool showReferences=true;
+  String referenceFilter='';
   @override void initState(){super.initState();blocks=widget.initial.map((x)=>Map<String,dynamic>.from(x)).toList();}
   void notify(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
   void update(VoidCallback change){setState((){change();dirty=true;});}
+  void selectBlock(int index){setState((){selected=index;preview=false;});}
+  void addQuote(Map<String,dynamic> choice){update((){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':'quote','text':str(choice['text']),'citation':str(choice['citation']),'book':choice['book'],'pageId':choice['pageId']});selected=at;});}
   bool saveNow(){
     try{widget.save(blocks);setState(()=>dirty=false);notify('حُفظت مسودة البحث');return true;}
     catch(e){notify('تعذر حفظ المسودة: $e');return false;}
@@ -151,7 +155,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء'))]);
     })));
     if(choice==null||!mounted)return;
-    update((){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':'quote','text':str(choice['text']),'citation':str(choice['citation']),'book':choice['book'],'pageId':choice['pageId']});selected=at;});
+    addQuote(choice);
   }
   void move(int index,int delta){
     final target=index+delta;if(target<0||target>=blocks.length)return;
@@ -162,7 +166,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     if(yes==true&&mounted)update((){blocks.removeAt(index);selected=-1;});
   }
   Future<void> export()async{
-    if(blocks.isEmpty)return;
+    if(blocks.isEmpty||!validDraft(blocks)){notify('أكمل المقاطع الفارغة قبل التصدير');return;}
     String type='docx',error='';bool busy=false;
     await showDialog<void>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('تصدير مسودة البحث'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'docx',child:Text('Word — DOCX')),DropdownMenuItem(value:'html',child:Text('HTML — للطباعة أو الحفظ PDF من المتصفح')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:busy?null:(v){if(v!=null)change(()=>type=v);}),
@@ -184,35 +188,76 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     },child:const Text('اختيار مكان الحفظ'))]))));
   }
   Widget outline(){
-    final headings=<int>[for(int i=0;i<blocks.length;i++)if(blocks[i]['kind']=='heading')i];
-    return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      const Text('فصول البحث',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-      const Divider(),
-      Expanded(child:headings.isEmpty?const Text('أضف عنوان فصل لبدء تنظيم البحث'):ListView.builder(itemCount:headings.length,itemBuilder:(_,i){final ix=headings[i];return ListTile(selected:selected==ix,dense:true,title:Text(str(blocks[ix]['text']),maxLines:3,overflow:TextOverflow.ellipsis),onTap:()=>setState((){selected=ix;preview=false;}));})),
-      Text('${blocks.length} مقطع • ${manuscriptReferences(blocks).length} مرجع'),
-    ])));
+    final theme=Theme.of(context);
+    return Container(decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('هيكل البحث',style:theme.textTheme.titleMedium),Text('${blocks.length} مقطع • اسحب لإعادة الترتيب',style:theme.textTheme.bodySmall)])),
+      const Divider(height:1),
+      Expanded(child:blocks.isEmpty?const Padding(padding:EdgeInsets.all(14),child:Text('أضف فصلًا أو فقرة أو اقتباسًا.')):ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:blocks.length,onReorder:(oldIndex,newIndex){
+        final chosen=selected>=0&&selected<blocks.length?blocks[selected]:null;
+        update(()=>studioReorder(blocks,oldIndex,newIndex));
+        if(chosen!=null)selected=blocks.indexOf(chosen);
+      },itemBuilder:(_,i){
+        final b=blocks[i],kind=b['kind'];
+        return ListTile(key:ObjectKey(b),dense:true,selected:selected==i,leading:Icon(kind=='heading'?Icons.title:kind=='quote'?Icons.format_quote:Icons.notes,size:17),title:Text(str(b['text']),maxLines:2,overflow:TextOverflow.ellipsis),trailing:ReorderableDragStartListener(index:i,child:const Icon(Icons.drag_indicator,size:18)),onTap:()=>selectBlock(i));
+      })),
+      const Divider(height:1),Padding(padding:const EdgeInsets.all(12),child:Text('${manuscriptReferences(blocks).length} موضع مرجعي',style:theme.textTheme.bodySmall)),
+    ]));
+  }
+  Widget referencePane(){
+    final theme=Theme.of(context),refs=manuscriptReferences(blocks);
+    final rows=widget.allQuotes.where((b)=>str(b['text']).trim().isNotEmpty&&str(b['citation']).trim().isNotEmpty&&norm('${b['title']} ${b['text']} ${b['citation']}').contains(norm(referenceFilter.trim()))).toList();
+    return Container(decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.all(12),child:Text('الفوائد والمراجع',style:theme.textTheme.titleMedium)),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:TextField(decoration:const InputDecoration(hintText:'ابحث في المحفوظات',prefixIcon:Icon(Icons.search,size:18)),onChanged:(v)=>setState(()=>referenceFilter=v))),
+      Padding(padding:const EdgeInsets.all(10),child:Text('${rows.length} فائدة متاحة للإدراج',style:theme.textTheme.bodySmall)),
+      Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد فوائد مطابقة')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+        final b=rows[i];return ListTile(dense:true,title:Text(str(b['title']).isEmpty?str(b['text']):str(b['title']),maxLines:3,overflow:TextOverflow.ellipsis),subtitle:Text(str(b['citation']),maxLines:2,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'إدراج الفائدة',onPressed:()=>addQuote(b),icon:const Icon(Icons.add_circle_outline,size:19)));
+      })),
+      const Divider(height:1),
+      Padding(padding:const EdgeInsets.all(12),child:Text('المواضع والمراجع · ${refs.length}',style:theme.textTheme.titleSmall)),
+      Expanded(child:refs.isEmpty?const Padding(padding:EdgeInsets.all(12),child:Text('تظهر المراجع بعد إدراج الاقتباسات.')):ListView.builder(itemCount:refs.length,itemBuilder:(_,i)=>Padding(padding:const EdgeInsets.fromLTRB(12,5,12,8),child:SelectableText('[${i+1}] ${refs[i]}',style:theme.textTheme.bodySmall)))),
+    ]));
   }
   Widget editor(){
-    if(preview)return Card(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:SelectableText(manuscriptPlain(widget.project,blocks),style:const TextStyle(fontSize:20,height:1.85,fontFamily:'Traditional Arabic'))));
-    if(blocks.isEmpty)return const Center(child:Text('ابدأ بإضافة عنوان أو فقرة أو اقتباس من محفوظاتك.'));
-    return ListView.builder(itemCount:blocks.length,itemBuilder:(_,i){
-      final b=blocks[i],quote=b['kind']=='quote',heading=b['kind']=='heading';
-      return Card(color:selected==i?Theme.of(context).colorScheme.secondaryContainer:null,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>selected=i),child:Text('${i+1} • ${quote?'اقتباس موثق':heading?'عنوان فصل':'نص الباحث'}',style:const TextStyle(fontWeight:FontWeight.bold)))),
-          IconButton(tooltip:'تحريك لأعلى',onPressed:i==0?null:()=>move(i,-1),icon:const Icon(Icons.arrow_upward)),
-          IconButton(tooltip:'تحريك لأسفل',onPressed:i+1>=blocks.length?null:()=>move(i,1),icon:const Icon(Icons.arrow_downward)),
-          if(!quote)IconButton(tooltip:'تعديل',onPressed:()=>editBlock(str(b['kind']),index:i),icon:const Icon(Icons.edit_outlined)),
-          IconButton(tooltip:'حذف',onPressed:()=>remove(i),icon:const Icon(Icons.delete_outline)),
+    final theme=Theme.of(context),refs=manuscriptReferences(blocks);
+    final current=selected>=0&&selected<blocks.length?blocks[selected]:null;
+    return Container(color:theme.scaffoldBackgroundColor,child:SingleChildScrollView(padding:const EdgeInsets.all(18),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:800),child:Container(width:double.infinity,padding:const EdgeInsets.all(28),decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(6),boxShadow:[BoxShadow(color:Colors.black.withAlpha(12),blurRadius:16,offset:const Offset(0,4))]),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(str(widget.project['name']),textAlign:TextAlign.center,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:32,fontWeight:FontWeight.bold)),
+      const SizedBox(height:8),Text(preview?'معاينة المسودة كاملة':'مسودة الباحث',textAlign:TextAlign.center,style:theme.textTheme.bodySmall),
+      const SizedBox(height:12),const Divider(),
+      if(blocks.isEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:30),child:Column(children:[const Text('ابدأ كتابة البحث'),const SizedBox(height:12),FilledButton.icon(onPressed:()=>editBlock('heading'),icon:const Icon(Icons.add),label:const Text('أضف عنوانًا'))]))
+      else if(preview)...[
+        for(final b in blocks)Padding(padding:const EdgeInsets.symmetric(vertical:9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          SelectableText(str(b['text']),style:TextStyle(fontFamily:'Traditional Arabic',fontSize:b['kind']=='heading'?27:22,height:1.8,fontWeight:b['kind']=='heading'?FontWeight.bold:FontWeight.normal,color:b['kind']=='heading'?theme.colorScheme.primary:null)),
+          if(b['kind']=='quote')Padding(padding:const EdgeInsetsDirectional.only(start:12),child:SelectableText('[${refs.indexOf(str(b['citation']).trim())+1}] ${b['citation']}',style:theme.textTheme.bodySmall)),
+        ])),
+        if(refs.isNotEmpty)...[const Divider(),Text('المواضع والمراجع',style:theme.textTheme.titleLarge),for(var i=0;i<refs.length;i++)Padding(padding:const EdgeInsets.symmetric(vertical:6),child:SelectableText('[${i+1}] ${refs[i]}'))],
+      ]else if(current==null)...[
+        const SizedBox(height:18),Text('اختر مقطعًا من هيكل البحث لتحريره',style:theme.textTheme.bodyMedium),
+        for(var i=0;i<blocks.length;i++)ListTile(title:Text(str(blocks[i]['text']),maxLines:2,overflow:TextOverflow.ellipsis),trailing:const Icon(Icons.chevron_left),onTap:()=>selectBlock(i)),
+      ]else...[
+        Wrap(spacing:8,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[
+          Text('المقطع ${selected+1} من ${blocks.length} · ${current['kind']=='quote'?'اقتباس موثق':current['kind']=='heading'?'عنوان فصل':'نص الباحث'}',style:theme.textTheme.bodySmall),
+          IconButton(tooltip:'السابق',onPressed:selected>0?()=>selectBlock(selected-1):null,icon:const Icon(Icons.chevron_right)),
+          IconButton(tooltip:'التالي',onPressed:selected+1<blocks.length?()=>selectBlock(selected+1):null,icon:const Icon(Icons.chevron_left)),
+          IconButton(tooltip:'تحريك لأعلى',onPressed:selected>0?()=>move(selected,-1):null,icon:const Icon(Icons.arrow_upward,size:18)),
+          IconButton(tooltip:'تحريك لأسفل',onPressed:selected+1<blocks.length?()=>move(selected,1):null,icon:const Icon(Icons.arrow_downward,size:18)),
+          IconButton(tooltip:'حذف المقطع',onPressed:()=>remove(selected),icon:const Icon(Icons.delete_outline,size:18)),
         ]),
-        SelectableText(str(b['text']),style:TextStyle(fontSize:heading?23:20,fontWeight:heading?FontWeight.bold:FontWeight.normal,fontFamily:'Traditional Arabic',height:1.7)),
-        if(quote)Padding(padding:const EdgeInsets.only(top:8),child:Text(str(b['citation']),style:Theme.of(context).textTheme.bodySmall)),
-      ])));
-    });
+        const SizedBox(height:12),
+        if(current['kind']=='quote')Container(decoration:BoxDecoration(color:theme.colorScheme.secondaryContainer,border:BorderDirectional(start:BorderSide(color:theme.colorScheme.primary,width:3)),borderRadius:BorderRadius.circular(6)),padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          SelectableText(str(current['text']),style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:25,height:1.8)),const Divider(),SelectableText(str(current['citation']),style:theme.textTheme.bodySmall),const SizedBox(height:6),const Text('اقتباس ثابت من المصدر؛ لا يُعدل داخل البحث.',style:TextStyle(fontSize:11)),
+        ]))else TextFormField(key:ObjectKey(current),initialValue:str(current['text']),minLines:current['kind']=='heading'?2:9,maxLines:null,style:TextStyle(fontFamily:'Traditional Arabic',fontSize:current['kind']=='heading'?28:24,height:1.8,fontWeight:current['kind']=='heading'?FontWeight.bold:FontWeight.normal),decoration:const InputDecoration(hintText:'اكتب نصك هنا',border:OutlineInputBorder()),onChanged:(v)=>update(()=>current['text']=v)),
+        const SizedBox(height:12),
+        if(str(current['text']).trim().isEmpty)Text('لا يمكن حفظ مقطع فارغ؛ اكتب النص أو احذف المقطع.',style:TextStyle(color:theme.colorScheme.error)),
+      ],
+    ]))))));
   }
   @override Widget build(BuildContext context)=>PopScope(canPop:!dirty,onPopInvokedWithResult:(didPop,_){if(!didPop&&dirty)close();},child:Scaffold(
     appBar:AppBar(title:Text(str(widget.project['name']),maxLines:1,overflow:TextOverflow.ellipsis),leading:IconButton(tooltip:'إغلاق المحرر',onPressed:close,icon:const Icon(Icons.close)),actions:[
       TextButton.icon(onPressed:dirty?saveNow:null,icon:const Icon(Icons.save_outlined),label:Text(dirty?'حفظ التغييرات':'محفوظ')),
-      TextButton.icon(onPressed:blocks.isEmpty?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير')),
+      TextButton.icon(onPressed:blocks.isEmpty||!validDraft(blocks)?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير')),
+      IconButton(tooltip:'لوحة الفوائد والمراجع',onPressed:()=>setState(()=>showReferences=!showReferences),icon:const Icon(Icons.vertical_split_outlined)),
     ]),
     body:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Wrap(spacing:10,runSpacing:6,children:[
@@ -225,7 +270,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       const SizedBox(height:10),
       Text(dirty?'تغييرات غير محفوظة — اضغط حفظ':'المسودة محفوظة محليًا. الاقتباسات نسخ ثابتة لا تتغير عند تعديل الفوائد الأصلية.'),
       const SizedBox(height:10),
-      Expanded(child:LayoutBuilder(builder:(ctx,box)=>box.maxWidth>=900?Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:230,child:outline()),const SizedBox(width:12),Expanded(child:editor())]):editor())),
+      Expanded(child:LayoutBuilder(builder:(ctx,box){if(box.maxWidth<780)return editor();return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:220,child:outline()),const SizedBox(width:10),Expanded(child:editor()),if(showReferences&&box.maxWidth>=1150)...[const SizedBox(width:10),SizedBox(width:275,child:referencePane())]]);})),
     ]))),
   ));
 }

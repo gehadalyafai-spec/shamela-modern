@@ -24,6 +24,18 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('studio reorder preserves all entries and moves in both directions',(){
+    final items=[1,2,3,4];
+    studioReorder(items,0,3);
+    expect(items,[2,3,1,4]);
+    studioReorder(items,3,0);
+    expect(items,[4,2,3,1]);
+    studioReorder(items,0,4);
+    expect(items,[2,3,1,4]);
+    studioReorder(items,-1,2);
+    expect(items,[2,3,1,4]);
+  });
+
   testWidgets('category popover filters and applies selected IDs',(tester)async{
     Set<int>? applied;
     await tester.binding.setSurfaceSize(const Size(1024,720));

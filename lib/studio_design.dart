@@ -22,6 +22,7 @@ Map<String,List<StudioCategory>> groupStudioCategories(List<StudioCategory> opti
  if(rest.isNotEmpty)result.putIfAbsent('بقية العلوم',()=>[]).addAll(rest);
  return result;
 }
+void studioReorder<T>(List<T> items,int oldIndex,int newIndex){if(oldIndex<0||oldIndex>=items.length||newIndex<0||newIndex>items.length)return;if(newIndex>oldIndex)newIndex--;final item=items.removeAt(oldIndex);items.insert(newIndex,item);}
 String studioNumber(int n)=>n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>',');
 
 // An anchored, bounded dialog route owns its filter and draft independently.
@@ -300,7 +301,7 @@ extension StudioDesign on _LibraryScreenState{
        studioDivider(max),Expanded(child:studioBookInspector(chosen)),
      ]);
    }
-   if(!wide)return showLibrary?studioCatalog(filtered,preview:false):reader();
+   if(!wide)return reader();
    final max=(box.maxWidth-350).clamp(260.0,620.0).toDouble();
    return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      if(showLibrary)...[SizedBox(width:studioCatalogWidth.clamp(260.0,max).toDouble(),child:studioCatalog(filtered,preview:false,highlighted:bookId)),studioDivider(max)],
@@ -386,21 +387,23 @@ extension StudioDesign on _LibraryScreenState{
    final available=!loading&&body.isNotEmpty;
    final book=selected!;
    return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),child:Wrap(spacing:7,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[
-     OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:showToc,icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
+     OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:()=>openReaderPanel('toc'),icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
+     OutlinedButton.icon(onPressed:available?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
      OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),
      OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
      PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
-       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':setting((){night=false;tone=1-tone;});break;case 'headings':refreshState(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;default:setting(()=>readerFont=v);}
+       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':setting((){night=false;tone=1-tone;});break;case 'headings':refreshState(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;case 'narrow':refreshState(()=>readerMeasure=600);break;case 'normal':refreshState(()=>readerMeasure=780);break;case 'full':refreshState(()=>readerMeasure=1100);break;default:setting(()=>readerFont=v);}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'plus',child:Text('تكبير الخط · ${size.toInt()}')),
        const PopupMenuItem(value:'minus',child:Text('تصغير الخط')),
        const PopupMenuDivider(),
        for(final font in ['Traditional Arabic','Arial','Tahoma'])PopupMenuItem(value:font,child:Text(font)),
        const PopupMenuDivider(),const PopupMenuItem(value:'compact',child:Text('تباعد متقارب')),const PopupMenuItem(value:'medium',child:Text('تباعد متوسط')),const PopupMenuItem(value:'wide',child:Text('تباعد واسع')),
+       const PopupMenuItem(value:'narrow',child:Text('عرض النص: ضيق')),const PopupMenuItem(value:'normal',child:Text('عرض النص: متوسط')),const PopupMenuItem(value:'full',child:Text('عرض النص: واسع')),
        const PopupMenuItem(value:'paper',child:Text('الورقي / الأبيض')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.text_fields,size:18),SizedBox(width:5),Text('القراءة')]))),
      PopupMenuButton<String>(tooltip:'أدوات الكتاب',onSelected:(v){
-       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':showFootnotes();break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
+       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':openReaderPanel('foot');break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'selection',enabled:available,child:const Text('حفظ النص المحدد')),
        PopupMenuItem(value:'research',enabled:available,child:const Text('البحث عن النص المحدد')),
@@ -411,6 +414,31 @@ extension StudioDesign on _LibraryScreenState{
        const PopupMenuItem(value:'details',child:Text('بيانات الكتاب')),const PopupMenuItem(value:'pdf',child:Text('النسخة المصورة')),const PopupMenuItem(value:'history',child:Text('سجل القراءة')),
        PopupMenuItem(value:'copy',enabled:available,child:const Text('نسخ الصفحة والمصدر')),
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.more_horiz,size:18),SizedBox(width:5),Text('أدوات')]))),
+   ]));
+ }
+ void openReaderPanel(String tab){
+   // Use existing dialogs when the page cannot accommodate an inspector.
+   final render=studioScopeKey.currentContext?.findRenderObject();
+   final width=render is RenderBox&&render.hasSize?render.size.width:MediaQuery.sizeOf(context).width;
+   final available=width-(railCollapsed||width<1060?82:260)-(showLibrary?studioCatalogWidth+10:0);
+   if(focus||available<920){if(tab=='toc'){showToc();}else{showFootnotes();}return;}
+   refreshState((){readerInspector=true;readerInspectorTab=tab;});
+ }
+ Widget studioReaderInspector(Map<String,Object?> book){
+   final id=book['book_id'] as int,pg=currentPageId;
+   return Container(color:surface,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.fromLTRB(12,8,8,4),child:Row(children:[Expanded(child:Text('لوحة المصدر',style:TextStyle(color:ink,fontWeight:FontWeight.w700))),IconButton(tooltip:'إخفاء لوحة المصدر',onPressed:()=>refreshState(()=>readerInspector=false),icon:const Icon(Icons.close,size:18))])),
+     Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Wrap(spacing:4,children:[
+       for(final option in [('toc','الفهرس'),('foot','الحواشي'),('saved','الفوائد')])ChoiceChip(label:Text(option.$2),selected:readerInspectorTab==option.$1,onSelected:(_)=>refreshState(()=>readerInspectorTab=option.$1)),
+     ])),
+     Divider(color:line),
+     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:List.of(tocRows),pages:List.of(pages),current:pg,load:()=>research('title','titles','$id','',5000),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),id:'$id-$pg',load:()=>research('page','page','$id-$pg','',1),font:readerFont)):ListView(children:[
+       Padding(padding:const EdgeInsets.all(12),child:OutlinedButton.icon(onPressed:loading||body.isEmpty?null:savePage,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('حفظ فائدة من الصفحة'))),
+       if(!saved.any((v)=>v['book']==id))const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد فوائد محفوظة لهذا الكتاب.')),
+       for(final v in saved.where((v)=>v['book']==id))ListTile(title:Text(str(v['title']).isEmpty?str(v['text']):str(v['title']),maxLines:3,overflow:TextOverflow.ellipsis),subtitle:Text(str(v['citation']),maxLines:2,overflow:TextOverflow.ellipsis),onTap:(){final ix=pages.indexWhere((p)=>p['id']==v['pageId']);if(ix>=0)loadPage(ix);}),
+       TextButton(onPressed:showSaved,child:const Text('جميع المحفوظات')),
+     ])),
+     Divider(color:line,height:1),Padding(padding:const EdgeInsets.all(10),child:Text(citation(book,pages.isEmpty?null:pages[pos]),maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
    ]));
  }
  Widget studioSelectionMenu(BuildContext ctx,EditableTextState editable){
@@ -427,4 +455,55 @@ extension StudioDesign on _LibraryScreenState{
    }
    return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:items);
  }
+}
+
+
+class _StudioOutline extends StatefulWidget{
+ const _StudioOutline({super.key,required this.rows,required this.pages,required this.current,required this.load,required this.onOpen});
+ final List<Map<String,Object?>> rows,pages;
+ final int? current;
+ final Future<Map<String,dynamic>> Function() load;
+ final ValueChanged<int> onOpen;
+ @override State<_StudioOutline> createState()=>_StudioOutlineState();
+}
+class _StudioOutlineState extends State<_StudioOutline>{
+ late Future<Map<String,dynamic>> future;
+ String query='';
+ @override void initState(){super.initState();future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();}
+ @override Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(future:future,builder:(ctx,snap){
+   final labels=<int,String>{};
+   for(final hit in (snap.data?['rows'] as List? ?? [])){final id=int.tryParse(str(hit['id']).split('-').last);if(id!=null)labels[id]=readableText(str(hit['body']));}
+   final index={for(var i=0;i<widget.pages.length;i++)widget.pages[i]['id']:i};
+   final parents={for(final row in widget.rows)row['id']:row['parent']};
+   int depth(Object? id){int n=0;final visited=<Object?>{};var p=parents[id];while(p is int&&p>0&&visited.add(p)&&n<4){n++;p=parents[p];}return n;}
+   final rows=widget.rows.where((r)=>query.trim().isEmpty||norm(labels[r['id']]??'').contains(norm(query.trim()))).toList();
+   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.all(8),child:TextField(decoration:const InputDecoration(hintText:'ابحث في الأبواب',prefixIcon:Icon(Icons.search,size:17)),onChanged:(v)=>setState(()=>query=v))),
+     if(snap.connectionState==ConnectionState.waiting)const LinearProgressIndicator(),
+     if(snap.hasError)Padding(padding:const EdgeInsets.all(8),child:Text('تعذر تحميل العناوين؛ يمكن التنقل بمعرفاتها.',style:Theme.of(context).textTheme.bodySmall)),
+     if(snap.hasData&&(snap.data!['count'] as int? ?? 0)>labels.length)const Padding(padding:EdgeInsets.all(8),child:Text('بعض العناوين لم تُحمّل.')),
+     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد عناوين مطابقة')):ListView.builder(itemCount:rows.length,itemBuilder:(_,i){
+       final row=rows[i],ix=index[row['page']],title=labels[row['id']]??'عنوان ${row['id']}';
+       return Padding(padding:EdgeInsetsDirectional.only(start:depth(row['id'])*9.0),child:ListTile(dense:true,selected:row['page']==widget.current,leading:const Icon(Icons.chevron_left,size:15),title:Text(title,maxLines:3,overflow:TextOverflow.ellipsis),onTap:ix==null?null:()=>widget.onOpen(ix)));
+     })),
+   ]);
+ });
+}
+class _StudioFootnotes extends StatefulWidget{
+ const _StudioFootnotes({super.key,required this.id,required this.load,required this.font});
+ final String id,font;
+ final Future<Map<String,dynamic>> Function() load;
+ @override State<_StudioFootnotes> createState()=>_StudioFootnotesState();
+}
+class _StudioFootnotesState extends State<_StudioFootnotes>{
+ late Future<Map<String,dynamic>> future;
+ @override void initState(){super.initState();future=widget.load();}
+ @override Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(future:future,builder:(ctx,snap){
+   if(snap.hasError)return Padding(padding:const EdgeInsets.all(12),child:SelectableText('تعذر قراءة الحواشي: ${snap.error}'));
+   if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+   final hits=(snap.data!['rows'] as List).cast<Map<String,String>>();
+   if(hits.length!=1||hits.first['id']!=widget.id)return const Center(child:Text('تعذر مطابقة الصفحة'));
+   final foot=readableText(hits.first['foot']??'');
+   return SingleChildScrollView(padding:const EdgeInsets.all(14),child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontFamily:widget.font,fontSize:21,height:1.8)));
+ });
 }
