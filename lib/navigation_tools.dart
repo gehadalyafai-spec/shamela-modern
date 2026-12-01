@@ -76,27 +76,46 @@ extension DesktopNavigation on _LibraryScreenState {
      if(readingActive)(label:'فهرس الكتاب المفتوح',hint:'الأبواب',icon:Icons.list_alt,run:showToc),
      if(readingActive)(label:'الانتقال للصفحة المطبوعة',hint:'Ctrl+Shift+G',icon:Icons.numbers,run:jumpPrinted),
    ];
-   String q='';
-   final chosen=await showDialog<VoidCallback>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
-     final actions=commands.where((x)=>commandScore(x.label,x.hint,q)>0).toList();
+   String q='',mode='all';
+   final chosen=await showDialog<VoidCallback>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     final actions=mode=='books'?commands.take(0).toList():commands.where((x)=>commandScore(x.label,x.hint,q)>0).toList();
+     if(q.trim().isNotEmpty)actions.sort((a,b)=>commandScore(b.label,b.hint,q).compareTo(commandScore(a.label,a.hint,q)));
      final ranked=<({Map<String,Object?> book,int score})>[];
-     if(q.trim().isNotEmpty){
-       for(final b in books){final n=commandScore(str(b['book_name']),str(b['author_name']),q);if(n>0)ranked.add((book:b,score:n));}
-       ranked.sort((a,b)=>b.score.compareTo(a.score));
-     }else{for(final id in recent.take(8)){final b=byId[id];if(b!=null)ranked.add((book:b,score:1));}}
+     if(mode!='tools'){
+       if(q.trim().isNotEmpty){
+         for(final b in books){final score=commandScore(str(b['book_name']),str(b['author_name']),q);if(score>0)ranked.add((book:b,score:score));}
+         ranked.sort((a,b)=>b.score.compareTo(a.score));
+       }else{
+         for(final id in recent.take(8)){final book=byId[id];if(book!=null)ranked.add((book:book,score:1));}
+       }
+     }
      final visible=ranked.take(40).toList();
-     VoidCallback? first=actions.isNotEmpty?actions.first.run:visible.isNotEmpty?()=>openBook(visible.first.book):null;
-     return AlertDialog(title:const Text('الوصول السريع'),content:SizedBox(width:720,height:500,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       TextField(autofocus:true,decoration:const InputDecoration(hintText:'اسم كتاب أو مؤلف أو وظيفة',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v),onSubmitted:(_){if(first!=null)Navigator.pop(d,first);}),
-       const SizedBox(height:8),
-       Expanded(child:ListView(children:[
-         if(actions.isNotEmpty)const Padding(padding:EdgeInsets.all(8),child:Text('الوظائف',style:TextStyle(fontWeight:FontWeight.bold))),
-         for(final item in actions)ListTile(dense:true,leading:Icon(item.icon),title:Text(item.label),subtitle:Text(item.hint),onTap:()=>Navigator.pop(d,item.run)),
-         if(visible.isNotEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(q.trim().isEmpty?'آخر الكتب':'الكتب • ${ranked.length} نتيجة (أول 40)',style:const TextStyle(fontWeight:FontWeight.bold))),
-         for(final item in visible)ListTile(leading:SizedBox(width:30,height:42,child:coverArt(item.book,compact:true)),title:Text(str(item.book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(str(item.book['author_name'])),onTap:()=>Navigator.pop<VoidCallback>(d,()=>openBook(item.book))),
-         if(first==null)const Padding(padding:EdgeInsets.all(20),child:Text('لا توجد نتائج')),
+     final preferBook=visible.isNotEmpty&&(actions.isEmpty||(q.trim().isNotEmpty&&visible.first.score>=commandScore(actions.first.label,actions.first.hint,q)));
+     VoidCallback? first=preferBook?()=>openBook(visible.first.book):actions.isNotEmpty?actions.first.run:null;
+     void run(VoidCallback callback)=>Navigator.pop(dialog,callback);
+     final actionRows=<Widget>[
+       if(actions.isNotEmpty)Padding(padding:const EdgeInsets.fromLTRB(12,10,12,4),child:Text('الأوامر · ${actions.length}',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w700))),
+       for(var i=0;i<actions.length;i++)Material(color:!preferBook&&i==0?active:surface,borderRadius:BorderRadius.circular(7),child:ListTile(dense:true,leading:Icon(actions[i].icon,color:accent,size:19),title:Text(actions[i].label,style:TextStyle(color:ink,fontWeight:FontWeight.w600)),subtitle:Text(actions[i].hint,style:TextStyle(color:muted,fontSize:11)),trailing:!preferBook&&i==0?const Icon(Icons.keyboard_return,size:17):const Icon(Icons.chevron_left,size:16),onTap:()=>run(actions[i].run))),
+     ];
+     final bookRows=<Widget>[
+       if(visible.isNotEmpty)Padding(padding:const EdgeInsets.fromLTRB(12,10,12,4),child:Text(q.trim().isEmpty?'آخر الكتب المفتوحة':'الكتب · ${studioNumber(ranked.length)} نتيجة (أول 40)',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w700))),
+       for(var i=0;i<visible.length;i++)Material(color:preferBook&&i==0?active:surface,borderRadius:BorderRadius.circular(7),child:ListTile(leading:SizedBox(width:30,height:42,child:coverArt(visible[i].book,compact:true)),title:Text(str(visible[i].book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w600)),subtitle:Text(str(visible[i].book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11)),trailing:preferBook&&i==0?const Icon(Icons.keyboard_return,size:17):const Icon(Icons.chevron_left,size:16),onTap:()=>run(()=>openBook(visible[i].book)))),
+     ];
+     final size=MediaQuery.sizeOf(ctx);
+     return Dialog(alignment:Alignment.topCenter,insetPadding:const EdgeInsets.symmetric(horizontal:24,vertical:40),backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15),side:BorderSide(color:line)),clipBehavior:Clip.antiAlias,child:SizedBox(width:710,height:(size.height-80).clamp(250.0,590.0).toDouble(),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Padding(padding:const EdgeInsets.fromLTRB(16,12,16,10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         Row(children:[Icon(Icons.bolt_outlined,color:accent,size:20),const SizedBox(width:6),Expanded(child:Text('الوصول السريع',style:TextStyle(color:ink,fontWeight:FontWeight.w700,fontSize:15))),Text('Ctrl K',style:TextStyle(color:muted,fontSize:11,fontFamily:'Consolas')),IconButton(tooltip:'إغلاق',onPressed:()=>Navigator.pop(dialog),icon:const Icon(Icons.close,size:18))]),
+         TextField(autofocus:true,style:const TextStyle(fontSize:17),decoration:const InputDecoration(hintText:'ابحث عن كتاب أو مؤلف أو أمر...',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v),onSubmitted:(_){if(first!=null)run(first);}),
+         const SizedBox(height:9),
+         Wrap(spacing:6,children:[for(final item in [('all','الكل'),('books','الكتب'),('tools','الأوامر')])ChoiceChip(label:Text(item.$2),selected:mode==item.$1,onSelected:(_)=>change(()=>mode=item.$1))]),
        ])),
-     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
+       Divider(height:1,color:line),
+       Expanded(child:first==null?Center(child:Text(mode=='books'&&q.trim().isEmpty?'اكتب اسم كتاب أو مؤلف':'لا توجد نتائج مطابقة',style:TextStyle(color:muted))):ListView(padding:const EdgeInsets.all(8),children:preferBook?[...bookRows,...actionRows]:[...actionRows,...bookRows])),
+       Divider(height:1,color:line),
+       Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),child:Wrap(spacing:14,runSpacing:4,children:[
+         Text('Enter  ·  فتح النتيجة المميزة',style:TextStyle(color:muted,fontSize:11)),Text('Esc  ·  إغلاق',style:TextStyle(color:muted,fontSize:11)),
+       ])),
+     ])));
    })));
    if(mounted&&chosen!=null)chosen();
  }

@@ -152,7 +152,7 @@ extension ResearchTools on _LibraryScreenState {
           SegmentedButton<bool>(segments:const [ButtonSegment(value:false,icon:Icon(Icons.grid_view_rounded),tooltip:'عرض الأغلفة'),ButtonSegment(value:true,icon:Icon(Icons.view_list_outlined),tooltip:'عرض قائمة')],selected:{asList},showSelectedIcon:false,onSelectionChanged:(v)=>change(()=>asList=v.first)),
           if(!asList)SizedBox(width:125,child:Slider(value:coverSize,min:150,max:250,divisions:5,label:'حجم الغلاف',onChanged:(v)=>change(()=>coverSize=v))),
         ]),
-        if(coverDatabase==null)Padding(padding:const EdgeInsets.only(top:6),child:Text('قاعدة الأغلفة غير متاحة؛ تعرض أغلفة تعريفية.',style:TextStyle(color:muted,fontSize:12))),
+        if(coverDatabase==null)Padding(padding:const EdgeInsets.only(top:6),child:Text('$coverStatus — تعرض أغلفة تعريفية.',style:TextStyle(color:muted,fontSize:12))),
         const SizedBox(height:10),
         Expanded(child:LayoutBuilder(builder:(context,bounds){
           final wide=bounds.maxWidth>=1040;
@@ -160,13 +160,13 @@ extension ResearchTools on _LibraryScreenState {
             final book=rows[i],id=book['book_id'] as int;
             return Material(color:chosen?['book_id']==id&&wide?active:surface,child:ListTile(
               leading:SizedBox(width:34,height:48,child:coverArt(book,compact:true)),title:Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(str(book['author_name'])),
-              trailing:IconButton(tooltip:'فتح الكتاب',onPressed:()=>open(book),icon:const Icon(Icons.arrow_back)),onTap:()=>wide?change(()=>selectedId=id):open(book),
+              trailing:IconButton(tooltip:'فتح الكتاب',onPressed:()=>open(book),icon:const Icon(Icons.arrow_back)),onTap:(){if(wide){change(()=>selectedId=id);}else{open(book);}},
             ));
           }):GridView.builder(
             gridDelegate:SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:coverSize,mainAxisExtent:coverSize+94,crossAxisSpacing:12,mainAxisSpacing:12),
             itemCount:rows.length,itemBuilder:(_,i){
               final book=rows[i],id=book['book_id'] as int,isChosen=wide&&chosen?['book_id']==id;
-              return Material(color:surface,borderRadius:BorderRadius.circular(10),child:InkWell(borderRadius:BorderRadius.circular(10),onTap:()=>wide?change(()=>selectedId=id):open(book),onDoubleTap:()=>open(book),child:AnimatedContainer(
+              return Material(color:surface,borderRadius:BorderRadius.circular(10),child:InkWell(borderRadius:BorderRadius.circular(10),onTap:(){if(wide){change(()=>selectedId=id);}else{open(book);}},onDoubleTap:wide?()=>open(book):null,child:AnimatedContainer(
                 duration:const Duration(milliseconds:160),decoration:BoxDecoration(border:Border.all(color:isChosen?accent:line,width:isChosen?1.7:1),borderRadius:BorderRadius.circular(10)),padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                   Expanded(child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[canvas,active]),borderRadius:BorderRadius.circular(7)),child:coverArt(book))),
                   const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,color:ink)),
