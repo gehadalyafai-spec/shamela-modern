@@ -11,6 +11,7 @@ copy /Y "pubspec.yaml" "desktop\pubspec.yaml" >nul
 copy /Y "lib\main.dart" "desktop\lib\main.dart" >nul
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
+copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
 cd desktop
 call flutter pub get
 if errorlevel 1 goto failed

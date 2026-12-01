@@ -2,16 +2,21 @@
 
 واجهة عربية تجريبية غير رسمية للمكتبة الشاملة، باستخدام Flutter Desktop وSQLite وLucene. تعمل على البيانات المحلية للقراءة فقط.
 
-## التشغيل على Windows
+## التشغيل
+يتطلب Flutter وVisual Studio (Desktop development with C++)، ونسخة الشاملة في `D:\shamela`. من جذر المستودع:
+```powershell
+git pull
+.\Run-Desktop.cmd
+```
+الملف ينسخ المصدر إلى مجلد desktop المحلي ويجهز التطبيق.
 
-يتطلب Flutter وVisual Studio مع Desktop development with C++، والمكتبة الشاملة في `D:\shamela`.
-
-شغّل `Run-Desktop.cmd` من جذر المستودع. ينشئ مجلد desktop المحلي ويجهز التطبيق. بعد كل `git pull` شغّل الملف نفسه لتحديث النسخة المحلية.
-
-الإصدار 0.1.1: معالجة وسوم HTML وتعارض Row وخلفيات ListTile. لم يُختبر بناء هذا الإصدار على Windows بعد. البحث النصي المتقدم والفهارس والحواشي قيد التطوير.
-
-لا يحتوي المستودع على كتب المكتبة الشاملة أو قواعد بياناتها. لا يمثل إصداراً رسمياً منها.
-
-## 0.2.0 — Library and reader redesign
-
-Home dashboard with live category counts, catalog filters, author ordering, session-only recent books and page resume, focus reading, page sequence jump, font and spacing controls, light/paper/dark appearance. Existing SQLite and Java reader remain read-only and unchanged in protocol. Windows build and integration test pending. Full-text search, TOC, rich footnotes and persistent bookmarks remain future work.
+## الإصدار 0.3.0 — أدوات الباحث
+- فهرس الكتاب من SQLite وعناوينه من Lucene، مع مستويات الأبواب والانتقال إلى الصفحة.
+- بحث Lucene تجريبي في المتن (عبارة / جميع الكلمات / أي كلمة)، في جميع الكتب أو الكتاب المفتوح. إجمالي الصفحات المطابقة مع عرض أول 100 نتيجة. لا بحث في الحواشي أو تصفية متقدمة أو ترحيل نتائج بعد.
+- الحواشي عند توفر حقل foot، مع الفصل عن المتن.
+- تبويبات الكتب، المفضلة، استئناف القراءة بعد الإغلاق، وحفظ الفوائد والملاحظات ونسخها مع مراجعها.
+- البيانات الشخصية في %LOCALAPPDATA%\ShamelaModern\profile.db فقط؛ لا تُرفع إلى GitHub.
+- تطبيع البحث وفق قواعد التوافق الموصوفة في المشروع المرجعي https://github.com/mohammedMubark/shamela-fiqh-4 (استعلاماتنا مستقلة؛ النص الأصلي لا يطبّع).
+- ResearchReader.java مترجم محليًا بـ javac --release 17 -encoding UTF-8، ومضمّن بترميز gzip/base64؛ لا يتطلب JDK على جهاز المستخدم. فك الترميز يتم في مجلد مؤقت. يستعمل Java وLucene المثبتين مع الشاملة.
+- اختبار Windows وفهارس Lucene الفعلية لهذا الإصدار ما زال مطلوبًا. محرك القراءة الأساسي السابق محفوظ. 
+- لا تُشحن كتب أو قواعد بيانات أو مكتبات الشاملة. لا يمثل المشروع إصدارًا رسميًا.

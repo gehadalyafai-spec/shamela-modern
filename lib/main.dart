@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -72,6 +73,51 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final recent=<int>[];
  final positions=<int,int>{};
  Map<int,int> counts={};
+ final byId=<int,Map<String,Object?>>{};
+ final favorites=<int>{};
+ final pageRefs=<int,int>{};
+ final tabs=<int>[];
+ final saved=<Map<String,dynamic>>[];
+ List<Map<String,Object?>> tocRows=[];
+ Database? profile;
+ String profileError='', researchError='', highlight='';
+ bool researchReady=false;
+ // Local personal data is deliberately separate from the original library.
+ void restoreProfile(){
+   try{
+     final base=Platform.environment['LOCALAPPDATA']??Directory.systemTemp.path;
+     final folder=Directory('$base\\ShamelaModern');folder.createSync(recursive:true);
+     profile=sqlite3.open('${folder.path}\\profile.db');
+     profile!.execute('CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+     final rows=profile!.select('SELECT data FROM preferences WHERE id=1');
+     if(rows.isEmpty)return;
+     final state=jsonDecode(rows.first['data'] as String) as Map<String,dynamic>;
+     recent.addAll((state['recent'] as List? ?? []).whereType<int>().where(byId.containsKey).take(12));
+     favorites.addAll((state['favorites'] as List? ?? []).whereType<int>().where(byId.containsKey));
+     final refs=state['pageRefs'];if(refs is Map){for(final entry in refs.entries){final key=int.tryParse(str(entry.key));if(key!=null&&entry.value is int)pageRefs[key]=entry.value as int;}}
+     for(final item in (state['saved'] as List? ?? [])){if(item is Map&&item['book'] is int&&item['pageId'] is int)saved.add(Map<String,dynamic>.from(item));}
+     night=state['night']==true;
+     tone=state['tone']==1?1:0;
+     if(state['fontSize'] is num)size=(state['fontSize'] as num).clamp(16,44).toDouble();
+     if(state['spacing'] is num)spacing=(state['spacing'] as num).clamp(1.4,2.4).toDouble();
+     if(['Traditional Arabic','Arial','Tahoma'].contains(state['font']))readerFont=state['font'] as String;
+   }catch(e){profileError='تعذر تحميل البيانات الشخصية: $e';}
+ }
+ void persist(){
+   try{
+     if(profile==null)return;
+     profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({
+       'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
+       'saved':saved,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,
+     })]);
+   }catch(e){profileError='تعذر حفظ البيانات الشخصية: $e';}
+ }
+ void setting(VoidCallback change){setState(change);persist();}
+ void notice(String text){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(text)));}
+ int? get bookId=>selected?['book_id'] as int?;
+ int? get currentPageId=>pages.isEmpty?null:pages[pos]['id'] as int?;
+ String citation(Map<String,Object?> b, Map<String,Object?>? page)=>'${b['book_name']} — ${b['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}';
+
  @override void initState(){super.initState(); init();}
  Future<void> init() async {
   try {
@@ -83,24 +129,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(java==null || jars==null){await for(final item in Directory(path('app')).list(recursive:true,followLinks:false)){if(item is File){final name=item.uri.pathSegments.last.toLowerCase();if(name=='java.exe')java??=item.path;if(name=='lucene-core-10.4.0.jar')jars??=item.parent.path;}if(java!=null&&jars!=null)break;}}
    if(java==null||jars==null)throw Exception('لم يتم العثور على Java أو Lucene 10.4.0');
    bridge=await Directory.systemTemp.createTemp('shamela_modern_'); final data=await rootBundle.load('bridge/PageReader.class'); await File('${bridge!.path}\\PageReader.class').writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes));
+   try {
+     final packed=await rootBundle.loadString('bridge/ResearchReader.class.gz.b64');
+     final bytes=gzip.decode(base64Decode(packed.trim()));
+     if(bytes.length!=8181)throw FormatException('Unexpected research helper length');
+     await File('${bridge!.path}\\ResearchReader.class').writeAsBytes(bytes);
+     researchReady=true;
+   }catch(e){researchError='تعذر تجهيز مساعد البحث: $e';}
+   for(final b in books){byId[b['book_id'] as int]=b;}
+   restoreProfile();
    final totals=<int,int>{};
    for(final b in books){final id=b['book_category'];if(id is int)totals[id]=(totals[id]??0)+1;}
    if(mounted)setState((){counts=totals;ready=true;});
   }catch(e){if(mounted)setState(()=>startup='$e');}
  }
- Future<void> openBook(Map<String,Object?> b) async {
+ Future<void> openBook(Map<String,Object?> b,{int? targetPage,String? searchTerm}) async {
   if(!ready)return;
   final id=b['book_id'] as int;
   final t=++ticket;
   if(MediaQuery.sizeOf(context).width<1048)showLibrary=false;
-  setState((){selected=b;pages=[];pos=0;body='';error='';loading=true;home=false;recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();});
-  try {final id=b['book_id'] as int;final folder=(id%1000).toString().padLeft(3,'0');final file=path('database\\book\\$folder\\$id.db');final db=sqlite3.open(file,mode:OpenMode.readOnly);List<Map<String,Object?>> rows;try{rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();}finally{db.dispose();}if(!mounted||t!=ticket)return;setState(()=>pages=rows);if(rows.isEmpty)throw Exception('لا توجد صفحات محلية');await loadPage((positions[id]??0).clamp(0,rows.length-1).toInt());}catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
+  setState((){selected=b;pages=[];tocRows=[];pos=0;body='';error='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  try {final id=b['book_id'] as int;final folder=(id%1000).toString().padLeft(3,'0');final file=path('database\\book\\$folder\\$id.db');final db=sqlite3.open(file,mode:OpenMode.readOnly);List<Map<String,Object?>> rows;List<Map<String,Object?>> headings=[];try{rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();try{headings=db.select('SELECT id,page,parent FROM title ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();}catch(_){} }finally{db.dispose();}if(!mounted||t!=ticket)return;setState((){pages=rows;tocRows=headings;});if(rows.isEmpty)throw Exception('لا توجد صفحات محلية');final wanted=targetPage??pageRefs[id];final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');await loadPage(ix>=0?ix:0);}catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
  }
  Future<void> loadPage(int index) async {
   if(index<0||index>=pages.length)return;final t=++ticket;final id='${selected!['book_id']}-${pages[index]['id']}';setState((){pos=index;loading=true;error='';body='';});
-  try{if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');final result=await Process.run(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),id],stdoutEncoding:utf8,stderrEncoding:utf8).timeout(const Duration(seconds:45));if(result.exitCode!=0)throw Exception(str(result.stderr));if(mounted&&t==ticket)setState((){body=readableText(str(result.stdout).replaceAll('\r\n','\n').replaceAll('\r','\n'));positions[selected!['book_id'] as int]=index;});}catch(e){if(mounted&&t==ticket)setState(()=>error='$e');}finally{if(mounted&&t==ticket)setState(()=>loading=false);}
+  try{if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');final result=await Process.run(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),id],stdoutEncoding:utf8,stderrEncoding:utf8).timeout(const Duration(seconds:45));if(result.exitCode!=0)throw Exception(str(result.stderr));if(mounted&&t==ticket)setState((){body=readableText(str(result.stdout).replaceAll('\r\n','\n').replaceAll('\r','\n'));positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;});if(mounted&&t==ticket)persist();}catch(e){if(mounted&&t==ticket)setState(()=>error='$e');}finally{if(mounted&&t==ticket)setState(()=>loading=false);}
  }
- @override void dispose(){searchController.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){searchController.dispose();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  Color get canvas=>night?const Color(0xff171e1c):const Color(0xfff3f5f1);
  Color get surface=>night?const Color(0xff232d29):Colors.white;
@@ -159,17 +214,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.2.0',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.3.0',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.home_outlined,'الرئيسية',goHome),
    action(Icons.local_library_outlined,'تصفح المكتبة',()=>browse(category)),
+   action(Icons.manage_search,'البحث في النصوص',ready?()=>textSearch():null),
+   action(Icons.bookmarks_outlined,'محفوظاتي',ready?showSaved:null),
    if(!home&&selected!=null)action(focus?Icons.fullscreen_exit:Icons.fullscreen,'وضع القراءة المركزة',()=>setState((){focus=!focus;})),
-   action(night?Icons.light_mode_outlined:Icons.dark_mode_outlined,'تغيير المظهر',()=>setState(()=>night=!night)),
+   action(night?Icons.light_mode_outlined:Icons.dark_mode_outlined,'تغيير المظهر',()=>setting(()=>night=!night)),
  ]));
  Widget sidebar()=>panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
    Padding(padding:const EdgeInsets.fromLTRB(14,18,14,8),child:Text('مساحة العمل',style:TextStyle(color:muted,fontSize:12,fontWeight:FontWeight.w600))),
    navTile('الرئيسية',Icons.home_outlined,home,goHome),
    navTile('جميع الكتب',Icons.library_books_outlined,!home&&category==null,()=>browse(null)),
+   navTile('البحث النصي',Icons.manage_search,false,()=>textSearch()),
+   navTile('المحفوظات',Icons.bookmarks_outlined,false,showSaved),
    Divider(color:line,height:26),
    Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Text('الأقسام العلمية',style:TextStyle(color:muted,fontSize:12,fontWeight:FontWeight.w600))),
    const SizedBox(height:8),
@@ -205,11 +264,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
        ])),
      const SizedBox(height:22),
      Row(children:[Expanded(child:searchField(fromHome:true)),const SizedBox(width:8),FilledButton(onPressed:()=>browse(null),child:const Text('بحث'))]),
+     const SizedBox(height:16),
+     Wrap(spacing:10,runSpacing:10,children:[
+       OutlinedButton.icon(onPressed:()=>textSearch(),icon:const Icon(Icons.manage_search),label:const Text('بحث في نصوص الكتب')),
+       OutlinedButton.icon(onPressed:showSaved,icon:const Icon(Icons.bookmarks_outlined),label:Text('المحفوظات (${saved.length})')),
+     ]),
+     if(profileError.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(profileError,style:TextStyle(color:muted))),
      const SizedBox(height:26),
      if(recentBooks.isNotEmpty)...[
-       sectionTitle('أكمل القراءة',detail:'خلال هذه الجلسة'),
+       sectionTitle('أكمل القراءة',detail:'آخر مواضع محفوظة'),
        const SizedBox(height:12),
        Wrap(spacing:10,runSpacing:10,children:recentBooks.take(6).map((b)=>SizedBox(width:235,child:bookCard(b))).toList()),
+       const SizedBox(height:26),
+     ],
+     if(favorites.isNotEmpty)...[
+       sectionTitle('كتبي المفضلة',detail:'${favorites.length} كتاب'),
+       const SizedBox(height:12),
+       Wrap(spacing:10,runSpacing:10,children:favorites.where(byId.containsKey).take(12).map((id)=>SizedBox(width:235,child:bookCard(byId[id]!))).toList()),
        const SizedBox(height:26),
      ],
      sectionTitle('الأقسام العلمية',detail:'${all.length} قسمًا'),
@@ -274,6 +345,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  Widget reader(){
    final page=pages.isEmpty?null:pages[pos];
    return Container(decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(18)),clipBehavior:Clip.antiAlias,child:Column(children:[
+     if(tabs.isNotEmpty&&!focus)tabStrip(),
      Padding(padding:const EdgeInsets.fromLTRB(16,14,16,9),child:Row(children:[
        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
          Text(str(selected?['book_name']??'اختر كتابًا'),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold)),
@@ -281,19 +353,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
        ])),
        if(!focus)action(Icons.view_sidebar_outlined,'إظهار أو إخفاء قائمة الكتب',()=>setState(()=>showLibrary=!showLibrary)),
        action(focus?Icons.fullscreen_exit:Icons.fullscreen,'قراءة مركزة',()=>setState(()=>focus=!focus)),
+       if(bookId!=null)action(favorites.contains(bookId)?Icons.star:Icons.star_border,'إضافة الكتاب أو إزالته من المفضلة',toggleFavorite),
      ])),
      Divider(color:line,height:1),
      if(selected!=null)Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(alignment:WrapAlignment.start,crossAxisAlignment:WrapCrossAlignment.center,spacing:4,runSpacing:4,children:[
-       action(Icons.text_decrease,'تصغير الخط',()=>setState(()=>size=(size-2).clamp(16,44).toDouble())),
+       action(Icons.text_decrease,'تصغير الخط',()=>setting(()=>size=(size-2).clamp(16,44).toDouble())),
        Text('${size.toInt()}',style:TextStyle(color:muted,fontSize:12)),
-       action(Icons.text_increase,'تكبير الخط',()=>setState(()=>size=(size+2).clamp(16,44).toDouble())),
-       PopupMenuButton<String>(tooltip:'خط القراءة',icon:Icon(Icons.font_download_outlined,color:ink),onSelected:(v)=>setState(()=>readerFont=v),itemBuilder:(_)=>const [PopupMenuItem(value:'Traditional Arabic',child:Text('Traditional Arabic')),PopupMenuItem(value:'Arial',child:Text('Arial')),PopupMenuItem(value:'Tahoma',child:Text('Tahoma'))]),
-       PopupMenuButton<double>(tooltip:'تباعد الأسطر',icon:Icon(Icons.format_line_spacing,color:ink),onSelected:(v)=>setState(()=>spacing=v),itemBuilder:(_)=>const [PopupMenuItem(value:1.5,child:Text('متقارب')),PopupMenuItem(value:1.85,child:Text('متوسط')),PopupMenuItem(value:2.2,child:Text('واسع'))]),
-       action(Icons.palette_outlined,'التبديل بين الورقي والأبيض',()=>setState((){night=false;tone=1-tone;})),
+       action(Icons.text_increase,'تكبير الخط',()=>setting(()=>size=(size+2).clamp(16,44).toDouble())),
+       PopupMenuButton<String>(tooltip:'خط القراءة',icon:Icon(Icons.font_download_outlined,color:ink),onSelected:(v)=>setting(()=>readerFont=v),itemBuilder:(_)=>const [PopupMenuItem(value:'Traditional Arabic',child:Text('Traditional Arabic')),PopupMenuItem(value:'Arial',child:Text('Arial')),PopupMenuItem(value:'Tahoma',child:Text('Tahoma'))]),
+       PopupMenuButton<double>(tooltip:'تباعد الأسطر',icon:Icon(Icons.format_line_spacing,color:ink),onSelected:(v)=>setting(()=>spacing=v),itemBuilder:(_)=>const [PopupMenuItem(value:1.5,child:Text('متقارب')),PopupMenuItem(value:1.85,child:Text('متوسط')),PopupMenuItem(value:2.2,child:Text('واسع'))]),
+       action(Icons.palette_outlined,'التبديل بين الورقي والأبيض',()=>setting((){night=false;tone=1-tone;})),
+       action(Icons.format_list_bulleted,'فهرس الكتاب',loading||pages.isEmpty?null:showToc),
+       action(Icons.manage_search,'بحث داخل الكتاب',()=>textSearch(inBook:true)),
+       action(Icons.bookmark_add_outlined,'حفظ الصفحة والفائدة',loading||body.isEmpty?null:savePage),
+       action(Icons.notes_outlined,'الحواشي',loading||body.isEmpty?null:showFootnotes),
        action(Icons.copy_outlined,'نسخ النص مع المصدر',body.isEmpty?null:() async {await Clipboard.setData(ClipboardData(text:'$body\n\n${selected!['book_name']} — ${selected!['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}'));if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم نسخ النص مع المصدر')));}),
      ])),
      Divider(color:line,height:1),
-     Expanded(child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(24),child:SelectableText('تعذرت قراءة الصفحة:\n$error',style:TextStyle(color:ink))):selected==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.auto_stories_outlined,size:55,color:muted),const SizedBox(height:14),Text('اختر كتابًا لبدء القراءة',style:TextStyle(color:ink,fontSize:20))])):SingleChildScrollView(key:ValueKey('${selected?['book_id']}-$pos'),padding:const EdgeInsets.symmetric(horizontal:28,vertical:34),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:880),child:SizedBox(width:double.infinity,child:SelectableText(body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body,textAlign:TextAlign.start,style:TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont))))))),
+     Expanded(child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(24),child:SelectableText('تعذرت قراءة الصفحة:\n$error',style:TextStyle(color:ink))):selected==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.auto_stories_outlined,size:55,color:muted),const SizedBox(height:14),Text('اختر كتابًا لبدء القراءة',style:TextStyle(color:ink,fontSize:20))])):SingleChildScrollView(key:ValueKey('${selected?['book_id']}-$pos'),padding:const EdgeInsets.symmetric(horizontal:28,vertical:34),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:880),child:SizedBox(width:double.infinity,child:SelectableText.rich(marked(body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body,highlight,TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont)),textAlign:TextAlign.start)))))),
      Divider(color:line,height:1),
      Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),child:Row(children:[
        TextButton.icon(onPressed:!loading&&pos>0?()=>loadPage(pos-1):null,icon:const Icon(Icons.chevron_right),label:const Text('السابق')),
@@ -302,5 +379,175 @@ class _LibraryScreenState extends State<LibraryScreen> {
      ])),
      if(pages.isNotEmpty)LinearProgressIndicator(value:(pos+1)/pages.length,minHeight:3,color:accent,backgroundColor:line),
    ]));
+ }
+
+ void toggleFavorite(){
+   final id=bookId;if(id==null)return;
+   setState((){if(!favorites.remove(id))favorites.add(id);});persist();
+   notice(favorites.contains(id)?'أضيف الكتاب إلى المفضلة':'أزيل الكتاب من المفضلة');
+ }
+ Widget tabStrip()=>Container(color:canvas,height:42,child:ListView.separated(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(4),itemCount:tabs.length,separatorBuilder:(_,__)=>const SizedBox(width:4),itemBuilder:(context,i){
+   final id=tabs[i];final b=byId[id]!;final chosen=id==bookId;
+   return Material(color:chosen?active:surface,borderRadius:BorderRadius.circular(8),child:Row(mainAxisSize:MainAxisSize.min,children:[
+     InkWell(onTap:()=>openBook(b),child:Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:165),child:Text(str(b['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,color:ink,fontWeight:chosen?FontWeight.w700:FontWeight.w400))))),
+     IconButton(tooltip:'إغلاق الكتاب',icon:Icon(Icons.close,size:15,color:muted),visualDensity:VisualDensity.compact,onPressed:(){
+       final activeBook=id==bookId;setState(()=>tabs.remove(id));
+       if(activeBook){if(tabs.isNotEmpty){openBook(byId[tabs.last]!);}else{ticket++;setState((){selected=null;pages=[];tocRows=[];body='';error='';loading=false;home=true;focus=false;});}}
+     }),
+   ]));
+ }));
+ Future<Map<String,dynamic>> research(String index,String mode,String scope,String query,int limit) async {
+   if(!researchReady||java==null||bridge==null||jars==null)throw Exception(researchError.isEmpty?'مساعد البحث غير جاهز':researchError);
+   final process=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','ResearchReader',path('database\\store\\$index'),mode,scope,query,'$limit']);
+   try{
+     final output=process.stdout.transform(utf8.decoder).join();
+     final errors=process.stderr.transform(utf8.decoder).join();
+     final results=await Future.wait<Object>([output,errors,process.exitCode]).timeout(const Duration(seconds:65));
+     if(results[2]!=0)throw Exception(results[1]);
+     final rows=<Map<String,String>>[];int? count;
+     for(final line in LineSplitter.split(results[0] as String)){
+       final parts=line.split('\t');
+       if(parts.length==2&&parts[0]=='TOTAL'){count=int.tryParse(parts[1]);continue;}
+       if(parts.length!=3||!RegExp(r'^\d+-\d+$').hasMatch(parts[0]))continue;
+       rows.add({'id':parts[0],'body':utf8.decode(base64Decode(parts[1])),'foot':utf8.decode(base64Decode(parts[2]))});
+     }
+     if(count==null)throw const FormatException('Missing result count');
+     return {'count':count,'rows':rows};
+   }on TimeoutException{process.kill();throw Exception('انتهت مهلة البحث. حاول بعبارة أكثر تحديدًا.');}catch(_){process.kill();rethrow;}
+ }
+ TextSpan marked(String text,String query,TextStyle style){
+   if(query.trim().isEmpty)return TextSpan(text:text,style:style);
+   String fold(String s)=>norm(s).replaceAll('ة','ه').replaceAll('ؤ','و').replaceAll('ی','ي');
+   final terms=fold(query).split(RegExp(r'[\s،.؛:!?؟«»()]+')).where((v)=>v.isNotEmpty).toSet();
+   if(terms.isEmpty)return TextSpan(text:text,style:style);
+   final spans=<TextSpan>[];int last=0;
+   for(final m in RegExp(r'[\u0621-\u065F\u0670-\u06EDa-zA-Z0-9]+').allMatches(text)){
+     if(!terms.contains(fold(m.group(0)!)))continue;
+     if(m.start>last)spans.add(TextSpan(text:text.substring(last,m.start)));
+     spans.add(TextSpan(text:m.group(0),style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e),fontWeight:FontWeight.w600)));
+     last=m.end;
+   }
+   if(last<text.length)spans.add(TextSpan(text:text.substring(last)));
+   return TextSpan(style:style,children:spans);
+ }
+ String excerpt(String text,String term){
+   final words=norm(term).trim().split(RegExp(r'\s+'));
+   final first=words.isEmpty?'':words.first;
+   int source=0;int hit=-1;
+   if(first.isNotEmpty){for(final m in RegExp(r'\S+').allMatches(text)){if(norm(m.group(0)!).contains(first)){hit=m.start;break;}}}
+   if(hit>100)source=hit-100;
+   final end=(source+420).clamp(0,text.length).toInt();
+   return '${source>0?'… ':''}${text.substring(source,end)}${end<text.length?' …':''}';
+ }
+ Future<void> textSearch({bool inBook=false}) async {
+   final scopeBook=selected;
+   String term='',mode='phrase',scope=inBook&&scopeBook!=null?str(scopeBook['book_id']):'';
+   String message='';int? total;bool busy=false;int generation=0;
+   List<Map<String,String>> results=[];
+   await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     Future<void> run()async{
+       if(term.trim().isEmpty||busy)return;
+       final token=++generation;final input=term.trim();final queryMode=mode;final queryScope=scope;
+       change((){busy=true;message='';results=[];total=null;});
+       try{final data=await research('page',queryMode,queryScope,input,100);
+         if(!ctx.mounted||token!=generation)return;
+         change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();});
+       }catch(e){if(ctx.mounted&&token==generation)change(()=>message='تعذر البحث: $e');}
+       finally{if(ctx.mounted&&token==generation)change(()=>busy=false);}
+     }
+     return AlertDialog(title:const Text('البحث في نصوص المكتبة'),content:SizedBox(width:860,height:520,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       TextFormField(initialValue:term,autofocus:true,enabled:!busy,decoration:const InputDecoration(labelText:'العبارة أو الكلمات',prefixIcon:Icon(Icons.search)),onChanged:(v){term=v;},onFieldSubmitted:(_)=>run()),
+       const SizedBox(height:10),
+       Wrap(spacing:16,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+         DropdownButton<String>(value:mode,items:const [DropdownMenuItem(value:'phrase',child:Text('عبارة مرتبة')),DropdownMenuItem(value:'all',child:Text('جميع الكلمات')),DropdownMenuItem(value:'any',child:Text('أي كلمة'))],onChanged:busy?null:(v){if(v!=null)change(()=>mode=v);}),
+         DropdownButton<String>(value:scope,items:[const DropdownMenuItem(value:'',child:Text('جميع الكتب')),if(scopeBook!=null)DropdownMenuItem(value:str(scopeBook['book_id']),child:const Text('الكتاب المفتوح'))],onChanged:busy?null:(v){if(v!=null)change(()=>scope=v);}),
+         FilledButton.icon(onPressed:busy?null:run,icon:const Icon(Icons.search),label:const Text('بحث')),
+       ]),
+       const SizedBox(height:10),
+       if(busy)const LinearProgressIndicator(),
+       if(message.isNotEmpty)SelectableText(message,style:const TextStyle(color:Colors.red)),
+       if(total!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('$total صفحة مطابقة في الفهرس • عرض ${results.length} نتيجة بحد أقصى 100')),
+       Expanded(child:ListView.separated(itemCount:results.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
+         final r=results[i];final parts=r['id']!.split('-');final b=byId[int.tryParse(parts.first)];final pageId=int.parse(parts.last);
+         final snippet=excerpt(readableText(r['body']??''),term);
+         return ListTile(leading:const Icon(Icons.article_outlined),title:Text(b==null?'كتاب غير معروف (${parts.first})':str(b['book_name']),style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Text('${b?['author_name']??''} • معرف الصفحة $pageId',style:const TextStyle(fontSize:12)),
+           const SizedBox(height:6),Text.rich(marked(snippet,term,const TextStyle(fontSize:16,height:1.6)),maxLines:5,overflow:TextOverflow.ellipsis),
+         ]),onTap:b==null||busy?null:(){Navigator.pop(dialog);openBook(b,targetPage:pageId,searchTerm:term);});
+       })),
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
+   })));
+ }
+ Future<void> showToc()async{
+   final id=bookId;if(id==null)return;
+   final rows=List<Map<String,Object?>>.from(tocRows);
+   final pageList=List<Map<String,Object?>>.from(pages);
+   if(rows.isEmpty){notice('لا يتوفر فهرس لهذا الكتاب');return;}
+   final labels=<int,String>{};String warning='';bool busy=true;
+   bool started=false;String filter='';
+   final parents={for(final row in rows)row['id'] as int:row['parent']};
+   int depth(int id){var level=0;final visited=<int>{};Object? p=parents[id];while(p is int&&p>0&&visited.add(p)&&level<6){level++;p=parents[p];}return level;}
+   await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     if(!started){started=true;Future<void>(()async{
+       try{final result=await research('title','titles','$id','',5000);if(!ctx.mounted)return;
+         final hits=(result['rows'] as List).cast<Map<String,String>>();
+         change((){for(final hit in hits){final key=int.parse(hit['id']!.split('-').last);labels[key]=readableText(hit['body']??'');}if((result['count'] as int)>hits.length)warning='بعض العناوين لم تُحمّل؛ تظهر روابط الصفحات المتاحة.';});
+       }catch(e){if(ctx.mounted)change(()=>warning='تعذر قراءة نص العناوين: $e');}
+       finally{if(ctx.mounted)change(()=>busy=false);}
+     });}
+     final shown=rows.where((r)=>filter.trim().isEmpty||norm(labels[r['id']]??'').contains(norm(filter))).toList();
+     return AlertDialog(title:const Text('فهرس الكتاب'),content:SizedBox(width:620,height:520,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       if(busy)const LinearProgressIndicator(),
+       if(warning.isNotEmpty)Text(warning),
+       TextField(decoration:const InputDecoration(hintText:'ابحث في عناوين الأبواب',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
+       const SizedBox(height:8),
+       Expanded(child:ListView.builder(itemCount:shown.length,itemBuilder:(_,i){final r=shown[i];final ix=pageList.indexWhere((p)=>p['id']==r['page']);final title=labels[r['id']]??'عنوان غير محمّل • معرف ${r['id']}';
+         return Padding(padding:EdgeInsetsDirectional.only(start:depth(r['id'] as int)*12.0),child:ListTile(dense:true,leading:const Icon(Icons.segment),title:Text(title),subtitle:ix<0?null:Text('صفحة ${pageList[ix]['page']??'—'}'),onTap:ix<0?null:(){Navigator.pop(dialog);if(bookId==id)loadPage(ix);}));
+       })),
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
+   })));
+ }
+ Future<void> showFootnotes()async{
+   final id=bookId,pg=currentPageId;if(id==null||pg==null)return;
+   final future=research('page','page','$id-$pg','',1);
+   await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('حواشي الصفحة'),content:SizedBox(width:690,height:420,child:FutureBuilder<Map<String,dynamic>>(future:future,builder:(context,snap){
+     if(snap.hasError)return SingleChildScrollView(child:SelectableText('تعذرت قراءة الحواشي:\n${snap.error}'));
+     if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+     final hits=(snap.data!['rows'] as List).cast<Map<String,String>>();
+     if(hits.length!=1||hits.first['id']!='$id-$pg')return const Text('تعذر مطابقة الصفحة في الفهرس');
+     final foot=readableText(hits.first['foot']??'');
+     return SingleChildScrollView(child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontSize:22,height:1.8,fontFamily:readerFont)));
+   })),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))])));
+ }
+ Future<void> savePage()async{
+   final id=bookId,pg=currentPageId;if(id==null||pg==null||body.isEmpty)return;
+   final text=body;final ref=citation(selected!,pages[pos]);
+   final existing=saved.indexWhere((s)=>s['book']==id&&s['pageId']==pg);
+   String note=existing>=0?str(saved[existing]['note']):'';
+   final ok=await showDialog<bool>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('حفظ فائدة من الصفحة'),content:SizedBox(width:560,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Text(ref),const SizedBox(height:12),Text(excerpt(text,''),maxLines:4,overflow:TextOverflow.ellipsis),
+     const SizedBox(height:12),TextFormField(initialValue:note,maxLines:4,decoration:const InputDecoration(labelText:'ملاحظتك الشخصية (اختيارية)',border:OutlineInputBorder()),onChanged:(v)=>note=v),
+   ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('حفظ'))])));
+   if(ok!=true||!mounted)return;
+   final item=<String,dynamic>{'book':id,'pageId':pg,'citation':ref,'text':text,'note':note.trim()};
+   setState((){if(existing>=0)saved[existing]=item;else saved.insert(0,item);});persist();notice(profileError.isEmpty?'حُفظت الصفحة في محفوظاتي':profileError);
+ }
+ Future<void> showSaved()async{
+   await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+     title:const Text('محفوظاتي ومفضلاتي'),
+     content:SizedBox(width:750,height:500,child:ListView(children:[
+       Text('الكتب المفضلة (${favorites.length})',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+       if(favorites.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('أضف كتابًا إلى المفضلة من قارئ الكتب.')),
+       for(final id in favorites.where(byId.containsKey))ListTile(leading:const Icon(Icons.star_outline),title:Text(str(byId[id]!['book_name'])),subtitle:Text(str(byId[id]!['author_name'])),trailing:IconButton(tooltip:'إزالة من المفضلة',icon:const Icon(Icons.close),onPressed:(){setState(()=>favorites.remove(id));persist();change((){});}),onTap:(){Navigator.pop(dialog);openBook(byId[id]!);}),
+       const Divider(),
+       Text('الفوائد المحفوظة (${saved.length})',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+       if(saved.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('احفظ صفحة مع ملاحظتك من القارئ.')),
+       for(final item in saved)ListTile(leading:const Icon(Icons.bookmark_outline),title:Text(str(item['citation'])),subtitle:Text(str(item['note']).isEmpty?excerpt(str(item['text']),''):str(item['note']),maxLines:3,overflow:TextOverflow.ellipsis),
+         onTap:byId[item['book']]==null?null:(){Navigator.pop(dialog);openBook(byId[item['book']]!,targetPage:item['pageId'] as int);},
+         trailing:IconButton(tooltip:'حذف الفائدة',icon:const Icon(Icons.delete_outline),onPressed:(){setState(()=>saved.remove(item));persist();change((){});}),
+       ),
+     ])),
+     actions:[TextButton.icon(onPressed:saved.isEmpty?null:()async{final content=saved.map((s)=>'${s['text']}\n\n${s['citation']}\n${str(s['note']).isEmpty?'':'ملاحظة: ${s['note']}'}').join('\n\n────────────\n\n');await Clipboard.setData(ClipboardData(text:content));notice('نُسخت الفوائد مع مراجعها');},icon:const Icon(Icons.copy),label:const Text('نسخ جميع الفوائد')),TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))],
+   )))));
  }
 }
