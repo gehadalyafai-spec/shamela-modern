@@ -1,0 +1,15 @@
+name: shamela_modern
+description: Unofficial read-only Shamela desktop prototype.
+publish_to: 'none'
+version: 0.1.1+2
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  sqlite3: 2.9.4
+  html: 0.15.7
+flutter:
+  uses-material-design: true
+  assets:
+    - bridge/PageReader.class
