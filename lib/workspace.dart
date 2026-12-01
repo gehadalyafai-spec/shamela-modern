@@ -344,11 +344,11 @@ extension CatalogAudit on _LibraryScreenState {
               Text('${str(author['death_text']).isEmpty?'الوفاة غير مسجلة':str(author['death_text'])} · ${count(selected!.value)} سجل',style:TextStyle(color:muted,fontSize:12)),
               const SizedBox(height:10),
               Wrap(spacing:8,runSpacing:6,children:[
-                FilledButton.icon(onPressed:(){final ids=selected!.value.where((b)=>!onlyLectures||b['book_type']==6).map((b)=>b['book_id'] as int).toSet();Navigator.pop(dialog);textSearch(initialBooks:ids);},icon:const Icon(Icons.search,size:18),label:const Text('بحث في مؤلفاته')),
+                FilledButton.icon(onPressed:(){final ids=selected.value.where((b)=>!onlyLectures||b['book_type']==6).map((b)=>b['book_id'] as int).toSet();Navigator.pop(dialog);textSearch(initialBooks:ids);},icon:const Icon(Icons.search,size:18),label:const Text('بحث في مؤلفاته')),
                 if(!wide)OutlinedButton(onPressed:()=>change(()=>authorId=null),child:const Text('دليل الأسماء')),
               ]),
               const SizedBox(height:10),
-              TextField(key:ValueKey(selected?.key),decoration:const InputDecoration(hintText:'تصفية عناوين المؤلفات',prefixIcon:Icon(Icons.filter_list,size:18)),onChanged:(v)=>change(()=>bookQuery=v)),
+              TextField(key:ValueKey(selected.key),decoration:const InputDecoration(hintText:'تصفية عناوين المؤلفات',prefixIcon:Icon(Icons.filter_list,size:18)),onChanged:(v)=>change(()=>bookQuery=v)),
             ])),
             Divider(height:1,color:line),
             Expanded(child:titles.isEmpty?const Center(child:Text('لا توجد مؤلفات مطابقة')):ListView.separated(itemCount:titles.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){

@@ -1,1 +1,1 @@
-Shamela Studio 0.13.0 — Author directory and saved notebook. Windows verification pending.
+Shamela Studio 0.13.1 — Author directory analyzer cleanup. Windows verification pending.
