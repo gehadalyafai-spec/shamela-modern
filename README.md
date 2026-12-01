@@ -72,3 +72,8 @@ git pull
 
 ### Local verification
 Run `Check-Desktop.cmd` (or `Check-Desktop.cmd "E:\\shamela"`) to prepare dependencies, run Dart analysis on lib and the manuscript test, and execute five draft/export tests. No GitHub Actions. Tests are added but have not been executed here because Flutter/Dart is unavailable. Existing generated starter tests are not run.
+
+## 0.8.1 — Desktop navigation and diagnostics
+- Ctrl+K command palette for book/author lookup and main functions, ranked by normalized title/author match. Up to 40 book matches shown, no catalog exclusions.
+- Session-only trail of 100 successful reading positions, keyboard shortcuts with modifiers, scrollable sidebar and compact toolbar, retry failed page loading, local diagnostics report with no automatic transmission.
+- No additional runtime dependencies, no data mutations in source library. Source delimiter checks performed; Flutter analysis and Windows interaction tests pending.

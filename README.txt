@@ -1,1 +1,1 @@
-Shamela Modern 0.8.0 — Manuscript editor. Windows integration testing pending.
+Shamela Modern 0.8.1 — Desktop navigation and diagnostics. Windows checks pending.
