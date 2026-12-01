@@ -16,6 +16,7 @@ part 'advanced_search.dart';
 part 'scanned_reader.dart';
 part 'manuscript.dart';
 part 'navigation_tools.dart';
+part 'science_hub.dart';
 
 const root = String.fromEnvironment('SHAMELA_ROOT', defaultValue: r'D:\shamela');
 const green = Color(0xff234b40);
@@ -273,7 +274,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.8.3',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.9.0',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.search,'الوصول السريع — Ctrl+K',ready?showCommandPalette:null),
    action(Icons.home_outlined,'الرئيسية',goHome),
@@ -294,6 +295,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
    navTile('تصنيفات الشاملة القديمة',Icons.account_tree_outlined,legacyGroup(category)!=null&&!home,showLegacyCatalog),
    navTile('المحاضرات المفرغة',Icons.record_voice_over_outlined,!home&&category==lecturesId,()=>browseCollection(lecturesId),count:lectureCount),
    navTile('البحث النصي',Icons.manage_search,false,()=>textSearch()),
+   navTile('بوابة القرآن والتفسير',Icons.menu_book_outlined,false,()=>showScienceHub('quran')),
+   navTile('بوابة الحديث وعلومه',Icons.auto_stories_outlined,false,()=>showScienceHub('hadith')),
    navTile('المحفوظات',Icons.bookmarks_outlined,false,showSaved),
    navTile('مشروعات البحوث',Icons.folder_special_outlined,false,showProjects,count:projects.length),
    navTile('مقارنة كتابين',Icons.compare_arrows,false,showComparison),
@@ -336,6 +339,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
      Wrap(spacing:10,runSpacing:10,children:[
        OutlinedButton.icon(onPressed:()=>textSearch(),icon:const Icon(Icons.manage_search),label:const Text('بحث في نصوص الكتب')),
        OutlinedButton.icon(onPressed:showProjects,icon:const Icon(Icons.folder_special_outlined),label:const Text('مشروعات البحوث')),
+       OutlinedButton.icon(onPressed:()=>showScienceHub('quran'),icon:const Icon(Icons.menu_book_outlined),label:const Text('القرآن والتفسير')),
+       OutlinedButton.icon(onPressed:()=>showScienceHub('hadith'),icon:const Icon(Icons.auto_stories_outlined),label:const Text('الحديث وعلومه')),
+       OutlinedButton.icon(onPressed:()=>showScienceHub('language'),icon:const Icon(Icons.translate),label:const Text('اللغة والمعاجم')),
        OutlinedButton.icon(onPressed:chooseManuscript,icon:const Icon(Icons.edit_document),label:const Text('محرر البحوث')),
        OutlinedButton.icon(onPressed:showComparison,icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة كتابين')),
        OutlinedButton.icon(onPressed:showSaved,icon:const Icon(Icons.bookmarks_outlined),label:Text('المحفوظات (${saved.length})')),
@@ -461,6 +467,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        action(Icons.palette_outlined,'التبديل بين الورقي والأبيض',()=>setting((){night=false;tone=1-tone;})),
        action(Icons.format_list_bulleted,'فهرس الكتاب',loading||pages.isEmpty?null:showToc),
        action(Icons.manage_search,'بحث داخل الكتاب',()=>textSearch(inBook:true)),
+       action(Icons.travel_explore,'البحث عن النص المحدد في علوم أخرى',loading||body.isEmpty?null:researchSelection),
        action(Icons.bookmark_add_outlined,'حفظ الصفحة والفائدة',loading||body.isEmpty?null:savePage),
        action(Icons.format_quote,'حفظ آخر نص محدد في هذه الصفحة',loading||body.isEmpty?null:saveSelection),
        action(Icons.numbers,'الانتقال برقم الجزء والصفحة المطبوعة',loading||pages.isEmpty?null:jumpPrinted),
@@ -543,13 +550,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
    final end=(source+420).clamp(0,text.length).toInt();
    return '${source>0?'… ':''}${text.substring(source,end)}${end<text.length?' …':''}';
  }
- Future<void> textSearch({bool inBook=false}) async {
+ Future<void> textSearch({bool inBook=false,Set<int>? initialBooks,String initialTerm='',String initialMode='phrase'}) async {
    final scopeBook=selected;
-   String term='',mode='phrase',scope=inBook&&scopeBook!=null?str(scopeBook['book_id']):'';
+   String term=initialTerm,mode=['phrase','all','any'].contains(initialMode)?initialMode:'phrase',scope=initialBooks==null&&inBook&&scopeBook!=null?str(scopeBook['book_id']):'';
    int limit=100, resultIndex=0;
    String submittedMode='',submittedScope='';
    bool titlesOnly=false, submittedTitles=false;
-   Set<int>? chosenBooks,submittedBooks;
+   Set<int>? chosenBooks=initialBooks==null?null:Set<int>.of(initialBooks),submittedBooks;
    String exclude='',submittedExclude='';
    final scopeChoices=<String,Map<String,Object?>>{if(scopeBook!=null)str(scopeBook['book_id']):scopeBook};
    String message='',submittedTerm='',resultFilter='';int? total;int? resultCategory;bool busy=false;int generation=0;

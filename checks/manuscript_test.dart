@@ -23,6 +23,27 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('science scope uses current category names and deduplicates IDs',(){
+    final categories=<Map<String,Object?>>[
+      {'category_id':93,'category_name':'التفسير'},
+      {'category_id':94,'category_name':'علوم القرآن وأصول التفسير'},
+      {'category_id':95,'category_name':'كتب السنة'},
+    ];
+    final ids=scienceCategoryIds('quran',categories);
+    expect(ids,{93,94});
+    expect(scienceCategoryIds('hadith',categories),{95});
+    expect(scienceCategoryIds('unknown',categories),isEmpty);
+    expect(scienceBookIds([
+      {'book_id':1,'book_category':93},
+      {'book_id':1,'book_category':94},
+      {'book_id':2,'book_category':95},
+      {'book_id':3,'book_category':94},
+    ],ids),{1,3});
+  });
+  test('selected text retains original letters and diacritics',(){
+    expect(selectionSearchText('  الكَلِمَةُ\n\tالطَّيِّبَةُ  '),'الكَلِمَةُ الطَّيِّبَةُ');
+  });
+
   test('quick navigation ranks exact and normalized title matches',(){
     expect(commandScore('تفسير القرآن','ابن كثير','تفسير القرآن'),100);
     expect(commandScore('الأذكار','النووي','الاذكار'),100);

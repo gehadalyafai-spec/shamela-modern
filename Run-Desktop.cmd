@@ -25,6 +25,8 @@ copy /Y "lib\manuscript.dart" "desktop\lib\manuscript.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\navigation_tools.dart" "desktop\lib\navigation_tools.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\science_hub.dart" "desktop\lib\science_hub.dart" >nul
+if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
 if errorlevel 1 goto failed

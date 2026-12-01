@@ -53,6 +53,9 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'الصفحة الرئيسية',hint:'الرئيسية',icon:Icons.home_outlined,run:goHome),
      (label:'جميع الكتب',hint:'الفهرس',icon:Icons.library_books_outlined,run:()=>browseCollection(null)),
      (label:'البحث في نصوص المكتبة',hint:'Ctrl+Shift+F',icon:Icons.manage_search,run:()=>textSearch()),
+     (label:'بوابة القرآن والتفسير',hint:'علوم القرآن والقراءات',icon:Icons.menu_book_outlined,run:()=>showScienceHub('quran')),
+     (label:'بوابة الحديث وعلومه',hint:'السنة والشروح والتخريج',icon:Icons.auto_stories_outlined,run:()=>showScienceHub('hadith')),
+     (label:'بوابة اللغة والمعاجم',hint:'الغريب والنحو والصرف',icon:Icons.translate,run:()=>showScienceHub('language')),
      (label:'المحاضرات المفرغة',hint:'الدروس والشروح',icon:Icons.record_voice_over_outlined,run:()=>browseCollection(_LibraryScreenState.lecturesId)),
      (label:'رفوف الكتب',hint:'الأغلفة',icon:Icons.grid_view,run:showVisualLibrary),
      (label:'الكتب المصورة',hint:'PDF',icon:Icons.picture_as_pdf_outlined,run:showScanLibrary),
@@ -112,7 +115,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Modern 0.8.3',
+     'Shamela Modern 0.9.0',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
