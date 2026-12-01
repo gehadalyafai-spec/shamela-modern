@@ -1,1 +1,1 @@
-Shamela Modern 0.7.0 — Local PDF comparison. See README.md; native build pending.
+Shamela Modern 0.8.0 — Manuscript editor. Windows integration testing pending.

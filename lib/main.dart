@@ -14,6 +14,7 @@ part 'workspace.dart';
 part 'research_tools.dart';
 part 'advanced_search.dart';
 part 'scanned_reader.dart';
+part 'manuscript.dart';
 
 const root = String.fromEnvironment('SHAMELA_ROOT', defaultValue: r'D:\shamela');
 const green = Color(0xff234b40);
@@ -268,7 +269,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.7.0',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.8.0',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.home_outlined,'الرئيسية',goHome),
    action(Icons.local_library_outlined,'تصفح المكتبة',()=>browse(category)),
@@ -329,6 +330,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      Wrap(spacing:10,runSpacing:10,children:[
        OutlinedButton.icon(onPressed:()=>textSearch(),icon:const Icon(Icons.manage_search),label:const Text('بحث في نصوص الكتب')),
        OutlinedButton.icon(onPressed:showProjects,icon:const Icon(Icons.folder_special_outlined),label:const Text('مشروعات البحوث')),
+       OutlinedButton.icon(onPressed:chooseManuscript,icon:const Icon(Icons.edit_document),label:const Text('محرر البحوث')),
        OutlinedButton.icon(onPressed:showComparison,icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة كتابين')),
        OutlinedButton.icon(onPressed:showSaved,icon:const Icon(Icons.bookmarks_outlined),label:Text('المحفوظات (${saved.length})')),
      ]),

@@ -96,6 +96,7 @@ extension AdvancedSearch on _LibraryScreenState {
             final validProjects=(data['projects'] as List).every((x)=>x is Map&&x['id'] is String&&x['name'] is String);
             final validSaved=(data['saved'] as List).every((x)=>x is Map&&x['book'] is int&&x['pageId'] is int&&x['text'] is String&&x['citation'] is String&&(x['projects']==null||(x['projects'] is List&&(x['projects'] as List).every((v)=>v is String))));
             if(!validProjects||!validSaved)throw const FormatException('بيانات المشروعات أو الفوائد غير صالحة');
+            if(!(data['projects'] as List).every((x)=>validDraft(x['draft'])))throw const FormatException('بنية مسودة بحث غير صالحة');
             if(ctx.mounted)change((){loaded=data;message='النسخة صالحة للدمج: ${(data['saved'] as List).length} فائدة، ${(data['projects'] as List).length} مشروع. لن تُحذف بيانات حالية.';});
           }catch(e){if(ctx.mounted)change(()=>message='تعذر قراءة النسخة: $e');}
           finally{if(ctx.mounted)change(()=>busy=false);}
@@ -110,7 +111,7 @@ extension AdvancedSearch on _LibraryScreenState {
             for(final raw in data['projects'] as List){
               final x=Map<String,dynamic>.from(raw as Map),old=str(raw['id']);
               final existing=mergedProjects.where((p)=>p['id']==old).toList();
-              if(existing.isNotEmpty&&existing.first['name']==x['name']){mapping[old]=old;continue;}
+              if(existing.isNotEmpty&&existing.first['name']==x['name']&&jsonEncode(existing.first['draft']??[])==jsonEncode(x['draft']??[])){mapping[old]=old;continue;}
               String id=old;
               while(mergedProjects.any((p)=>p['id']==id)){id='import-$stamp-${seq++}';}
               x['id']=id;mapping[old]=id;mergedProjects.add(x);

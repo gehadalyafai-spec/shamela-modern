@@ -106,9 +106,10 @@ extension ResearchWorkspace on _LibraryScreenState {
           if(str(current['description']).isNotEmpty)Text(str(current['description'])),
           Wrap(spacing:8,runSpacing:4,children:[
             OutlinedButton.icon(onPressed:()async{final updated=await editProject(ctx,existing:current);if(updated!=null&&ctx.mounted){setting(()=>current.addAll(updated));change((){});}},icon:const Icon(Icons.edit_outlined),label:const Text('تعديل')),
+            FilledButton.icon(onPressed:()async{await openManuscript(current,parent:ctx);if(ctx.mounted)change((){});},icon:const Icon(Icons.edit_document),label:const Text('تحرير مسودة البحث')),
             OutlinedButton.icon(onPressed:items.isEmpty?null:()=>exportProject(ctx,current,items),icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير البحث')),
             OutlinedButton.icon(onPressed:()async{
-              final yes=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:const Text('حذف المشروع؟'),content:const Text('ستبقى الفوائد في المحفوظات العامة.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),TextButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
+              final yes=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:const Text('حذف المشروع؟'),content:const Text('سيُحذف المشروع ومسودته، وستبقى الفوائد في المحفوظات العامة.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),TextButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
               if(yes==true&&ctx.mounted){setting((){projects.remove(current);for(final item in saved){item['projects']=membership(item)..remove(str(current['id']));}});change(()=>activeId=null);}
             },icon:const Icon(Icons.delete_outline),label:const Text('حذف المشروع')),
           ]),
