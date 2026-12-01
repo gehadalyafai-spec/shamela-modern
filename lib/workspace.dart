@@ -49,13 +49,13 @@ extension ResearchWorkspace on _LibraryScreenState {
   }
   Future<void> showComparison()async{
     final initial=selected;
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ComparisonWorkspace(
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ComparisonWorkspace(
       choose:chooseBook,loadPages:listBookPages,loadText:readPageText,reference:citation,initial:initial,initialPage:currentPageId,font:readerFont,fontSize:size,
     ))));
   }
   Future<void> findOnPage()async{
     String q=highlight;
-    final result=await showDialog<String>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تمييز كلمات في الصفحة'),content:TextFormField(initialValue:q,autofocus:true,onChanged:(v)=>q=v,onFieldSubmitted:(v)=>Navigator.pop(dialog,v)),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,''),child:const Text('مسح التمييز')),FilledButton(onPressed:()=>Navigator.pop(dialog,q),child:const Text('تمييز'))])));
+    final result=await showDialog<String>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تمييز كلمات في الصفحة'),content:TextFormField(initialValue:q,autofocus:true,onChanged:(v)=>q=v,onFieldSubmitted:(v)=>Navigator.pop(dialog,v)),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,''),child:const Text('مسح التمييز')),FilledButton(onPressed:()=>Navigator.pop(dialog,q),child:const Text('تمييز'))])));
     if(mounted&&result!=null){setting(()=>highlight=result);}
   }
   Future<void> showBookDetails()async{
@@ -89,7 +89,7 @@ extension ResearchWorkspace on _LibraryScreenState {
   }
   Future<void> showProjects()async{
     String? activeId;String filter='';
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       Map<String,dynamic>? active;for(final p in projects){if(p['id']==activeId)active=p;}
       final current=active;
       final items=current==null?<Map<String,dynamic>>[]:saved.where((item)=>membership(item).contains(current['id'])).toList();
@@ -252,7 +252,7 @@ extension CatalogAudit on _LibraryScreenState {
     final status=<int,bool>{};
     final metadataMissing=expected.where((b)=>(b['major_ondisk'] as int? ?? 0)<=0).length;
     int done=0;bool busy=false;bool started=false;String problem='';
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       Future<void> scan() async {
         if(busy)return;
         change((){busy=true;done=0;missing.clear();status.clear();problem='';});
@@ -304,7 +304,7 @@ extension CatalogAudit on _LibraryScreenState {
     for(final b in books){final name=str(b['author_name']).trim();if(name.isNotEmpty)(groups[name]??=[]).add(b);}
     final names=groups.keys.toList()..sort();
     String q='';bool onlyLectures=false;
-    final chosen=await showDialog<String>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    final chosen=await showDialog<String>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       final shown=names.where((name)=>norm(name).contains(norm(q))&&(!onlyLectures||groups[name]!.any((b)=>b['book_type']==6))).toList();
       return AlertDialog(title:const Text('فهرس المؤلفين'),content:SizedBox(width:600,height:480,child:Column(children:[
         TextField(autofocus:true,decoration:const InputDecoration(hintText:'اسم المؤلف أو الشيخ',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v)),
@@ -393,7 +393,7 @@ extension LegacyCatalog on _LibraryScreenState {
  Future<void> showLegacyCatalog() async {
    final totals=<int,int>{for(final g in _legacyGroups)g.id:books.where(g.matches).length};
    String q='';
-   final choice=await showDialog<int>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   final choice=await showDialog<int>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final shown=_legacyGroups.where((g)=>norm(g.name).contains(norm(q))).toList();
      return AlertDialog(title:const Text('تصنيفات الشاملة القديمة'),content:SizedBox(width:760,height:550,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        Text('جميع المجموعات الظاهرة في الصور (${_legacyGroups.length}). هذه طرق عرض لنفس الكتب وليست نسخًا إضافية منها.'),

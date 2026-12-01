@@ -1,6 +1,7 @@
 part of 'main.dart';
 
 typedef StudioCategory=({int id,String label,int count});
+T? studioFirst<T>(Iterable<T> items)=>items.isEmpty?null:items.first;
 const studioGroups=<String,List<int>>{
  'القرآن وعلومه':[3,4,5],
  'الحديث والسنة':[6,7,8,9,10],
@@ -37,13 +38,14 @@ class _StudioCategoryMenuState extends State<StudioCategoryMenu>{
  final MenuController controller=MenuController();
  Set<int> draft={};
  String filter='';
+ int openCycle=0;
  @override Widget build(BuildContext context){
    final theme=Theme.of(context);
    final shown=widget.options.where((o)=>norm(o.label).contains(norm(filter.trim()))).toList();
    return MenuAnchor(controller:controller,style:MenuStyle(padding:const WidgetStatePropertyAll(EdgeInsets.all(8)),shape:WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)))),menuChildren:[
      SizedBox(width:300,height:370,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        Padding(padding:const EdgeInsets.all(8),child:Text('تحديد الأقسام',style:theme.textTheme.titleSmall)),
-       TextField(key:ValueKey(controller.isOpen),decoration:const InputDecoration(hintText:'ابحث عن قسم...',prefixIcon:Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
+       TextField(key:ValueKey(openCycle),decoration:const InputDecoration(hintText:'ابحث عن قسم...',prefixIcon:Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
        const SizedBox(height:6),
        Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد أقسام مطابقة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
          final o=shown[i],checked=draft.contains(o.id);
@@ -55,7 +57,7 @@ class _StudioCategoryMenuState extends State<StudioCategoryMenu>{
        const Divider(),
        Row(children:[TextButton(onPressed:()=>setState(()=>draft.clear()),child:const Text('مسح التحديد')),const Spacer(),FilledButton(onPressed:(){widget.onApply(Set<int>.of(draft));controller.close();},child:const Text('تطبيق'))]),
      ])),
-   ],builder:(ctx,menu,child)=>OutlinedButton.icon(onPressed:(){if(menu.isOpen){menu.close();}else{setState((){draft=Set<int>.of(widget.initial);filter='';});menu.open();}},icon:const Icon(Icons.filter_list,size:17),label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:210),child:Text(widget.label,maxLines:1,overflow:TextOverflow.ellipsis))));
+   ],builder:(ctx,menu,child)=>OutlinedButton.icon(onPressed:(){if(menu.isOpen){menu.close();}else{setState((){draft=Set<int>.of(widget.initial);filter='';openCycle++;});menu.open();}},icon:const Icon(Icons.filter_list,size:17),label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:210),child:Text(widget.label,maxLines:1,overflow:TextOverflow.ellipsis))));
  }
 }
 extension StudioDesign on _LibraryScreenState{
@@ -73,7 +75,7 @@ extension StudioDesign on _LibraryScreenState{
    );
  }
  List<StudioCategory> get studioOptions=>[for(final c in categories)(id:c['category_id'] as int,label:str(c['category_name']),count:counts[c['category_id']]??0)];
- String studioCategoryOf(Map<String,Object?> b)=>studioOptions.where((o)=>o.id==b['book_category']).firstOrNull?.label??'غير مصنف';
+ String studioCategoryOf(Map<String,Object?> b)=>studioFirst(studioOptions.where((o)=>o.id==b['book_category']))?.label??'غير مصنف';
  Widget studioSection(String title,{String? link,VoidCallback? action})=>Row(children:[
    Expanded(child:Text(title,style:TextStyle(fontSize:20,fontWeight:FontWeight.w700,color:ink))),
    if(link!=null&&action!=null)TextButton.icon(onPressed:action,icon:const Icon(Icons.arrow_back,size:16),label:Text(link)),
@@ -154,7 +156,7 @@ extension StudioDesign on _LibraryScreenState{
  ]))));
  Widget studioHome(){
    final rec=recent.where(byId.containsKey).map((id)=>byId[id]!).toList();
-   final featured=rec.firstOrNull;
+   final featured=studioFirst(rec);
    final display=rec.isEmpty?books.where((b)=>coverIds.contains(b['book_id'])).take(8).toList():rec.take(8).toList();
    final groups=groupStudioCategories(studioOptions);
    return SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,24,24,30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -221,10 +223,10 @@ extension StudioDesign on _LibraryScreenState{
    Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted)),
  ]))));
  Future<void> studioBookMenu(Map<String,Object?> book,Offset point)async{
-   final overlay=Overlay.of(context).context.findRenderObject() as RenderBox;
+   final overlay=Overlay.of(studioContext).context.findRenderObject() as RenderBox;
    final pos=RelativeRect.fromRect(Rect.fromLTWH(point.dx,point.dy,1,1),Offset.zero&overlay.size);
    final id=book['book_id'] as int;
-   final value=await showMenu<String>(context:context,position:pos,items:[
+   final value=await showMenu<String>(context:studioContext,position:pos,items:[
      const PopupMenuItem(value:'open',child:ListTile(dense:true,leading:Icon(Icons.book_outlined),title:Text('فتح القارئ'))),
      const PopupMenuItem(value:'search',child:ListTile(dense:true,leading:Icon(Icons.search),title:Text('البحث داخل الكتاب'))),
      PopupMenuItem(value:'favorite',child:ListTile(dense:true,leading:Icon(favorites.contains(id)?Icons.star:Icons.star_border),title:Text(favorites.contains(id)?'إزالة من المفضلة':'إضافة إلى المفضلة'))),
@@ -236,13 +238,13 @@ extension StudioDesign on _LibraryScreenState{
    switch(value){case 'open':openBook(book);break;case 'search':textSearch(initialBooks:{id});break;case 'favorite':studioFavorite(book);break;case 'pdf':showScannedBook(book);break;case 'details':detailedBook(book);break;}
  }
  void studioFavorite(Map<String,Object?> book){final id=book['book_id'] as int;setting((){if(!favorites.remove(id))favorites.add(id);});}
- Widget studioDivider(double maxWidth)=>MouseRegion(cursor:SystemMouseCursors.resizeColumn,child:GestureDetector(behavior:HitTestBehavior.opaque,onHorizontalDragUpdate:(d)=>refreshState(()=>studioCatalogWidth=(studioCatalogWidth-d.delta.dx).clamp(260.0,maxWidth).toDouble()),child:Container(width:10,alignment:Alignment.center,child:Container(width:2,height:42,decoration:BoxDecoration(color:line,borderRadius:BorderRadius.circular(2))))));
+ Widget studioDivider(double maxWidth)=>MouseRegion(cursor:SystemMouseCursors.resizeColumn,child:GestureDetector(behavior:HitTestBehavior.opaque,onHorizontalDragUpdate:(d)=>refreshState(()=>studioCatalogWidth=(studioCatalogWidth.clamp(260.0,maxWidth)-d.delta.dx).clamp(260.0,maxWidth).toDouble()),child:Container(width:10,alignment:Alignment.center,child:Container(width:2,height:42,decoration:BoxDecoration(color:line,borderRadius:BorderRadius.circular(2))))));
  Widget studioWorkArea()=>LayoutBuilder(builder:(ctx,box){
    if(focus)return reader();
    final wide=box.maxWidth>=760;
    if(studioBrowsing){
      final rows=filtered;
-     final chosen=rows.where((b)=>b['book_id']==studioPreviewId).firstOrNull??rows.firstOrNull;
+     final chosen=studioFirst(rows.where((b)=>b['book_id']==studioPreviewId))??studioFirst(rows);
      if(!wide)return studioCatalog(rows,preview:false);
      final max=(box.maxWidth-320).clamp(260.0,680.0).toDouble(),width=studioCatalogWidth.clamp(260.0,max).toDouble();
      return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -264,7 +266,7 @@ extension StudioDesign on _LibraryScreenState{
        TextField(controller:searchController,decoration:InputDecoration(hintText:'اسم الكتاب أو المؤلف...',prefixIcon:const Icon(Icons.search,size:19),suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close,size:16),onPressed:(){searchController.clear();refreshState(()=>query='');})),onChanged:(v)=>refreshState(()=>query=v)),
        const SizedBox(height:9),
        Wrap(spacing:6,runSpacing:6,children:[
-         StudioCategoryMenu(label:studioCategoryFilter.isNotEmpty?'${studioCategoryFilter.length} أقسام':categoryName,options:studioOptions,initial:studioCategoryFilter.isNotEmpty?studioCategoryFilter:category!=null?{category!}:{},onApply:(v)=>refreshState((){category=null;studioBrowsing=true;studioCategoryFilter..clear()..addAll(v);studioPreviewId=null;})),
+         StudioCategoryMenu(label:studioCategoryFilter.isNotEmpty?'${studioCategoryFilter.length} أقسام':categoryName,options:studioOptions,initial:studioCategoryFilter.isNotEmpty?studioCategoryFilter:studioOptions.any((o)=>o.id==category)?{category!}:{},onApply:(v)=>refreshState((){category=null;studioBrowsing=true;studioCategoryFilter..clear()..addAll(v);studioPreviewId=null;})),
          PopupMenuButton<int>(tooltip:'ترتيب الكتب',initialValue:order,onSelected:(v)=>refreshState(()=>order=v),itemBuilder:(_)=>const [PopupMenuItem(value:0,child:Text('اسم الكتاب')),PopupMenuItem(value:1,child:Text('المؤلف')),PopupMenuItem(value:2,child:Text('تاريخ الوفاة'))],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Icon(Icons.sort,size:18))),
          FilterChip(label:const Text('المفضلة'),selected:favoritesOnly,onSelected:(v)=>refreshState(()=>favoritesOnly=v)),
          FilterChip(label:const Text('محلي'),selected:localOnly,onSelected:(v)=>refreshState(()=>localOnly=v)),
@@ -367,7 +369,7 @@ extension StudioDesign on _LibraryScreenState{
    final items=editable.contextMenuButtonItems;
    final selection=editable.textEditingValue.selection;
    final text=editable.textEditingValue.text;
-   if(selection.isValid&&!selection.isCollapsed&&selection.end<=text.length){
+   if(body.isNotEmpty&&text==body&&selection.isValid&&!selection.isCollapsed&&selection.end<=text.length){
      final quote=text.substring(selection.start,selection.end);
      return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:[
        ...items,

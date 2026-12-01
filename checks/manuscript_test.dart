@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
 import 'package:shamela_modern/main.dart';
 
 Map<String,String> readStoredZip(Uint8List bytes) {
@@ -23,6 +24,24 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  testWidgets('category popover filters and applies selected IDs',(tester)async{
+    Set<int>? applied;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:StudioCategoryMenu(
+      label:'الأقسام',options:const [(id:3,label:'التفسير',count:274),(id:6,label:'كتب السنة',count:1245)],
+      initial:const {3},onApply:(v)=>applied=v,
+    )))));
+    await tester.tap(find.text('الأقسام'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'السنة');
+    await tester.pumpAndSettle();
+    expect(find.text('التفسير'),findsNothing);
+    await tester.tap(find.text('كتب السنة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تطبيق'));
+    await tester.pumpAndSettle();
+    expect(applied,{3,6});
+  });
+
   test('studio category grouping preserves each catalog category once',(){
     final groups=groupStudioCategories([
       (id:3,label:'التفسير',count:274),

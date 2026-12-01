@@ -40,7 +40,7 @@ extension ScientificIndexes on _LibraryScreenState {
  Future<void> showVerseIndex({BuildContext? parent})async{
    final future=readScientificIndex('aya');
    String filter='',field='majma';
-   await showDialog<void>(context:parent??context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      return AlertDialog(title:const Text('فهرس الآيات القرآنية الأصلي'),content:SizedBox(width:900,height:570,child:FutureBuilder<({int total,List<ScienceRecord> rows})>(future:future,builder:(ctx,snap){
        if(snap.hasError)return SingleChildScrollView(child:SelectableText(str(snap.error)));
        if(!snap.hasData)return const Center(child:CircularProgressIndicator());
@@ -69,7 +69,7 @@ extension ScientificIndexes on _LibraryScreenState {
  Future<void> showIsnadIndex({BuildContext? parent})async{
    String query='',submitted='',error='';bool busy=false;
    int? total;List<ScienceRecord> rows=[];
-   await showDialog<void>(context:parent??context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      Future<void> run()async{
        if(busy||query.trim().isEmpty)return;
        final value=query.trim();

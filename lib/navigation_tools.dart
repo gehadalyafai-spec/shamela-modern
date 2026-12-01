@@ -14,7 +14,7 @@ int commandScore(String title,String author,String query){
 }
 
 extension DesktopNavigation on _LibraryScreenState {
- bool get readingActive=>ready&&!home&&selected!=null&&!loading&&pages.isNotEmpty;
+ bool get readingActive=>ready&&!home&&!studioBrowsing&&selected!=null&&!loading&&pages.isNotEmpty;
  Map<ShortcutActivator,VoidCallback> desktopShortcuts()=>{
    const SingleActivator(LogicalKeyboardKey.keyK,control:true):(){if(ready)showCommandPalette();},
    const SingleActivator(LogicalKeyboardKey.keyF,control:true,shift:true):(){if(ready)textSearch();},
@@ -33,7 +33,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showReadingTrail()async{
    String q='';
-   final result=await showDialog<Map<String,Object?>>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   final result=await showDialog<Map<String,Object?>>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final entries=readingTrail.where((r)=>norm(str(r['reference'])).contains(norm(q))).toList();
      return AlertDialog(title:const Text('سجل مواضع القراءة'),content:SizedBox(width:650,height:450,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        const Text('آخر 100 موضع تمت قراءته بنجاح خلال جلسة التشغيل الحالية.'),
@@ -77,7 +77,7 @@ extension DesktopNavigation on _LibraryScreenState {
      if(readingActive)(label:'الانتقال للصفحة المطبوعة',hint:'Ctrl+Shift+G',icon:Icons.numbers,run:jumpPrinted),
    ];
    String q='';
-   final chosen=await showDialog<VoidCallback>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   final chosen=await showDialog<VoidCallback>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final actions=commands.where((x)=>commandScore(x.label,x.hint,q)>0).toList();
      final ranked=<({Map<String,Object?> book,int score})>[];
      if(q.trim().isNotEmpty){
@@ -111,7 +111,7 @@ extension DesktopNavigation on _LibraryScreenState {
      ['Alt + Page Up','الصفحة السابقة'],
      ['F1','عرض الاختصارات'],
    ];
-   await showDialog<void>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختصارات لوحة المفاتيح'),content:SizedBox(width:600,height:390,child:ListView(children:[
+   await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختصارات لوحة المفاتيح'),content:SizedBox(width:600,height:390,child:ListView(children:[
      for(final row in rows)ListTile(title:Text(row[1]),trailing:Text(row[0],textDirection:TextDirection.ltr,style:const TextStyle(fontFamily:'Consolas'))),
      const Padding(padding:EdgeInsets.all(8),child:Text('اختصارات القراءة تعمل في نافذة المكتبة الأساسية، ولا تستبدل اختصارات الكتابة المعتادة.')),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))])));
@@ -135,7 +135,7 @@ extension DesktopNavigation on _LibraryScreenState {
      if(error.isNotEmpty)'آخر خطأ في القارئ: $error',
      'هذه المؤشرات لا تثبت سلامة كل صفحات Lucene أو نجاح عرض PDF.',
    ].join('\n');
-   await showDialog<void>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تشخيص المكتبة'),content:SizedBox(width:650,height:420,child:SingleChildScrollView(child:SelectableText(report))),actions:[
+   await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تشخيص المكتبة'),content:SizedBox(width:650,height:420,child:SingleChildScrollView(child:SelectableText(report))),actions:[
      TextButton.icon(onPressed:()async{await Clipboard.setData(ClipboardData(text:report));if(d.mounted)Navigator.pop(d);notice('نُسخ تقرير التشخيص');},icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),
      TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق')),
    ])));

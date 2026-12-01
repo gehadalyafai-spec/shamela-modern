@@ -94,7 +94,7 @@ extension ReaderEnhancements on _LibraryScreenState{
  }
  Future<void> showIndexProbe()async{
    final future=probeScientificIndexes();
-   await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:FutureBuilder<String>(future:future,builder:(ctx,snap){
+   await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:FutureBuilder<String>(future:future,builder:(ctx,snap){
      final result=snap.data;
      return AlertDialog(title:const Text('فحص الفهارس العلمية'),content:SizedBox(width:780,height:490,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        const Text('يفحص أسماء الحقول وأنواعها وعدد السجلات وبعض المعرفات في فهارس الآيات والأسانيد والعناوين والصفحات. لا يعدل الفهارس ولا يرسل البيانات تلقائيًا.'),

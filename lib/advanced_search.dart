@@ -76,7 +76,7 @@ extension AdvancedSearch on _LibraryScreenState {
     if(profile==null||!profileWritable){notice('التخزين الشخصي غير متاح. لم يتم استيراد أي بيانات.');return;}
     String filename='',message='';bool busy=false;
     Map<String,dynamic>? loaded;
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       return AlertDialog(title:const Text('استيراد نسخة الباحث'),content:SizedBox(width:650,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         const Text('استيراد ملف JSON صادر من Shamela Modern. الدمج يحافظ على الملاحظات الحالية، ولا يستبدل الإعدادات أو المواضع الموجودة، ولا يمس كتب الشاملة.'),
         TextField(enabled:!busy,decoration:const InputDecoration(labelText:'مسار ملف النسخة الاحتياطية'),onChanged:(v)=>change((){filename=v;loaded=null;message='';})),

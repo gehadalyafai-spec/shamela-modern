@@ -63,7 +63,7 @@ Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> b
 extension Manuscripts on _LibraryScreenState {
   Future<void> chooseManuscript()async{
     if(!ready)return;
-    final project=await showDialog<Map<String,dynamic>>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختر مشروعًا لتحرير البحث'),content:SizedBox(width:560,height:380,child:ListView(children:[
+    final project=await showDialog<Map<String,dynamic>>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختر مشروعًا لتحرير البحث'),content:SizedBox(width:560,height:380,child:ListView(children:[
       if(projects.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('أنشئ مشروعًا بحثيًا أولًا.')),
       for(final p in projects)ListTile(leading:const Icon(Icons.description_outlined),title:Text(str(p['name'])),onTap:()=>Navigator.pop(dialog,p)),
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء')),FilledButton(onPressed:()async{
@@ -76,7 +76,7 @@ extension Manuscripts on _LibraryScreenState {
     try{
       final blocks=draftBlocks(project);
       final quotes=saved.where((b)=>membership(b).contains(project['id'])).map((b)=>Map<String,dynamic>.from(b)).toList();
-      await showDialog<void>(context:parent??context,barrierDismissible:false,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ManuscriptEditor(
+      await showDialog<void>(context:parent??studioContext,barrierDismissible:false,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ManuscriptEditor(
         project:project,initial:blocks,quotes:quotes,allQuotes:saved.map((b)=>Map<String,dynamic>.from(b)).toList(),
         save:(next){
           if(!validDraft(next))throw const FormatException('بنية المسودة غير صالحة');

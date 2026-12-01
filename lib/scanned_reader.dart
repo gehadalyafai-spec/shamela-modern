@@ -30,7 +30,7 @@ extension ScannedBooks on _LibraryScreenState {
     final id=book['book_id'] as int;
     final binding=scanBinding(id);
     final initialTextPage=bookId==id?currentPageId:pageRefs[id];
-    await showDialog<void>(context:parent??context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ScanWorkspace(
+    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ScanWorkspace(
       book:book,initialTextPage:initialTextPage,initialFile:str(binding?['file_path']),initialPdfPage:binding?['pdf_page'] as int? ?? 1,
       registered:pdfFiles(book),loadPages:listBookPages,loadText:readPageText,reference:citation,
       remember:(file,page)=>rememberScan(id,file,page),readerFont:readerFont,readerSize:size,
@@ -40,7 +40,7 @@ extension ScannedBooks on _LibraryScreenState {
     String q='';bool boundOnly=false;
     final ids=boundScanIds();
     final registered=books.where((b)=>pdfFiles(b).isNotEmpty||ids.contains(b['book_id'])).toList();
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       final rows=registered.where((b)=>(!boundOnly||ids.contains(b['book_id']))&&norm('${b['book_name']} ${b['author_name']}').contains(norm(q))).toList();
       return AlertDialog(title:const Text('الكتب المصورة'),content:SizedBox(width:780,height:500,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         const Text('المصورات المسجلة ليست بالضرورة مثبتة على الجهاز. اربط الملف المحلي الصحيح بالكتاب لعرضه.'),

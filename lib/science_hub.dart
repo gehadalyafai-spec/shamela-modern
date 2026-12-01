@@ -20,7 +20,7 @@ extension ScienceHub on _LibraryScreenState{
  Future<void> researchSelection()async{
    final quote=selectionSearchText(selectedQuote);
    if(quote.isEmpty){notice('حدد نصًا من الصفحة أولًا، ثم اختر مجال البحث.');return;}
-   final kind=await showDialog<String>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('البحث عن النص المحدد'),content:Column(mainAxisSize:MainAxisSize.min,children:[
+   final kind=await showDialog<String>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('البحث عن النص المحدد'),content:Column(mainAxisSize:MainAxisSize.min,children:[
      Text(quote,maxLines:4,overflow:TextOverflow.ellipsis),
      const Divider(),
      for(final e in scienceNames.entries)ListTile(title:Text(e.value),leading:const Icon(Icons.search),onTap:()=>Navigator.pop(d,e.key)),
@@ -39,7 +39,7 @@ extension ScienceHub on _LibraryScreenState{
    for(final b in sources){final id=b['book_category'] as int;counts[id]=(counts[id]??0)+1;}
    String term=initialTerm,filter='',mode='phrase';
    bool favoritesFilter=false;
-   final result=await showDialog<({String term,String mode,Set<int> ids,Map<String,Object?>? book})>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   final result=await showDialog<({String term,String mode,Set<int> ids,Map<String,Object?>? book})>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final ids=scienceBookIds(sources,choices);
      if(favoritesFilter)ids.retainAll(favorites);
      final visible=sources.where((b)=>ids.contains(b['book_id'])&&commandScore(str(b['book_name']),str(b['author_name']),filter)>0).toList();

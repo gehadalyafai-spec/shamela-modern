@@ -17,7 +17,7 @@ extension ResearchTools on _LibraryScreenState {
     if(pages.isEmpty||loading)return;
     final id=bookId, rows=List<Map<String,Object?>>.of(pages);
     String part=str(rows[pos]['part']), page=str(rows[pos]['page']);
-    final target=await showDialog<int>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    final target=await showDialog<int>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       final matches=<int>[for(int i=0;i<rows.length;i++)if(page.trim().isNotEmpty&&arabicDigits(str(rows[i]['page']))==arabicDigits(page)&&(part.trim().isEmpty||arabicDigits(str(rows[i]['part']))==arabicDigits(part)))i];
       return AlertDialog(title:const Text('الانتقال إلى الصفحة المطبوعة'),content:SizedBox(width:540,height:370,child:Column(children:[
         const Text('اترك الجزء فارغًا للبحث في جميع الأجزاء. اختر الموضع عند تكرار رقم الصفحة.'),
@@ -88,7 +88,7 @@ extension ResearchTools on _LibraryScreenState {
     try{final db=sqlite3.open(path(r'database\master.db'),mode:OpenMode.readOnly);
       try{for(final row in db.select('SELECT DISTINCT a.author_name FROM author a JOIN author_book ab ON a.author_id=ab.author_id WHERE ab.book_id=?',[id])){authors.add(str(row['author_name']));}}finally{db.dispose();}
     }catch(_){}
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text(str(book['book_name'])),content:SizedBox(width:660,height:450,child:ListView(children:[
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text(str(book['book_name'])),content:SizedBox(width:660,height:450,child:ListView(children:[
       if(coverIds.contains(id))Center(child:InkWell(onTap:()=>showCover(book,parent:dialog),child:SizedBox(width:135,height:190,child:coverArt(book)))),
       SelectableText('المؤلف الرئيسي: ${book['author_name']??'غير محدد'}\nالوفاة: ${book['death_text']??'غير محددة'}\nالقسم: ${cats.isEmpty?'غير محدد':cats.first['category_name']}\nمعرف الكتاب: $id\n${authors.isEmpty?'':'المؤلفون المرتبطون: ${authors.join('، ')}'}'),
       const Divider(),Text('المصورات المسجلة: ${pdf.length}',style:const TextStyle(fontWeight:FontWeight.bold)),
@@ -103,7 +103,7 @@ extension ResearchTools on _LibraryScreenState {
     final dir=Platform.environment['USERPROFILE']??Directory.systemTemp.path;
     final stamp=DateTime.now().millisecondsSinceEpoch;
     String filename='$dir\\Shamela-backup-$stamp.json',message='';bool busy=false;
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('نسخة احتياطية لبيانات الباحث'),content:SizedBox(width:580,child:Column(mainAxisSize:MainAxisSize.min,children:[
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('نسخة احتياطية لبيانات الباحث'),content:SizedBox(width:580,child:Column(mainAxisSize:MainAxisSize.min,children:[
       const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات ومواضع القراءة والإعدادات. لا تشمل قاعدة الكتب. يمكن استيرادها ودمجها من الصفحة الرئيسية دون حذف المحفوظات الحالية.'),
       TextFormField(initialValue:filename,enabled:!busy,decoration:const InputDecoration(labelText:'مسار النسخة الاحتياطية'),onChanged:(v)=>filename=v),
       if(message.isNotEmpty)SelectableText(message),
@@ -118,7 +118,7 @@ extension ResearchTools on _LibraryScreenState {
   Future<void> showVisualLibrary()async{
     String q='';int? cat;bool onlyPdf=false,onlyCover=false,onlyFavorites=false;
     final pdfIds=books.where((b)=>pdfFiles(b).isNotEmpty).map((b)=>b['book_id']).toSet();
-    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+    await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       final rows=books.where((b)=>inCategory(b,cat)&&(!onlyPdf||pdfIds.contains(b['book_id']))&&(!onlyCover||coverIds.contains(b['book_id']))&&(!onlyFavorites||favorites.contains(b['book_id']))&&norm('${b['book_name']} ${b['author_name']}').contains(norm(q))).toList();
       return Dialog.fullscreen(child:Scaffold(appBar:AppBar(title:const Text('رفوف الكتب'),leading:IconButton(tooltip:'إغلاق',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(dialog))),body:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
@@ -235,7 +235,7 @@ extension OriginalCovers on _LibraryScreenState {
   Future<void> showCover(Map<String,Object?> book,{BuildContext? parent})async{
     final bytes=coverBytes(book['book_id'] as int);
     if(bytes==null){notice('لا يتوفر غلاف محلي لهذا الكتاب');return;}
-    await showDialog<void>(context:parent??context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
+    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
       title:Text(str(book['book_name'])),
       content:SizedBox(width:490,height:490,child:InteractiveViewer(minScale:1,maxScale:4,child:Image.memory(bytes,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Center(child:Text('تعذر عرض الغلاف'))))),
       actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))],
