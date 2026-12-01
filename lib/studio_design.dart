@@ -24,7 +24,8 @@ Map<String,List<StudioCategory>> groupStudioCategories(List<StudioCategory> opti
 }
 String studioNumber(int n)=>n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>',');
 
-// A bounded anchored popover instead of a screen-height dropdown.
+// An anchored, bounded dialog route owns its filter and draft independently.
+// It captures the caller's theme and restores focus when the route closes.
 class StudioCategoryMenu extends StatefulWidget{
  const StudioCategoryMenu({super.key,required this.label,required this.options,required this.initial,required this.onApply,this.single=false});
  final String label;
@@ -35,29 +36,76 @@ class StudioCategoryMenu extends StatefulWidget{
  @override State<StudioCategoryMenu> createState()=>_StudioCategoryMenuState();
 }
 class _StudioCategoryMenuState extends State<StudioCategoryMenu>{
- final MenuController controller=MenuController();
- Set<int> draft={};
+ final anchorKey=GlobalKey();
+ bool opening=false;
+ Future<void> open()async{
+   if(opening)return;
+   final anchor=anchorKey.currentContext?.findRenderObject();
+   final overlay=Navigator.of(context,rootNavigator:true).overlay?.context.findRenderObject();
+   Rect? target;
+   if(anchor is RenderBox&&overlay is RenderBox&&anchor.hasSize&&overlay.hasSize){
+     final origin=anchor.localToGlobal(Offset.zero,ancestor:overlay);
+     target=origin&anchor.size;
+   }
+   final direction=Directionality.of(context);
+   opening=true;
+   try{
+     final result=await showDialog<Set<int>>(context:context,useSafeArea:false,barrierDismissible:true,barrierColor:Colors.transparent,builder:(dialog)=>Directionality(textDirection:direction,child:LayoutBuilder(builder:(ctx,bounds){
+       final maxW=bounds.maxWidth,maxH=bounds.maxHeight;
+       final width=(maxW-24).clamp(0.0,320.0).toDouble();
+       final height=(maxH-24).clamp(0.0,386.0).toDouble();
+       final a=target;
+       final x=a==null?(maxW-width)/2:direction==TextDirection.rtl?a.right-width:a.left;
+       final below=a==null?0.0:maxH-a.bottom-6;
+       final above=a==null?0.0:a.top-6;
+       final y=a==null?(maxH-height)/2:below>=height+12?a.bottom+6:above>=height+12?a.top-height-6:(maxH-height)/2;
+       return Stack(children:[
+         Positioned(left:x.clamp(12.0,(maxW-width-12).clamp(12.0,maxW).toDouble()).toDouble(),top:y.clamp(12.0,(maxH-height-12).clamp(12.0,maxH).toDouble()).toDouble(),width:width,height:height,
+           child:_StudioCategoryPopover(options:List<StudioCategory>.of(widget.options),initial:Set<int>.of(widget.initial),single:widget.single)),
+       ]);
+     })));
+     if(mounted&&result!=null)widget.onApply(result);
+   }finally{opening=false;}
+ }
+ @override Widget build(BuildContext context)=>OutlinedButton.icon(key:anchorKey,onPressed:open,icon:const Icon(Icons.filter_list,size:17),label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:210),child:Text(widget.label,maxLines:1,overflow:TextOverflow.ellipsis)));
+}
+class _StudioCategoryPopover extends StatefulWidget{
+ const _StudioCategoryPopover({required this.options,required this.initial,required this.single});
+ final List<StudioCategory> options;
+ final Set<int> initial;
+ final bool single;
+ @override State<_StudioCategoryPopover> createState()=>_StudioCategoryPopoverState();
+}
+class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
+ late final Set<int> draft;
  String filter='';
- int openCycle=0;
+ @override void initState(){
+   super.initState();
+   draft=widget.initial.intersection(widget.options.map((o)=>o.id).toSet());
+ }
+ void toggle(int id){
+   setState((){
+     if(!draft.remove(id)){if(widget.single)draft.clear();draft.add(id);}
+   });
+ }
  @override Widget build(BuildContext context){
-   final theme=Theme.of(context);
-   final shown=widget.options.where((o)=>norm(o.label).contains(norm(filter.trim()))).toList();
-   return MenuAnchor(controller:controller,style:MenuStyle(padding:const WidgetStatePropertyAll(EdgeInsets.all(8)),shape:WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)))),menuChildren:[
-     SizedBox(width:300,height:370,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       Padding(padding:const EdgeInsets.all(8),child:Text('تحديد الأقسام',style:theme.textTheme.titleSmall)),
-       TextField(key:ValueKey(openCycle),decoration:const InputDecoration(hintText:'ابحث عن قسم...',prefixIcon:Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
-       const SizedBox(height:6),
-       Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد أقسام مطابقة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
-         final o=shown[i],checked=draft.contains(o.id);
-         return Material(color:checked?theme.colorScheme.secondaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(6),child:InkWell(onTap:()=>setState((){if(checked){draft.remove(o.id);}else{if(widget.single)draft.clear();draft.add(o.id);}}),child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),child:Row(children:[
-           Icon(checked?Icons.check_box:Icons.check_box_outline_blank,size:18,color:checked?theme.colorScheme.primary:theme.colorScheme.onSurfaceVariant),
-           const SizedBox(width:9),Expanded(child:Text(o.label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),Text(studioNumber(o.count),style:theme.textTheme.bodySmall),
-         ]))));
-       })),
-       const Divider(),
-       Row(children:[TextButton(onPressed:()=>setState(()=>draft.clear()),child:const Text('مسح التحديد')),const Spacer(),FilledButton(onPressed:(){widget.onApply(Set<int>.of(draft));controller.close();},child:const Text('تطبيق'))]),
-     ])),
-   ],builder:(ctx,menu,child)=>OutlinedButton.icon(onPressed:(){if(menu.isOpen){menu.close();}else{setState((){draft=Set<int>.of(widget.initial);filter='';openCycle++;});menu.open();}},icon:const Icon(Icons.filter_list,size:17),label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:210),child:Text(widget.label,maxLines:1,overflow:TextOverflow.ellipsis))));
+   final theme=Theme.of(context),shown=widget.options.where((o)=>norm(o.label).contains(norm(filter.trim()))).toList();
+   return Material(elevation:12,color:theme.colorScheme.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Row(children:[Expanded(child:Text('تحديد الأقسام',style:theme.textTheme.titleSmall)),IconButton(tooltip:'إلغاء',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close,size:18),visualDensity:VisualDensity.compact)]),
+     TextField(key:const ValueKey('studio-category-filter'),autofocus:true,decoration:const InputDecoration(hintText:'ابحث عن قسم...',prefixIcon:Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
+     const SizedBox(height:6),
+     Text('${draft.length} محدد • ${shown.length} معروض',style:theme.textTheme.bodySmall),
+     const SizedBox(height:4),
+     Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد أقسام مطابقة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
+       final o=shown[i],checked=draft.contains(o.id);
+       return Semantics(checked:checked,child:Material(color:checked?theme.colorScheme.secondaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(6),child:InkWell(key:ValueKey('studio-category-${o.id}'),borderRadius:BorderRadius.circular(6),onTap:()=>toggle(o.id),child:ConstrainedBox(constraints:const BoxConstraints(minHeight:42),child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),child:Row(children:[
+         Icon(checked?Icons.check_box:Icons.check_box_outline_blank,size:18,color:checked?theme.colorScheme.primary:theme.colorScheme.onSurfaceVariant),
+         const SizedBox(width:9),Expanded(child:Text(o.label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),Text(studioNumber(o.count),style:theme.textTheme.bodySmall),
+       ]))))));
+     })),
+     const Divider(),
+     Row(children:[TextButton(onPressed:()=>setState(()=>draft.clear()),child:const Text('مسح التحديد')),const Spacer(),FilledButton(key:const ValueKey('studio-category-apply'),onPressed:()=>Navigator.pop(context,Set<int>.of(draft)),child:const Text('تطبيق'))]),
+   ])));
  }
 }
 extension StudioDesign on _LibraryScreenState{

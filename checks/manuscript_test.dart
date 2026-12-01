@@ -26,20 +26,48 @@ Map<String,String> readStoredZip(Uint8List bytes) {
 void main(){
   testWidgets('category popover filters and applies selected IDs',(tester)async{
     Set<int>? applied;
-    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:StudioCategoryMenu(
+    await tester.binding.setSurfaceSize(const Size(1024,720));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home:Directionality(textDirection:TextDirection.rtl,child:Scaffold(body:Center(child:StudioCategoryMenu(
       label:'الأقسام',options:const [(id:3,label:'التفسير',count:274),(id:6,label:'كتب السنة',count:1245)],
       initial:const {3},onApply:(v)=>applied=v,
+    ))))));
+    await tester.tap(find.text('الأقسام'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('studio-category-filter')),findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('studio-category-filter')),'السنة');
+    await tester.pumpAndSettle();
+    expect(find.text('التفسير'),findsNothing);
+    await tester.tap(find.byKey(const ValueKey('studio-category-6')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('studio-category-apply')));
+    await tester.pumpAndSettle();
+    expect(applied,{3,6});
+    expect(find.byKey(const ValueKey('studio-category-filter')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('category popover single selection and cancel',(tester)async{
+    Set<int>? applied;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:StudioCategoryMenu(
+      label:'الأقسام',options:const [(id:3,label:'التفسير',count:274),(id:6,label:'كتب السنة',count:1245)],
+      initial:const {3},single:true,onApply:(v)=>applied=v,
     )))));
     await tester.tap(find.text('الأقسام'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField),'السنة');
+    await tester.tap(find.byKey(const ValueKey('studio-category-6')));
     await tester.pumpAndSettle();
-    expect(find.text('التفسير'),findsNothing);
-    await tester.tap(find.text('كتب السنة'));
+    await tester.tap(find.byTooltip('إلغاء'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تطبيق'));
+    expect(applied,isNull);
+    await tester.tap(find.text('الأقسام'));
     await tester.pumpAndSettle();
-    expect(applied,{3,6});
+    await tester.tap(find.byKey(const ValueKey('studio-category-6')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('studio-category-apply')));
+    await tester.pumpAndSettle();
+    expect(applied,{6});
+    expect(tester.takeException(),isNull);
   });
 
   test('studio category grouping preserves each catalog category once',(){
