@@ -120,3 +120,8 @@ Design follow-up: propagate the studio theme to top-level dialogs, preserve cata
 - Manuscript workspace: reorderable block outline, inline editing of selected researcher-written headings/paragraphs, immutable quotation cards, styled full draft preview, searchable quotation library and deduplicated citation panel on wide screens. Original save/export format preserved; empty draft blocks cannot be saved/exported. No native window blur, no new dependencies, no database edits or Actions. One additional reorder unit test (17 authored tests total). Windows analysis and rendering require user verification; static delimiter checks only.
 
 Follow-up: reader catalog and source inspector controls have narrow-window fallbacks; reorder selection is updated within the same state mutation. The paper footer identifies its number as a catalog position, not a printed page.
+
+## 0.11.1 — Flutter reorder API compatibility
+- Fix the reported analyzer error: ReorderableListView padding requires EdgeInsets, not EdgeInsetsDirectional. Symmetric padding preserves RTL appearance.
+- Migrate both book tabs and manuscript outline to onReorderItem, which supplies the final index after removal. Remove the old manual index decrement. Update the existing test for forward/backward moves, last position, invalid indices, singleton and no-op. 17 tests total; local execution pending.
+- Requires Flutter SDK supporting onReorderItem (the user's installed SDK reports it as the replacement). No new packages, database changes or Actions.

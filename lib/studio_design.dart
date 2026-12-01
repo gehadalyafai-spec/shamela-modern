@@ -22,7 +22,8 @@ Map<String,List<StudioCategory>> groupStudioCategories(List<StudioCategory> opti
  if(rest.isNotEmpty)result.putIfAbsent('بقية العلوم',()=>[]).addAll(rest);
  return result;
 }
-void studioReorder<T>(List<T> items,int oldIndex,int newIndex){if(oldIndex<0||oldIndex>=items.length||newIndex<0||newIndex>items.length)return;if(newIndex>oldIndex)newIndex--;final item=items.removeAt(oldIndex);items.insert(newIndex,item);}
+// onReorderItem already supplies the final index after removal.
+void studioReorder<T>(List<T> items,int oldIndex,int newIndex){if(oldIndex<0||oldIndex>=items.length||newIndex<0||newIndex>=items.length||oldIndex==newIndex)return;final item=items.removeAt(oldIndex);items.insert(newIndex,item);}
 String studioNumber(int n)=>n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>',');
 
 // An anchored, bounded dialog route owns its filter and draft independently.

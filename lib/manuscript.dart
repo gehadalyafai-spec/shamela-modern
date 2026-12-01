@@ -192,7 +192,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     return Container(decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('هيكل البحث',style:theme.textTheme.titleMedium),Text('${blocks.length} مقطع • اسحب لإعادة الترتيب',style:theme.textTheme.bodySmall)])),
       const Divider(height:1),
-      Expanded(child:blocks.isEmpty?const Padding(padding:EdgeInsets.all(14),child:Text('أضف فصلًا أو فقرة أو اقتباسًا.')):ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:blocks.length,onReorder:(oldIndex,newIndex){
+      Expanded(child:blocks.isEmpty?const Padding(padding:EdgeInsets.all(14),child:Text('أضف فصلًا أو فقرة أو اقتباسًا.')):ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:blocks.length,onReorderItem:(oldIndex,newIndex){
         final chosen=selected>=0&&selected<blocks.length?blocks[selected]:null;
         update((){studioReorder(blocks,oldIndex,newIndex);if(chosen!=null)selected=blocks.indexOf(chosen);});
       },itemBuilder:(_,i){

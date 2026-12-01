@@ -26,14 +26,19 @@ Map<String,String> readStoredZip(Uint8List bytes) {
 void main(){
   test('studio reorder preserves all entries and moves in both directions',(){
     final items=[1,2,3,4];
-    studioReorder(items,0,3);
+    studioReorder(items,0,2);
     expect(items,[2,3,1,4]);
     studioReorder(items,3,0);
     expect(items,[4,2,3,1]);
+    studioReorder(items,0,3);
+    expect(items,[2,3,1,4]);
+    studioReorder(items,1,1);
+    studioReorder(items,-1,2);
     studioReorder(items,0,4);
     expect(items,[2,3,1,4]);
-    studioReorder(items,-1,2);
-    expect(items,[2,3,1,4]);
+    final singleton=[7];
+    studioReorder(singleton,0,0);
+    expect(singleton,[7]);
   });
 
   testWidgets('category popover filters and applies selected IDs',(tester)async{

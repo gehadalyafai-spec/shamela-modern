@@ -323,7 +323,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    }
  }
  Widget tabStrip()=>Container(color:canvas,height:46,child:Row(children:[
-   Expanded(child:ReorderableListView.builder(scrollDirection:Axis.horizontal,buildDefaultDragHandles:false,padding:const EdgeInsetsDirectional.fromSTEB(6,4,6,4),itemCount:tabs.length,onReorder:(oldIndex,newIndex)=>refreshState(()=>studioReorder(tabs,oldIndex,newIndex)),itemBuilder:(ctx,i){
+   Expanded(child:ReorderableListView.builder(scrollDirection:Axis.horizontal,buildDefaultDragHandles:false,padding:const EdgeInsets.symmetric(horizontal:6,vertical:4),itemCount:tabs.length,onReorderItem:(oldIndex,newIndex)=>refreshState(()=>studioReorder(tabs,oldIndex,newIndex)),itemBuilder:(ctx,i){
      final id=tabs[i],b=byId[id]!,chosen=id==bookId;
      return Container(key:ValueKey(id),margin:const EdgeInsetsDirectional.only(end:4),decoration:BoxDecoration(color:chosen?surface:canvas,border:Border.all(color:chosen?accent:line),borderRadius:BorderRadius.circular(7)),child:Row(mainAxisSize:MainAxisSize.min,children:[
        ReorderableDragStartListener(index:i,child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Icon(Icons.drag_indicator,size:15,color:muted))),

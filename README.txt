@@ -1,1 +1,1 @@
-Shamela Studio 0.11.0 — Reading room and manuscript workspace. Run Check-Desktop.cmd for local verification.
+Shamela Studio 0.11.1 — Flutter reorder API compatibility. Run Check-Desktop.cmd for verification.
