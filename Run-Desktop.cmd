@@ -31,6 +31,8 @@ copy /Y "lib\reader_enhancements.dart" "desktop\lib\reader_enhancements.dart" >n
 if errorlevel 1 goto failed
 copy /Y "lib\scientific_indexes.dart" "desktop\lib\scientific_indexes.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\studio_design.dart" "desktop\lib\studio_design.dart" >nul
+if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
 if errorlevel 1 goto failed

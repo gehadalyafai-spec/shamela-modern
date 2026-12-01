@@ -23,6 +23,20 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('studio category grouping preserves each catalog category once',(){
+    final groups=groupStudioCategories([
+      (id:3,label:'التفسير',count:274),
+      (id:6,label:'كتب السنة',count:1245),
+      (id:40,label:'علوم أخرى',count:12),
+      (id:99,label:'قسم جديد',count:8),
+    ]);
+    expect(groups['القرآن وعلومه']!.first.id,3);
+    expect(groups['الحديث والسنة']!.first.id,6);
+    expect(groups['بقية العلوم']!.map((o)=>o.id),[40,99]);
+    expect(groups.values.expand((v)=>v).length,4);
+    expect(studioNumber(8598),'8,598');
+  });
+
   test('verse index preserves stored strings and sorts numeric IDs',(){
     String e(String v)=>base64Encode(utf8.encode(v));
     final rows=decodeScienceRows('10\t${e('نص')}\t${e('نَصٌّ')}\t${e('رسم')}\n2\t${e('آية')}\t${e('آيَةٌ')}\t${e('رسم آخر')}\nTOTAL\t2\n','aya');

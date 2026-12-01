@@ -1,0 +1,380 @@
+part of 'main.dart';
+
+typedef StudioCategory=({int id,String label,int count});
+const studioGroups=<String,List<int>>{
+ 'القرآن وعلومه':[3,4,5],
+ 'الحديث والسنة':[6,7,8,9,10],
+ 'الفقه وأصوله':[11,12,14,15,16,17,18,19,20,21,22],
+ 'العقيدة والفكر':[1,2,13,23],
+ 'التاريخ والتراجم':[24,25,26,27,28],
+ 'اللغة والأدب':[29,30,31,32,33,34,35],
+ 'بقية العلوم':[36,37,38,39,40],
+};
+Map<String,List<StudioCategory>> groupStudioCategories(List<StudioCategory> options){
+ final result=<String,List<StudioCategory>>{};
+ final assigned=<int>{};
+ for(final entry in studioGroups.entries){
+   final group=options.where((o)=>entry.value.contains(o.id)&&assigned.add(o.id)).toList();
+   if(group.isNotEmpty)result[entry.key]=group;
+ }
+ final rest=options.where((o)=>assigned.add(o.id)).toList();
+ if(rest.isNotEmpty)result.putIfAbsent('بقية العلوم',()=>[]).addAll(rest);
+ return result;
+}
+String studioNumber(int n)=>n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>',');
+
+// A bounded anchored popover instead of a screen-height dropdown.
+class StudioCategoryMenu extends StatefulWidget{
+ const StudioCategoryMenu({super.key,required this.label,required this.options,required this.initial,required this.onApply,this.single=false});
+ final String label;
+ final List<StudioCategory> options;
+ final Set<int> initial;
+ final ValueChanged<Set<int>> onApply;
+ final bool single;
+ @override State<StudioCategoryMenu> createState()=>_StudioCategoryMenuState();
+}
+class _StudioCategoryMenuState extends State<StudioCategoryMenu>{
+ final MenuController controller=MenuController();
+ Set<int> draft={};
+ String filter='';
+ @override Widget build(BuildContext context){
+   final theme=Theme.of(context);
+   final shown=widget.options.where((o)=>norm(o.label).contains(norm(filter.trim()))).toList();
+   return MenuAnchor(controller:controller,style:MenuStyle(padding:const WidgetStatePropertyAll(EdgeInsets.all(8)),shape:WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)))),menuChildren:[
+     SizedBox(width:300,height:370,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Padding(padding:const EdgeInsets.all(8),child:Text('تحديد الأقسام',style:theme.textTheme.titleSmall)),
+       TextField(key:ValueKey(controller.isOpen),decoration:const InputDecoration(hintText:'ابحث عن قسم...',prefixIcon:Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
+       const SizedBox(height:6),
+       Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد أقسام مطابقة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
+         final o=shown[i],checked=draft.contains(o.id);
+         return Material(color:checked?theme.colorScheme.secondaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(6),child:InkWell(onTap:()=>setState((){if(checked){draft.remove(o.id);}else{if(widget.single)draft.clear();draft.add(o.id);}}),child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),child:Row(children:[
+           Icon(checked?Icons.check_box:Icons.check_box_outline_blank,size:18,color:checked?theme.colorScheme.primary:theme.colorScheme.onSurfaceVariant),
+           const SizedBox(width:9),Expanded(child:Text(o.label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),Text(studioNumber(o.count),style:theme.textTheme.bodySmall),
+         ]))));
+       })),
+       const Divider(),
+       Row(children:[TextButton(onPressed:()=>setState(()=>draft.clear()),child:const Text('مسح التحديد')),const Spacer(),FilledButton(onPressed:(){widget.onApply(Set<int>.of(draft));controller.close();},child:const Text('تطبيق'))]),
+     ])),
+   ],builder:(ctx,menu,child)=>OutlinedButton.icon(onPressed:(){if(menu.isOpen){menu.close();}else{setState((){draft=Set<int>.of(widget.initial);filter='';});menu.open();}},icon:const Icon(Icons.filter_list,size:17),label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:210),child:Text(widget.label,maxLines:1,overflow:TextOverflow.ellipsis))));
+ }
+}
+extension StudioDesign on _LibraryScreenState{
+ ThemeData studioTheme(){
+   final brightness=night?Brightness.dark:Brightness.light;
+   final colors=ColorScheme.fromSeed(seedColor:const Color(0xff21584b),brightness:brightness).copyWith(surface:surface,onSurface:ink,onSurfaceVariant:muted,primary:accent,secondaryContainer:active,outline:line);
+   return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:'Segoe UI',dividerColor:line,
+     appBarTheme:AppBarTheme(backgroundColor:surface,foregroundColor:ink,elevation:0,scrolledUnderElevation:0),
+     dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:line))),
+     popupMenuTheme:PopupMenuThemeData(color:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:line))),
+     inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:canvas,isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:line)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:line)),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:accent))),
+     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(foregroundColor:ink,side:BorderSide(color:line),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.symmetric(horizontal:13,vertical:12))),
+     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.symmetric(horizontal:15,vertical:12))),
+     tooltipTheme:TooltipThemeData(waitDuration:const Duration(milliseconds:400),decoration:BoxDecoration(color:night?const Color(0xff353944):const Color(0xff273d35),borderRadius:BorderRadius.circular(6)),textStyle:const TextStyle(color:Colors.white,fontSize:12)),
+   );
+ }
+ List<StudioCategory> get studioOptions=>[for(final c in categories)(id:c['category_id'] as int,label:str(c['category_name']),count:counts[c['category_id']]??0)];
+ String studioCategoryOf(Map<String,Object?> b)=>studioOptions.where((o)=>o.id==b['book_category']).firstOrNull?.label??'غير مصنف';
+ Widget studioSection(String title,{String? link,VoidCallback? action})=>Row(children:[
+   Expanded(child:Text(title,style:TextStyle(fontSize:20,fontWeight:FontWeight.w700,color:ink))),
+   if(link!=null&&action!=null)TextButton.icon(onPressed:action,icon:const Icon(Icons.arrow_back,size:16),label:Text(link)),
+ ]);
+ Widget studioHeader()=>Container(height:62,padding:const EdgeInsets.symmetric(horizontal:16),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:line))),child:Row(children:[
+   if(focus)IconButton(tooltip:'إظهار مساحة العمل',onPressed:()=>refreshState(()=>focus=false),icon:const Icon(Icons.fullscreen_exit)),
+   Expanded(child:Text(home?'مساحة العمل  /  الرئيسية':studioBrowsing?'المكتبة  /  $categoryName':'القراءة  /  ${str(selected?['book_name'])}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w600,fontSize:13))),
+   const SizedBox(width:8),
+   OutlinedButton.icon(onPressed:ready?showCommandPalette:null,icon:const Icon(Icons.search,size:18),label:Text(MediaQuery.sizeOf(context).width>850?'ابحث عن كتاب أو أمر   Ctrl K':'Ctrl K',style:const TextStyle(fontSize:12))),
+   const SizedBox(width:5),
+   IconButton(tooltip:'تغيير المظهر',onPressed:()=>setting(()=>night=!night),icon:Icon(night?Icons.light_mode_outlined:Icons.dark_mode_outlined)),
+   PopupMenuButton<String>(tooltip:'أدوات مساحة العمل',onSelected:(v){
+     switch(v){case 'shortcuts':showShortcutHelp();break;case 'diagnostics':showDiagnostics();break;case 'history':showReadingTrail();break;case 'backup':backupResearch();break;case 'restore':restoreResearchBackup();break;case 'probe':showIndexProbe();break;case 'audit':showLibraryAudit();break;}
+   },itemBuilder:(_)=>[
+     const PopupMenuItem(value:'shortcuts',child:Text('اختصارات لوحة المفاتيح')),
+     const PopupMenuItem(value:'diagnostics',child:Text('تشخيص البرنامج')),
+     PopupMenuItem(value:'history',enabled:ready,child:const Text('سجل القراءة')),
+     PopupMenuItem(value:'backup',enabled:ready,child:const Text('نسخة احتياطية')),
+     PopupMenuItem(value:'restore',enabled:ready,child:const Text('استيراد نسخة احتياطية')),
+     PopupMenuItem(value:'probe',enabled:ready,child:const Text('فحص الفهارس العلمية')),
+     PopupMenuItem(value:'audit',enabled:ready,child:const Text('فحص اكتمال المكتبة')),
+   ]),
+ ]));
+ Widget studioNav(String label,IconData icon,VoidCallback? run,{bool selected=false,bool compact=false,String? detail}){
+   return Tooltip(message:label,child:Material(color:selected?active:Colors.transparent,borderRadius:BorderRadius.circular(8),child:InkWell(borderRadius:BorderRadius.circular(8),onTap:run,child:SizedBox(height:42,child:Padding(padding:EdgeInsets.symmetric(horizontal:compact?0:10),child:Row(mainAxisAlignment:compact?MainAxisAlignment.center:MainAxisAlignment.start,children:[
+     Icon(icon,size:20,color:selected?accent:muted),
+     if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:ink))),if(detail!=null)Text(detail,style:TextStyle(fontSize:10,color:muted))],
+   ]))))));
+ }
+ Widget studioRail(bool compact){
+   final groups=groupStudioCategories(studioOptions);
+   final main=<({String label,IconData icon,VoidCallback run,bool chosen})>[
+     (label:'الرئيسية',icon:Icons.home_outlined,run:goHome,chosen:home),
+     (label:'استكشاف المكتبة',icon:Icons.library_books_outlined,run:()=>browseCollection(null),chosen:!home&&studioBrowsing),
+     (label:'البحث العلمي',icon:Icons.manage_search,run:()=>textSearch(),chosen:false),
+     (label:'المفضلة',icon:Icons.star_border,run:(){browseCollection(null);refreshState(()=>favoritesOnly=true);},chosen:!home&&studioBrowsing&&favoritesOnly),
+     (label:'مساحة الباحث',icon:Icons.edit_note,run:showProjects,chosen:false),
+     (label:'المحفوظات',icon:Icons.bookmarks_outlined,run:showSaved,chosen:false),
+   ];
+   return Container(decoration:BoxDecoration(color:surface.withAlpha(242),border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(children:[
+     Padding(padding:EdgeInsets.fromLTRB(compact?4:12,14,compact?4:12,12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+       Container(width:39,height:39,decoration:BoxDecoration(color:night?active:green,borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xffb49a6a))),child:const Icon(Icons.auto_stories_outlined,color:Color(0xffead9b1),size:23)),
+       if(!compact)...[const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('الشاملة',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:ink)),Text('SHAMELA STUDIO',style:TextStyle(fontSize:9,letterSpacing:1.4,color:muted))]))],
+     ])),
+     Expanded(child:ListView(padding:EdgeInsets.symmetric(horizontal:compact?5:9),children:[
+       if(!compact)Padding(padding:const EdgeInsets.all(9),child:Text('مساحة العمل',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
+       for(final item in main)studioNav(item.label,item.icon,ready?item.run:null,selected:item.chosen,compact:compact),
+       const SizedBox(height:12),
+       if(compact)...[
+         studioNav('الأقسام العلمية',Icons.account_tree_outlined,ready?()=>browseCollection(null):null,compact:true),
+         studioNav('القرآن والتفسير',Icons.menu_book_outlined,ready?()=>showScienceHub('quran'):null,compact:true),
+         studioNav('الحديث وعلومه',Icons.hub_outlined,ready?()=>showScienceHub('hadith'):null,compact:true),
+         studioNav('جميع الأدوات',Icons.apps,ready?showCommandPalette:null,compact:true),
+       ]else...[
+         Padding(padding:const EdgeInsets.all(9),child:Text('العلوم والمصادر',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
+         for(final entry in groups.entries)...[
+           studioNav(entry.key,expandedStudioGroups.contains(entry.key)?Icons.expand_more:Icons.chevron_left,()=>refreshState((){if(!expandedStudioGroups.remove(entry.key))expandedStudioGroups.add(entry.key);}),detail:studioNumber(entry.value.fold<int>(0,(a,b)=>a+b.count))),
+           if(expandedStudioGroups.contains(entry.key))for(final o in entry.value)Padding(padding:const EdgeInsetsDirectional.only(start:14),child:studioNav(o.label,Icons.folder_outlined,()=>browseCollection(o.id),selected:!home&&studioBrowsing&&category==o.id,detail:studioNumber(o.count))),
+         ],
+         const Divider(),
+         studioNav('المحاضرات المفرغة',Icons.record_voice_over_outlined,ready?()=>browseCollection(_LibraryScreenState.lecturesId):null,detail:studioNumber(lectureCount)),
+         studioNav('التصنيفات القديمة',Icons.account_tree_outlined,ready?showLegacyCatalog:null),
+         studioNav('فهرس الآيات',Icons.menu_book_rounded,ready?showVerseIndex:null),
+         studioNav('فهرس الأسانيد',Icons.hub_outlined,ready?showIsnadIndex:null),
+         studioNav('الكتب المصورة',Icons.picture_as_pdf_outlined,ready?showScanLibrary:null),
+         studioNav('جميع الأدوات',Icons.apps,ready?showCommandPalette:null),
+       ],
+     ])),
+     Divider(height:1,color:line),
+     if(!compact)Padding(padding:const EdgeInsets.fromLTRB(12,10,12,0),child:Row(children:[Icon(Icons.circle,size:8,color:ready?accent:muted),const SizedBox(width:7),Expanded(child:Text('${studioNumber(books.length)} كتابًا • محلي',style:TextStyle(fontSize:11,color:muted)))])),
+     IconButton(tooltip:railCollapsed?'توسيع القائمة':'طي القائمة',onPressed:()=>refreshState(()=>railCollapsed=!railCollapsed),icon:Icon(railCollapsed?Icons.keyboard_double_arrow_left:Icons.keyboard_double_arrow_right,size:20)),
+   ]));
+ }
+ Widget studioTile(String title,String detail,IconData icon,VoidCallback onTap)=>Material(color:canvas,borderRadius:BorderRadius.circular(10),child:InkWell(borderRadius:BorderRadius.circular(10),onTap:onTap,child:Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:Row(children:[
+   Container(width:38,height:38,decoration:BoxDecoration(color:active,borderRadius:BorderRadius.circular(8)),child:Icon(icon,size:21,color:accent)),const SizedBox(width:10),
+   Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(fontWeight:FontWeight.w700,color:ink,fontSize:14)),Text(detail,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))])),
+   Icon(Icons.chevron_left,color:muted,size:17),
+ ]))));
+ Widget studioHome(){
+   final rec=recent.where(byId.containsKey).map((id)=>byId[id]!).toList();
+   final featured=rec.firstOrNull;
+   final display=rec.isEmpty?books.where((b)=>coverIds.contains(b['book_id'])).take(8).toList():rec.take(8).toList();
+   final groups=groupStudioCategories(studioOptions);
+   return SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,24,24,30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     LayoutBuilder(builder:(ctx,box){
+       final heading=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+         Text('مكتبتك العلمية · مساحة للقراءة والبحث',style:TextStyle(color:accent,fontWeight:FontWeight.w700,fontSize:12)),
+         const SizedBox(height:10),Text('المعرفة، في مكانها الطبيعي.',style:TextStyle(fontFamily:'Traditional Arabic',fontSize:box.maxWidth<650?35:48,fontWeight:FontWeight.bold,color:ink,height:1.25)),
+         const SizedBox(height:6),Text('تراث علمي واسع، وتجربة قراءة وبحث منظمة دون اتصال بالإنترنت.',style:TextStyle(color:muted,fontSize:14,height:1.6)),
+         const SizedBox(height:17),Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:()=>browseCollection(null),icon:const Icon(Icons.library_books_outlined,size:18),label:const Text('استكشف المكتبة')),OutlinedButton.icon(onPressed:()=>textSearch(),icon:const Icon(Icons.search,size:18),label:const Text('بحث علمي'))]),
+       ]);
+       final stats=Wrap(spacing:26,runSpacing:18,children:[
+         for(final entry in [(books.length,'كتابًا في الفهرس'),(categories.length,'قسمًا علميًا'),(coverIds.length,'غلافًا أصليًا'),(lectureCount,'درسًا ومحاضرة')])SizedBox(width:105,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(studioNumber(entry.$1),style:TextStyle(fontSize:25,fontWeight:FontWeight.w700,color:ink)),Text(entry.$2,style:TextStyle(fontSize:11,color:muted))])),
+       ]);
+       return box.maxWidth>=850?Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(child:heading),Container(width:1,height:115,color:line,margin:const EdgeInsets.symmetric(horizontal:25)),SizedBox(width:245,child:stats)]):Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading,const SizedBox(height:20),stats]);
+     }),
+     const SizedBox(height:24),Divider(color:line),
+     const SizedBox(height:14),
+     LayoutBuilder(builder:(ctx,box){
+       final card=Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff193d35),Color(0xff305d52)]),borderRadius:BorderRadius.circular(13)),child:Row(children:[
+         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           const Text('مساحة القراءة',style:TextStyle(color:Color(0xffd0bf94),fontSize:12)),
+           const SizedBox(height:8),Text(featured==null?'ابدأ رحلتك بين الكتب':str(featured['book_name']),maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontFamily:'Traditional Arabic',fontWeight:FontWeight.bold,fontSize:29,color:Colors.white,height:1.25)),
+           const SizedBox(height:7),Text(featured==null?'اختر كتابًا من مكتبتك الأصلية.':str(featured['author_name']),style:const TextStyle(color:Color(0xffc4d8cd),fontSize:13)),
+           const SizedBox(height:15),FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:const Color(0xfff6f1e4),foregroundColor:const Color(0xff244c41)),onPressed:featured==null?()=>browseCollection(null):()=>openBook(featured),icon:const Icon(Icons.book_outlined,size:17),label:Text(featured==null?'تصفح الكتب':'متابعة القراءة')),
+         ])),
+         if(featured!=null)...[const SizedBox(width:14),SizedBox(width:100,height:144,child:coverArt(featured))],
+       ]));
+       final shortcuts=Column(children:[
+         studioTile('القرآن والتفسير','بوابة علمية وفهرس الآيات',Icons.menu_book_outlined,()=>showScienceHub('quran')),
+         const SizedBox(height:8),studioTile('الحديث والسنة','بحث متخصص وفهرس الأسانيد',Icons.hub_outlined,()=>showScienceHub('hadith')),
+         const SizedBox(height:8),studioTile('مساحة الباحث','تأليف وتنظيم الفوائد',Icons.edit_note,chooseManuscript),
+       ]);
+       return box.maxWidth>=780?Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:card),const SizedBox(width:14),Expanded(flex:3,child:shortcuts)]):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[card,const SizedBox(height:12),shortcuts]);
+     }),
+     const SizedBox(height:22),
+     studioSection(rec.isEmpty?'مختارات بأغلفتها الأصلية':'أكمل القراءة',link:'رفوف المكتبة',action:showVisualLibrary),
+     const SizedBox(height:9),
+     if(display.isNotEmpty)SizedBox(height:230,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:display.length,separatorBuilder:(_,__)=>const SizedBox(width:14),itemBuilder:(_,i)=>studioShelfBook(display[i]))),
+     if(favorites.isNotEmpty)...[
+       const SizedBox(height:20),studioSection('كتبي المفضلة',link:'عرض الكل',action:(){browseCollection(null);refreshState(()=>favoritesOnly=true);}),const SizedBox(height:8),
+       SizedBox(height:230,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:favorites.where(byId.containsKey).take(12).length,separatorBuilder:(_,__)=>const SizedBox(width:14),itemBuilder:(_,i)=>studioShelfBook(byId[favorites.where(byId.containsKey).elementAt(i)]!))),
+     ],
+     const SizedBox(height:20),studioSection('تصفح العلوم',link:'كل الأقسام',action:()=>browseCollection(null)),const SizedBox(height:10),
+     LayoutBuilder(builder:(ctx,bounds){
+       final cols=bounds.maxWidth>=900?3:bounds.maxWidth>=530?2:1;
+       final width=(bounds.maxWidth-(cols-1)*10)/cols;
+       return Wrap(spacing:10,runSpacing:10,children:[for(final e in groups.entries)SizedBox(width:width,child:studioTile(e.key,'${studioNumber(e.value.fold<int>(0,(a,b)=>a+b.count))} سجلًا في الفهرس',Icons.folder_copy_outlined,(){browseCollection(null);refreshState(()=>studioCategoryFilter.addAll(e.value.map((o)=>o.id)));}))]);
+     }),
+     const SizedBox(height:22),studioSection('أدوات المكتبة'),
+     const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[
+       OutlinedButton.icon(onPressed:showAuthorIndex,icon:const Icon(Icons.people_outline),label:const Text('المؤلفون')),
+       OutlinedButton.icon(onPressed:()=>showScienceHub('language'),icon:const Icon(Icons.translate),label:const Text('اللغة والمعاجم')),
+       OutlinedButton.icon(onPressed:showComparison,icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة الكتب')),
+       OutlinedButton.icon(onPressed:showScanLibrary,icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('المصورات')),
+       OutlinedButton.icon(onPressed:showReadingTrail,icon:const Icon(Icons.history),label:const Text('سجل القراءة')),
+       OutlinedButton.icon(onPressed:showCommandPalette,icon:const Icon(Icons.apps),label:const Text('جميع الوظائف')),
+     ]),
+     if(profileError.isNotEmpty)Text(profileError,style:TextStyle(color:muted)),
+   ]));
+ }
+ Widget studioShelfBook(Map<String,Object?> book)=>SizedBox(width:166,child:GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(book,d.globalPosition),child:InkWell(borderRadius:BorderRadius.circular(9),onTap:()=>openBook(book),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   Expanded(child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(gradient:LinearGradient(colors:[canvas,active]),border:Border.all(color:line),borderRadius:BorderRadius.circular(9)),child:Center(child:SizedBox(width:105,child:coverArt(book))))),
+   const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontWeight:FontWeight.w700,fontSize:13,color:ink)),
+   Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted)),
+ ]))));
+ Future<void> studioBookMenu(Map<String,Object?> book,Offset point)async{
+   final overlay=Overlay.of(context).context.findRenderObject() as RenderBox;
+   final pos=RelativeRect.fromRect(Rect.fromLTWH(point.dx,point.dy,1,1),Offset.zero&overlay.size);
+   final id=book['book_id'] as int;
+   final value=await showMenu<String>(context:context,position:pos,items:[
+     const PopupMenuItem(value:'open',child:ListTile(dense:true,leading:Icon(Icons.book_outlined),title:Text('فتح القارئ'))),
+     const PopupMenuItem(value:'search',child:ListTile(dense:true,leading:Icon(Icons.search),title:Text('البحث داخل الكتاب'))),
+     PopupMenuItem(value:'favorite',child:ListTile(dense:true,leading:Icon(favorites.contains(id)?Icons.star:Icons.star_border),title:Text(favorites.contains(id)?'إزالة من المفضلة':'إضافة إلى المفضلة'))),
+     const PopupMenuItem(value:'pdf',child:ListTile(dense:true,leading:Icon(Icons.picture_as_pdf_outlined),title:Text('النسخة المصورة'))),
+     const PopupMenuDivider(),
+     const PopupMenuItem(value:'details',child:ListTile(dense:true,leading:Icon(Icons.info_outline),title:Text('بيانات الكتاب'))),
+   ]);
+   if(!mounted)return;
+   switch(value){case 'open':openBook(book);break;case 'search':textSearch(initialBooks:{id});break;case 'favorite':studioFavorite(book);break;case 'pdf':showScannedBook(book);break;case 'details':detailedBook(book);break;}
+ }
+ void studioFavorite(Map<String,Object?> book){final id=book['book_id'] as int;setting((){if(!favorites.remove(id))favorites.add(id);});}
+ Widget studioDivider(double maxWidth)=>MouseRegion(cursor:SystemMouseCursors.resizeColumn,child:GestureDetector(behavior:HitTestBehavior.opaque,onHorizontalDragUpdate:(d)=>refreshState(()=>studioCatalogWidth=(studioCatalogWidth-d.delta.dx).clamp(260.0,maxWidth).toDouble()),child:Container(width:10,alignment:Alignment.center,child:Container(width:2,height:42,decoration:BoxDecoration(color:line,borderRadius:BorderRadius.circular(2))))));
+ Widget studioWorkArea()=>LayoutBuilder(builder:(ctx,box){
+   if(focus)return reader();
+   final wide=box.maxWidth>=760;
+   if(studioBrowsing){
+     final rows=filtered;
+     final chosen=rows.where((b)=>b['book_id']==studioPreviewId).firstOrNull??rows.firstOrNull;
+     if(!wide)return studioCatalog(rows,preview:false);
+     final max=(box.maxWidth-320).clamp(260.0,680.0).toDouble(),width=studioCatalogWidth.clamp(260.0,max).toDouble();
+     return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       SizedBox(width:width,child:studioCatalog(rows,preview:true,highlighted:chosen?['book_id'] as int?)),
+       studioDivider(max),Expanded(child:studioBookInspector(chosen)),
+     ]);
+   }
+   if(!wide)return showLibrary?studioCatalog(filtered,preview:false):reader();
+   final max=(box.maxWidth-350).clamp(260.0,620.0).toDouble();
+   return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     if(showLibrary)...[SizedBox(width:studioCatalogWidth.clamp(260.0,max).toDouble(),child:studioCatalog(filtered,preview:false,highlighted:bookId)),studioDivider(max)],
+     Expanded(child:reader()),
+   ]);
+ });
+ Widget studioCatalog(List<Map<String,Object?>> rows,{required bool preview,int? highlighted}){
+   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.fromLTRB(14,15,14,9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Text('استكشاف المكتبة',style:TextStyle(fontWeight:FontWeight.w700,fontSize:20,color:ink)),const SizedBox(height:9),
+       TextField(controller:searchController,decoration:InputDecoration(hintText:'اسم الكتاب أو المؤلف...',prefixIcon:const Icon(Icons.search,size:19),suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close,size:16),onPressed:(){searchController.clear();refreshState(()=>query='');})),onChanged:(v)=>refreshState(()=>query=v)),
+       const SizedBox(height:9),
+       Wrap(spacing:6,runSpacing:6,children:[
+         StudioCategoryMenu(label:studioCategoryFilter.isNotEmpty?'${studioCategoryFilter.length} أقسام':categoryName,options:studioOptions,initial:studioCategoryFilter.isNotEmpty?studioCategoryFilter:category!=null?{category!}:{},onApply:(v)=>refreshState((){category=null;studioBrowsing=true;studioCategoryFilter..clear()..addAll(v);studioPreviewId=null;})),
+         PopupMenuButton<int>(tooltip:'ترتيب الكتب',initialValue:order,onSelected:(v)=>refreshState(()=>order=v),itemBuilder:(_)=>const [PopupMenuItem(value:0,child:Text('اسم الكتاب')),PopupMenuItem(value:1,child:Text('المؤلف')),PopupMenuItem(value:2,child:Text('تاريخ الوفاة'))],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Icon(Icons.sort,size:18))),
+         FilterChip(label:const Text('المفضلة'),selected:favoritesOnly,onSelected:(v)=>refreshState(()=>favoritesOnly=v)),
+         FilterChip(label:const Text('محلي'),selected:localOnly,onSelected:(v)=>refreshState(()=>localOnly=v)),
+       ]),
+       if(legacyGroup(category)!=null)Text(legacyGroup(category)!.description,style:TextStyle(fontSize:11,color:muted)),
+       const SizedBox(height:6),Row(children:[Expanded(child:Text('${studioNumber(rows.length)} سجلًا',style:TextStyle(color:muted,fontSize:12))),if(!studioBrowsing)TextButton(onPressed:()=>refreshState(()=>showLibrary=false),child:const Text('القارئ')),IconButton(tooltip:'مسح الفلاتر',onPressed:(){searchController.clear();refreshState((){query='';category=null;studioCategoryFilter.clear();favoritesOnly=false;localOnly=false;});},icon:const Icon(Icons.filter_alt_off_outlined,size:17))]),
+     ])),
+     Divider(height:1,color:line),
+     Expanded(child:rows.isEmpty?Center(child:Text('لا توجد كتب مطابقة',style:TextStyle(color:muted))):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
+       final book=rows[i],id=book['book_id'] as int,chosen=id==highlighted;
+       return GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(book,d.globalPosition),child:Material(color:chosen?active:surface,child:InkWell(onTap:(){if(preview){refreshState(()=>studioPreviewId=id);}else{openBook(book);}},onDoubleTap:()=>openBook(book),child:Container(decoration:BoxDecoration(border:BorderDirectional(start:BorderSide(color:chosen?accent:Colors.transparent,width:3))),padding:const EdgeInsets.fromLTRB(12,12,12,12),child:Row(children:[
+         SizedBox(width:40,height:56,child:coverArt(book,compact:true)),const SizedBox(width:10),
+         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w600,fontSize:14)),
+           const SizedBox(height:4),Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)),
+           Text(catalogLocal(book)?studioCategoryOf(book):'غير متاح بحسب الفهرس أو الفحص',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:10)),
+         ])),
+         Builder(builder:(ctx)=>IconButton(tooltip:'خيارات الكتاب',icon:Icon(Icons.more_horiz,color:muted),onPressed:(){final box=ctx.findRenderObject() as RenderBox;studioBookMenu(book,box.localToGlobal(Offset.zero));})),
+       ])))));
+     })),
+   ]);
+ }
+ Widget studioBookInspector(Map<String,Object?>? book){
+   if(book==null)return Center(child:Text('اختر كتابًا لمعاينة بياناته',style:TextStyle(color:muted)));
+   final id=book['book_id'] as int,files=pdfFiles(book);
+   return SingleChildScrollView(padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Text('معاينة المصدر',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:accent)),
+     const SizedBox(height:14),Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       SizedBox(width:92,height:128,child:coverArt(book)),
+       const SizedBox(width:16),
+       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+         Text(str(book['book_name']),style:TextStyle(fontSize:25,fontWeight:FontWeight.bold,color:ink,height:1.35)),
+         const SizedBox(height:7),Text(str(book['author_name']),style:TextStyle(fontSize:14,color:muted)),
+         const SizedBox(height:5),Text(studioCategoryOf(book),style:TextStyle(fontSize:12,color:accent)),
+       ])),
+     ]),
+     const SizedBox(height:18),Wrap(spacing:8,runSpacing:8,children:[
+       FilledButton.icon(onPressed:()=>openBook(book),icon:const Icon(Icons.book_outlined,size:18),label:const Text('فتح القارئ')),
+       OutlinedButton.icon(onPressed:()=>studioFavorite(book),icon:Icon(favorites.contains(id)?Icons.star:Icons.star_border,size:18),label:const Text('المفضلة')),
+       OutlinedButton.icon(onPressed:()=>textSearch(initialBooks:{id}),icon:const Icon(Icons.search,size:18),label:const Text('بحث في الكتاب')),
+     ]),
+     const SizedBox(height:20),Divider(color:line),
+     const SizedBox(height:8),
+     for(final item in [('القسم العلمي',studioCategoryOf(book)),('معرف الكتاب','$id'),('وفاة المؤلف',str(book['death_text'])),('مصدر الغلاف',coverIds.contains(id)?'غلاف أصلي محلي':'غلاف تعريفي'),('حالة النص',catalogLocal(book)?'متاح بحسب الفهرس أو الفحص':'غير متاح بحسب الفهرس أو الفحص'),('المصورات المسجلة','${files.length}')])
+       Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:Text(item.$1,style:TextStyle(color:muted,fontSize:12))),Expanded(child:Text(item.$2.isEmpty?'غير محدد':item.$2,style:TextStyle(color:ink,fontWeight:FontWeight.w600,fontSize:13)))])),
+     const SizedBox(height:16),Wrap(spacing:8,runSpacing:8,children:[OutlinedButton.icon(onPressed:()=>detailedBook(book),icon:const Icon(Icons.info_outline,size:18),label:const Text('بيانات الكتاب')),OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:18),label:const Text('النسخة المصورة'))]),
+   ]));
+ }
+ Widget studioSearchPreview(Map<String,String>? hit,bool titles,String term,BuildContext dialog,bool busy){
+   if(hit==null)return Center(child:Text('ستظهر معاينة المصدر هنا',style:TextStyle(color:muted)));
+   final parts=hit['id']!.split('-'),book=byId[int.tryParse(parts.first)],hitId=int.parse(parts.last);
+   final pageId=titles?titlePageId(int.parse(parts.first),hitId):hitId;
+   final meta=book==null||pageId==null?null:pageMeta(book['book_id'] as int,pageId);
+   return Container(decoration:BoxDecoration(color:canvas,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       Text('معاينة نتيجة البحث',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.w700)),
+       const SizedBox(height:8),Text(str(book?['book_name']??'كتاب غير معروف'),style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:20)),
+       Text(book==null?'معرف الموضع $hitId':citation(book,meta),style:TextStyle(color:muted,fontSize:12)),
+       const SizedBox(height:12),Wrap(spacing:8,runSpacing:6,children:[
+         FilledButton.icon(onPressed:busy||book==null||pageId==null?null:(){Navigator.pop(dialog);openBook(book,targetPage:pageId,searchTerm:term);},icon:const Icon(Icons.book_outlined,size:17),label:const Text('فتح القارئ')),
+         OutlinedButton.icon(onPressed:busy||book==null||pageId==null?null:()=>previewHit(dialog,book,pageId,meta,term),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('الصفحة كاملة')),
+       ]),
+     ])),
+     Divider(height:1,color:line),
+     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(readableText(hit['body']??''),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,color:ink))))),
+   ]));
+ }
+ Widget studioReaderTools(){
+   final available=!loading&&body.isNotEmpty;
+   final book=selected!;
+   return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),child:Wrap(spacing:7,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[
+     OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:showToc,icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
+     OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),
+     OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
+     PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
+       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':setting((){night=false;tone=1-tone;});break;case 'headings':refreshState(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;default:setting(()=>readerFont=v);}
+     },itemBuilder:(_)=>[
+       PopupMenuItem(value:'plus',child:Text('تكبير الخط · ${size.toInt()}')),
+       const PopupMenuItem(value:'minus',child:Text('تصغير الخط')),
+       const PopupMenuDivider(),
+       for(final font in ['Traditional Arabic','Arial','Tahoma'])PopupMenuItem(value:font,child:Text(font)),
+       const PopupMenuDivider(),const PopupMenuItem(value:'compact',child:Text('تباعد متقارب')),const PopupMenuItem(value:'medium',child:Text('تباعد متوسط')),const PopupMenuItem(value:'wide',child:Text('تباعد واسع')),
+       const PopupMenuItem(value:'paper',child:Text('الورقي / الأبيض')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
+     ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.text_fields,size:18),SizedBox(width:5),Text('القراءة')]))),
+     PopupMenuButton<String>(tooltip:'أدوات الكتاب',onSelected:(v){
+       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':showFootnotes();break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
+     },itemBuilder:(_)=>[
+       PopupMenuItem(value:'selection',enabled:available,child:const Text('حفظ النص المحدد')),
+       PopupMenuItem(value:'research',enabled:available,child:const Text('البحث عن النص المحدد')),
+       PopupMenuItem(value:'printed',enabled:!loading&&pages.isNotEmpty,child:const Text('انتقال بالجزء والصفحة')),
+       PopupMenuItem(value:'foot',enabled:available,child:const Text('الحواشي')),
+       PopupMenuItem(value:'find',enabled:available,child:const Text('البحث في الصفحة')),
+       const PopupMenuDivider(),PopupMenuItem(value:'compare',enabled:available,child:const Text('مقارنة كتابين')),
+       const PopupMenuItem(value:'details',child:Text('بيانات الكتاب')),const PopupMenuItem(value:'pdf',child:Text('النسخة المصورة')),const PopupMenuItem(value:'history',child:Text('سجل القراءة')),
+       PopupMenuItem(value:'copy',enabled:available,child:const Text('نسخ الصفحة والمصدر')),
+     ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.more_horiz,size:18),SizedBox(width:5),Text('أدوات')]))),
+   ]));
+ }
+ Widget studioSelectionMenu(BuildContext ctx,EditableTextState editable){
+   final items=editable.contextMenuButtonItems;
+   final selection=editable.textEditingValue.selection;
+   final text=editable.textEditingValue.text;
+   if(selection.isValid&&!selection.isCollapsed&&selection.end<=text.length){
+     final quote=text.substring(selection.start,selection.end);
+     return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:[
+       ...items,
+       ContextMenuButtonItem(label:'حفظ فائدة',onPressed:(){editable.hideToolbar();selectedQuote=quote;saveSelection();}),
+       ContextMenuButtonItem(label:'بحث علمي',onPressed:(){editable.hideToolbar();selectedQuote=quote;researchSelection();}),
+     ]);
+   }
+   return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:items);
+ }
+}
