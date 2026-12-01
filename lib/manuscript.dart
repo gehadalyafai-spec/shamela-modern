@@ -194,8 +194,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       const Divider(height:1),
       Expanded(child:blocks.isEmpty?const Padding(padding:EdgeInsets.all(14),child:Text('أضف فصلًا أو فقرة أو اقتباسًا.')):ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:blocks.length,onReorder:(oldIndex,newIndex){
         final chosen=selected>=0&&selected<blocks.length?blocks[selected]:null;
-        update(()=>studioReorder(blocks,oldIndex,newIndex));
-        if(chosen!=null)selected=blocks.indexOf(chosen);
+        update((){studioReorder(blocks,oldIndex,newIndex);if(chosen!=null)selected=blocks.indexOf(chosen);});
       },itemBuilder:(_,i){
         final b=blocks[i],kind=b['kind'];
         return ListTile(key:ObjectKey(b),dense:true,selected:selected==i,leading:Icon(kind=='heading'?Icons.title:kind=='quote'?Icons.format_quote:Icons.notes,size:17),title:Text(str(b['text']),maxLines:2,overflow:TextOverflow.ellipsis),trailing:ReorderableDragStartListener(index:i,child:const Icon(Icons.drag_indicator,size:18)),onTap:()=>selectBlock(i));

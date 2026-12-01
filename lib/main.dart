@@ -270,8 +270,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
            Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontSize:19,fontWeight:FontWeight.w700)),
            Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)),
          ])),
-         if(!focus)action(Icons.view_sidebar_outlined,'إظهار أو إخفاء قائمة الكتب',()=>refreshState(()=>showLibrary=!showLibrary)),
-         if(!focus)action(readerInspector?Icons.vertical_split:Icons.vertical_split_outlined,'لوحة المصدر والفهرس والحواشي',()=>refreshState(()=>readerInspector=!readerInspector)),
+         if(!focus)action(Icons.view_sidebar_outlined,'إظهار أو إخفاء قائمة الكتب',toggleReaderCatalog),
+         if(!focus)action(readerInspector?Icons.vertical_split:Icons.vertical_split_outlined,'لوحة المصدر والفهرس والحواشي',toggleReaderInspector),
          action(focus?Icons.fullscreen_exit:Icons.fullscreen,'قراءة مركزة',()=>refreshState(()=>focus=!focus)),
          action(favorites.contains(bookId)?Icons.star:Icons.star_border,'المفضلة',toggleFavorite),
        ])),
@@ -286,7 +286,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:muted,fontSize:11))]),
          const SizedBox(height:8),Divider(color:line),const SizedBox(height:16),
          SelectableText.rich(formattedReaderText(),textAlign:TextAlign.start,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){if(selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=body.length){selectedQuote=body.substring(selection.start,selection.end);}}),
-         const SizedBox(height:22),Divider(color:line),Text('${pos+1}',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
+         const SizedBox(height:22),Divider(color:line),Text('الموضع ${pos+1} من الفهرس',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
        ]))))));
        if(!showPanel)return document;
        return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

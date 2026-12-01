@@ -416,12 +416,24 @@ extension StudioDesign on _LibraryScreenState{
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.more_horiz,size:18),SizedBox(width:5),Text('أدوات')]))),
    ]));
  }
- void openReaderPanel(String tab){
-   // Use existing dialogs when the page cannot accommodate an inspector.
+ double get studioContentWidth{
    final render=studioScopeKey.currentContext?.findRenderObject();
    final width=render is RenderBox&&render.hasSize?render.size.width:MediaQuery.sizeOf(context).width;
-   final available=width-(railCollapsed||width<1060?82:260)-(showLibrary?studioCatalogWidth+10:0);
-   if(focus||available<920){if(tab=='toc'){showToc();}else{showFootnotes();}return;}
+   return width-(focus?20:railCollapsed||width<1060?92:270);
+ }
+ void toggleReaderCatalog(){
+   if(studioContentWidth<760){browseCollection(category);return;}
+   refreshState(()=>showLibrary=!showLibrary);
+ }
+ void toggleReaderInspector(){
+   if(readerInspector){refreshState(()=>readerInspector=false);return;}
+   openReaderPanel(readerInspectorTab);
+ }
+ void openReaderPanel(String tab){
+   // Use existing dialogs when the page cannot accommodate an inspector.
+   final width=studioContentWidth;
+   final available=width-(showLibrary&&width>=760?studioCatalogWidth.clamp(260.0,(width-350).clamp(260.0,620.0).toDouble()).toDouble()+10:0);
+   if(focus||available<920){if(tab=='toc'){showToc();}else if(tab=='foot'){showFootnotes();}else{showSaved();}return;}
    refreshState((){readerInspector=true;readerInspectorTab=tab;});
  }
  Widget studioReaderInspector(Map<String,Object?> book){
