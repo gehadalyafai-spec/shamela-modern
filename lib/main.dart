@@ -79,6 +79,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final positions=<int,int>{};
  Map<int,int> counts={};
  final byId=<int,Map<String,Object?>>{};
+ Database? coverDatabase;
+ final coverIds=<int>{};
+ final coverCache=<int,Uint8List>{};
+ String coverStatus='';
  static const lecturesId=-6;
  final localFileStatus=<int,bool>{};
  bool localOnly=false;
@@ -171,6 +175,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      scopedReady=researchReady;
    }catch(e){scopedError='تعذر تجهيز البحث المتقدم: $e';}
    for(final b in books){byId[b['book_id'] as int]=b;}
+   initCovers();
    restoreProfile();
    final totals=<int,int>{};
    for(final b in books){final id=b['book_category'];if(id is int)totals[id]=(totals[id]??0)+1;}
@@ -190,7 +195,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   if(index<0||index>=pages.length)return;final t=++ticket;final id='${selected!['book_id']}-${pages[index]['id']}';setState((){selectedQuote='';pos=index;loading=true;error='';body='';});
   try{if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');final text=await readPageText(id);if(mounted&&t==ticket)setState((){body=text;positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;});if(mounted&&t==ticket)persist();}catch(e){if(mounted&&t==ticket)setState(()=>error='$e');}finally{if(mounted&&t==ticket)setState(()=>loading=false);}
  }
- @override void dispose(){searchController.dispose();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){searchController.dispose();coverDatabase?.dispose();coverCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  Color get canvas=>night?const Color(0xff171e1c):const Color(0xfff3f5f1);
  Color get surface=>night?const Color(0xff232d29):Colors.white;
@@ -253,7 +258,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.6.0',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.6.1',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.home_outlined,'الرئيسية',goHome),
    action(Icons.local_library_outlined,'تصفح المكتبة',()=>browse(category)),
@@ -326,7 +331,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      const SizedBox(height:10),
      Wrap(spacing:10,runSpacing:10,children:[
        OutlinedButton.icon(onPressed:showLegacyCatalog,icon:const Icon(Icons.account_tree_outlined),label:const Text('تصنيفات الشاملة القديمة')),
-       OutlinedButton.icon(onPressed:showVisualLibrary,icon:const Icon(Icons.grid_view),label:const Text('رفوف الكتب')),
+       OutlinedButton.icon(onPressed:showVisualLibrary,icon:const Icon(Icons.grid_view),label:Text('رفوف الكتب • ${coverIds.length} غلاف أصلي')),
        OutlinedButton.icon(onPressed:restoreResearchBackup,icon:const Icon(Icons.restore),label:const Text('استيراد نسخة احتياطية')),
        OutlinedButton.icon(onPressed:backupResearch,icon:const Icon(Icons.backup_outlined),label:const Text('نسخة احتياطية')),
        OutlinedButton.icon(onPressed:showLibraryAudit,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص اكتمال المكتبة')),
@@ -364,7 +369,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  Widget heroStat(String value,String label)=>Container(width:125,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white.withAlpha(22),borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(value,style:const TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.bold)),Text(label,style:const TextStyle(color:Color(0xffd5e4d9),fontSize:12))]));
  Widget bookCard(Map<String,Object?> b)=>Material(color:canvas,borderRadius:BorderRadius.circular(13),child:InkWell(borderRadius:BorderRadius.circular(13),onTap:()=>openBook(b),child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
-   Container(width:44,height:59,decoration:BoxDecoration(color:green,borderRadius:BorderRadius.circular(7)),child:const Icon(Icons.menu_book_rounded,color:Color(0xffe8d7a9))),
+   SizedBox(width:44,height:59,child:coverArt(b,compact:true)),
    const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w600)),
      Text(str(b['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)),
@@ -387,7 +392,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      Divider(height:1,color:line),
      Expanded(child:rows.isEmpty?Center(child:Text('لا توجد نتائج',style:TextStyle(color:muted))):ListView.builder(padding:const EdgeInsets.all(8),itemCount:rows.length,itemBuilder:(context,i){
        final b=rows[i];final chosen=selected?['book_id']==b['book_id'];
-       return Padding(padding:const EdgeInsets.only(bottom:4),child:Material(color:chosen?active:surface,borderRadius:BorderRadius.circular(11),child:ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(11)),leading:Icon(b['book_type']==6?Icons.record_voice_over_outlined:Icons.menu_book_outlined,color:accent),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:14,fontWeight:chosen?FontWeight.w700:FontWeight.w500,color:ink)),subtitle:Text('${str(b['author_name'])}${catalogLocal(b)?'':' • غير متاح محليًا بحسب الفهرس أو الفحص'}',maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)),onTap:(){if(MediaQuery.sizeOf(context).width<1048)setState(()=>showLibrary=false);openBook(b);})));
+       return Padding(padding:const EdgeInsets.only(bottom:4),child:Material(color:chosen?active:surface,borderRadius:BorderRadius.circular(11),child:ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(11)),leading:coverIds.contains(b['book_id'])?SizedBox(width:30,height:42,child:coverArt(b,compact:true)):Icon(b['book_type']==6?Icons.record_voice_over_outlined:Icons.menu_book_outlined,color:accent),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:14,fontWeight:chosen?FontWeight.w700:FontWeight.w500,color:ink)),subtitle:Text('${str(b['author_name'])}${catalogLocal(b)?'':' • غير متاح محليًا بحسب الفهرس أو الفحص'}',maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)),onTap:(){if(MediaQuery.sizeOf(context).width<1048)setState(()=>showLibrary=false);openBook(b);})));
      })),
    ]));
  }
@@ -416,6 +421,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
    return Container(decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(18)),clipBehavior:Clip.antiAlias,child:Column(children:[
      if(tabs.isNotEmpty&&!focus)tabStrip(),
      Padding(padding:const EdgeInsets.fromLTRB(16,14,16,9),child:Row(children:[
+       if(!focus&&selected!=null&&coverIds.contains(bookId))...[
+         InkWell(onTap:()=>showCover(selected!),child:SizedBox(width:34,height:47,child:coverArt(selected!,compact:true))),const SizedBox(width:10),
+       ],
        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
          Text(str(selected?['book_name']??'اختر كتابًا'),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold)),
          if(selected!=null)Text(str(selected?['author_name']),style:TextStyle(color:muted,fontSize:12)),

@@ -53,3 +53,8 @@ git pull
 - ScopedReader.java extends the existing read-only helper; locally compiled using javac --release 17. New gzip/base64 helper is copied by launcher. Scope files are private temporary files. Existing reader and previous global and single-book search paths preserved.
 - Backup import validates v1 JSON format, merges projects, saved quotations, favorites and previously absent reading positions, preserves existing settings and notes. Preview and explicit confirmation before committing SQLite changes. No library database changes.
 - No new dependencies or CI. Java compilation and source delimiter checks performed. Real Lucene 10.4 indexes and Windows Flutter build not available here. Original cover.db not provided; authentic covers and embedded PDF viewer remain pending.
+
+## 0.6.1 — Original local book covers
+- Reads database/cover.db in read-only mode; cover.id maps exactly to master.db book.book_id. Verified supplied cover.db: 1372 valid JPEGs, all 1372 matched to the supplied master.db; zero orphan IDs or missing flagged covers in that snapshot.
+- Lazy image loading with an 80-entry compressed-byte cache, placeholders for books without local covers, visual-library filters for actual local covers, favorites and registered PDFs. Original covers also appear in recent/favorite cards, catalog rows and reader header, and can be enlarged in a preview. Missing cover database does not stop reading.
+- No books, cover database or images uploaded or redistributed. No new dependencies. Windows Flutter build and visual interaction testing pending.

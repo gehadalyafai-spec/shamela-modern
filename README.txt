@@ -1,1 +1,1 @@
-Shamela Modern 0.6.0 — Multi-scope search and backup import. Run Run-Desktop.cmd; Windows integration testing pending.
+Shamela Modern 0.6.1 — original local book covers. See README.md. Windows build pending.

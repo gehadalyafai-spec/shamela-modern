@@ -89,6 +89,7 @@ extension ResearchTools on _LibraryScreenState {
       try{for(final row in db.select('SELECT DISTINCT a.author_name FROM author a JOIN author_book ab ON a.author_id=ab.author_id WHERE ab.book_id=?',[id])){authors.add(str(row['author_name']));}}finally{db.dispose();}
     }catch(_){}
     await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text(str(book['book_name'])),content:SizedBox(width:660,height:450,child:ListView(children:[
+      if(coverIds.contains(id))Center(child:InkWell(onTap:()=>showCover(book,parent:dialog),child:SizedBox(width:135,height:190,child:coverArt(book)))),
       SelectableText('المؤلف الرئيسي: ${book['author_name']??'غير محدد'}\nالوفاة: ${book['death_text']??'غير محددة'}\nالقسم: ${cats.isEmpty?'غير محدد':cats.first['category_name']}\nمعرف الكتاب: $id\n${authors.isEmpty?'':'المؤلفون المرتبطون: ${authors.join('، ')}'}'),
       const Divider(),Text('المصورات المسجلة: ${pdf.length}',style:const TextStyle(fontWeight:FontWeight.bold)),
       if(pdf.isEmpty)const Text('لا توجد ملفات PDF مسجلة في هذا السجل (قد يوجد غلاف فقط).'),
@@ -114,25 +115,29 @@ extension ResearchTools on _LibraryScreenState {
     },child:const Text('حفظ النسخة'))]))));
   }
   Future<void> showVisualLibrary()async{
-    String q='';int? cat;bool onlyPdf=false;
+    String q='';int? cat;bool onlyPdf=false,onlyCover=false,onlyFavorites=false;
     final pdfIds=books.where((b)=>pdfFiles(b).isNotEmpty).map((b)=>b['book_id']).toSet();
     await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
-      final rows=books.where((b)=>inCategory(b,cat)&&(!onlyPdf||pdfIds.contains(b['book_id']))&&norm('${b['book_name']} ${b['author_name']}').contains(norm(q))).toList();
+      final rows=books.where((b)=>inCategory(b,cat)&&(!onlyPdf||pdfIds.contains(b['book_id']))&&(!onlyCover||coverIds.contains(b['book_id']))&&(!onlyFavorites||favorites.contains(b['book_id']))&&norm('${b['book_name']} ${b['author_name']}').contains(norm(q))).toList();
       return Dialog.fullscreen(child:Scaffold(appBar:AppBar(title:const Text('رفوف الكتب'),leading:IconButton(tooltip:'إغلاق',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(dialog))),body:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
           SizedBox(width:300,child:TextField(decoration:const InputDecoration(hintText:'ابحث عن كتاب أو مؤلف',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v))),
           SizedBox(width:220,child:DropdownButton<int?>(value:cat,isExpanded:true,items:[const DropdownMenuItem<int?>(value:null,child:Text('جميع الأقسام')),const DropdownMenuItem<int?>(value:_LibraryScreenState.lecturesId,child:Text('المحاضرات المفرغة')), ...categories.map((c)=>DropdownMenuItem<int?>(value:c['category_id'] as int,child:Text(str(c['category_name']),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>change(()=>cat=v))),
           FilterChip(label:const Text('مصورة مسجلة'),selected:onlyPdf,onSelected:(v)=>change(()=>onlyPdf=v)),
+          FilterChip(label:const Text('غلاف أصلي محلي'),selected:onlyCover,onSelected:(v)=>change(()=>onlyCover=v)),
+          FilterChip(label:const Text('المفضلة'),selected:onlyFavorites,onSelected:(v)=>change(()=>onlyFavorites=v)),
         ]),
-        Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text('${rows.length} سجل • الأغلفة تصميمات تعريفية وليست صور الأغلفة الأصلية')),
-        Expanded(child:GridView.builder(gridDelegate:const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:205,mainAxisExtent:235,crossAxisSpacing:12,mainAxisSpacing:12),itemCount:rows.length,itemBuilder:(_,i){
-          final b=rows[i];const colors=[Color(0xff254c40),Color(0xff564936),Color(0xff34495c),Color(0xff633d42)];
-          final color=colors[(b['book_id'] as int)%colors.length];
+        Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text('${rows.length} سجل • ${rows.where((b)=>coverIds.contains(b['book_id'])).length} غلاف أصلي متاح في النطاق • $coverStatus')),
+        if(coverDatabase==null)const Text('تظهر الأغلفة التعريفية عند غياب قاعدة الأغلفة. أعد تشغيل التطبيق بعد تنزيل الأغلفة في الشاملة الرسمية.'),
+        Expanded(child:GridView.builder(gridDelegate:const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:205,mainAxisExtent:300,crossAxisSpacing:12,mainAxisSpacing:12),itemCount:rows.length,itemBuilder:(_,i){
+          final b=rows[i],id=rows[i]['book_id'] as int;
           return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:(){Navigator.pop(dialog);openBook(b);},child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Expanded(child:Container(margin:const EdgeInsets.all(12),padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:color,borderRadius:BorderRadius.circular(7),border:Border.all(color:const Color(0xffcdb990),width:2)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-              const Icon(Icons.auto_stories_outlined,color:Color(0xffdfcda1)),const SizedBox(height:8),
-              Text(str(b['book_name']),maxLines:4,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:15)),
-            ]))),
+            Expanded(child:Padding(padding:const EdgeInsets.fromLTRB(12,12,12,4),child:coverArt(b))),
+            Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w600))),
+            Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+              Expanded(child:Text(coverIds.contains(id)?'غلاف محلي':'غلاف تعريفي',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11))),
+              IconButton(tooltip:'معاينة الغلاف',visualDensity:VisualDensity.compact,icon:const Icon(Icons.visibility_outlined,size:17),onPressed:coverIds.contains(id)?()=>showCover(b,parent:ctx):null),
+            ])),
             Padding(padding:const EdgeInsets.fromLTRB(10,0,10,10),child:Text(str(b['author_name']),maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center)),
           ])));
         })),
@@ -176,4 +181,63 @@ Uint8List zipStored(Map<String,String> entries){
     u32(central,0x02014b50);for(final n in [20,20,0x800,0,0,33]){u16(central,n);}u32(central,crc);u32(central,data.length);u32(central,data.length);for(final n in [name.length,0,0,0,0]){u16(central,n);}u32(central,0);u32(central,offset);central.add(name);
   }
   final offset=out.length,size=central.length;out.add(central.takeBytes());u32(out,0x06054b50);for(final n in [0,0,entries.length,entries.length]){u16(out,n);}u32(out,size);u32(out,offset);u16(out,0);return out.takeBytes();
+}
+
+
+// The original cover table is accessed directly, never copied or modified.
+extension OriginalCovers on _LibraryScreenState {
+  void initCovers(){
+    Database? db;
+    try{
+      final file=File(path(r'database\cover.db'));
+      if(!file.existsSync()){coverStatus='قاعدة الأغلفة غير موجودة';return;}
+      db=sqlite3.open(file.path,mode:OpenMode.readOnly);
+      final ids=db.select('SELECT id FROM cover WHERE length(cover)>0');
+      coverIds.addAll(ids.map((row)=>row['id']).whereType<int>().where(byId.containsKey));
+      coverDatabase=db;
+      coverStatus='${coverIds.length} غلاف أصلي في المكتبة';
+    }catch(e){
+      db?.dispose();coverDatabase=null;coverIds.clear();coverStatus='تعذر فتح قاعدة الأغلفة؛ القراءة متاحة دونها';
+    }
+  }
+  Uint8List? coverBytes(int id){
+    final cached=coverCache.remove(id);
+    if(cached!=null){coverCache[id]=cached;return cached;}
+    if(!coverIds.contains(id)||coverDatabase==null)return null;
+    try{
+      final rows=coverDatabase!.select('SELECT cover FROM cover WHERE id=?',[id]);
+      if(rows.isEmpty)return null;
+      final raw=rows.first['cover'];
+      if(raw is! Uint8List||raw.isEmpty||raw.length>8*1024*1024)return null;
+      final copy=Uint8List.fromList(raw);
+      coverCache[id]=copy;
+      if(coverCache.length>80)coverCache.remove(coverCache.keys.first);
+      return copy;
+    }catch(_){return null;}
+  }
+  Widget coverPlaceholder(Map<String,Object?> book,{bool compact=false}){
+    const colors=[Color(0xff254c40),Color(0xff564936),Color(0xff34495c),Color(0xff633d42)];
+    final id=book['book_id'] as int;
+    return Container(decoration:BoxDecoration(color:colors[id%colors.length],borderRadius:BorderRadius.circular(5),border:Border.all(color:const Color(0xffcdb990))),padding:EdgeInsets.all(compact?2:10),child:compact
+      ?const Center(child:Icon(Icons.menu_book_outlined,color:Color(0xffe8d7a9),size:18))
+      :Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        const Icon(Icons.auto_stories_outlined,color:Color(0xffdfcda1)),
+        const SizedBox(height:8),
+        Flexible(child:Text(str(book['book_name']),maxLines:4,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:14,fontWeight:FontWeight.w600))),
+      ]));
+  }
+  Widget coverArt(Map<String,Object?> book,{bool compact=false}){
+    final bytes=coverBytes(book['book_id'] as int);
+    if(bytes==null)return coverPlaceholder(book,compact:compact);
+    return ClipRRect(borderRadius:BorderRadius.circular(4),child:Image.memory(bytes,fit:BoxFit.contain,cacheWidth:compact?100:320,filterQuality:FilterQuality.medium,errorBuilder:(_,__,___)=>coverPlaceholder(book,compact:compact)));
+  }
+  Future<void> showCover(Map<String,Object?> book,{BuildContext? parent})async{
+    final bytes=coverBytes(book['book_id'] as int);
+    if(bytes==null){notice('لا يتوفر غلاف محلي لهذا الكتاب');return;}
+    await showDialog<void>(context:parent??context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
+      title:Text(str(book['book_name'])),
+      content:SizedBox(width:490,height:490,child:InteractiveViewer(minScale:1,maxScale:4,child:Image.memory(bytes,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Center(child:Text('تعذر عرض الغلاف'))))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))],
+    )));
+  }
 }
