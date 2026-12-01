@@ -34,3 +34,8 @@ git pull
 - Hide empty # placeholder only; clear stale search when explicitly selecting collections. Author directory and local availability filter.
 - Read-only audit checks expected book SQLite file paths and allows copying the missing file report. Does not verify Lucene document integrity, discover all external titles, or download books. Missing books should be installed using official Shamela, then restart this application.
 - Supplied master.db contains 8598 unique IDs and 6 entries with major_ondisk=0. Actual availability is checked on Windows. No database changes and no new dependencies. Windows build pending.
+
+## 0.4.2 — Old catalog compatibility
+- 46 groups transcribed from the three old Shamela screenshots, accessible via a separate catalog with counts and report export. Existing 40 original scientific categories remain untouched.
+- Author collections by current primary author ID; merged categories by current IDs; approximate thematic collections by title terms or related book types, explicitly marked. Two unverified groups (كتب الطوائف المبتدعة, other langh) are listed as unresolved rather than populated with fabricated matches.
+- All 8,598 master.db records have a valid category. Screenshots contain category names only, so exact old membership and missing book-level records cannot be established from them. The prior local-file audit remains available. No new books downloaded, no data changes, no dependencies. Windows build pending.

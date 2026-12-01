@@ -327,3 +327,101 @@ extension CatalogAudit on _LibraryScreenState {
     if(chosen!=null&&mounted){searchController.text=chosen;query=chosen;browse(onlyLectures?_LibraryScreenState.lecturesId:null);}
   }
 }
+
+ 
+// Compatibility views only: current master.db has no old group membership table.
+class _LegacyGroup {
+ const _LegacyGroup(this.id,this.name,{this.cats=const [],this.types=const [],this.authors=const [],this.words=const [],this.note=''});
+ final int id; final String name,note;
+ final List<int> cats,types,authors;
+ final List<String> words;
+ bool get available=>cats.isNotEmpty||types.isNotEmpty||authors.isNotEmpty||words.isNotEmpty;
+ String get description=>note.isNotEmpty?note:authors.isNotEmpty?'حسب المؤلف الرئيسي في الفهرس الحالي.':types.isNotEmpty?'حسب نوع الكتاب في الفهرس الحالي.':'مطابقة أقسام الفهرس الحالي؛ ليست إثباتًا لقائمة الكتب القديمة.';
+ bool matches(Map<String,Object?> b){
+   if(!available)return false;
+   final categorical=cats.contains(b['book_category'])||types.contains(b['book_type'])||authors.contains(b['main_author']);
+   if(words.isEmpty)return categorical;
+   if((cats.isNotEmpty||types.isNotEmpty||authors.isNotEmpty)&&!categorical)return false;
+   final title=norm(str(b['book_name']));
+   return words.any((word)=>title.contains(norm(word)));
+ }
+}
+const _legacyGroups=<_LegacyGroup>[
+  _LegacyGroup(-100,"العقيدة",cats:[1],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-101,"التفاسير",cats:[3],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-102,"علوم القرآن",cats:[4],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-103,"متون الحديث",cats:[6],types:[],authors:[],words:[],note:"قسم كتب السنة أوسع من متون الحديث القديمة."),
+  _LegacyGroup(-104,"الأجزاء الحديثية",cats:[6,8],types:[],authors:[],words:["جزء","أجزاء","الجزء","الأجزاء"],note:"مطابقة عناوين في أقسام السنة والتخريج؛ ليست قائمة العضوية القديمة."),
+  _LegacyGroup(-105,"كتب ابن أبي الدنيا",cats:[],types:[],authors:[273],words:[],note:""),
+  _LegacyGroup(-106,"شروح الحديث",cats:[7],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-107,"كتب التخريج والزوائد",cats:[8],types:[],authors:[],words:[],note:"التخريج والأطراف؛ قد توجد الزوائد في كتب السنة أيضًا."),
+  _LegacyGroup(-108,"كتب الألباني",cats:[],types:[],authors:[414],words:[],note:""),
+  _LegacyGroup(-109,"العلل والسؤالات",cats:[9],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-110,"أصول الفقه والقواعد الفقهية",cats:[11,12],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-111,"فقه حنفي",cats:[14],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-112,"فقه مالكي",cats:[15],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-113,"فقه شافعي",cats:[16],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-114,"فقه حنبلي",cats:[17],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-115,"فقه عام",cats:[18],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-116,"السياسة الشرعية والقضاء",cats:[20],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-117,"الفتاوى",cats:[22],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-118,"كتب ابن تيمية",cats:[],types:[],authors:[54],words:[],note:""),
+  _LegacyGroup(-119,"كتب ابن القيم",cats:[],types:[],authors:[14],words:[],note:""),
+  _LegacyGroup(-120,"السيرة والشمائل",cats:[24],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-121,"التاريخ",cats:[25],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-122,"التراجم والطبقات",cats:[26],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-123,"الأنساب",cats:[27],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-124,"كتب اللغة",cats:[29],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-125,"الغريب والمعاجم ولغة الفقه",cats:[30],types:[],authors:[],words:[],note:"الغريب والمعاجم في التصنيف الحالي؛ بعض لغة الفقه قد تكون موزعة."),
+  _LegacyGroup(-126,"النحو والصرف",cats:[31],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-127,"الأدب والبلاغة",cats:[32,35],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-128,"الدواوين الشعرية",cats:[34],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-129,"الجوامع والمجلات ونحوها",cats:[36],types:[2],authors:[],words:[],note:"الجوامع وسجلات النوع 2، وتشمل مقالات وبحوثًا؛ تجميع تقريبي."),
+  _LegacyGroup(-130,"فهارس الكتب والأدلة",cats:[37],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-131,"محاضرات مفرغة",cats:[],types:[6],authors:[],words:[],note:""),
+  _LegacyGroup(-132,"الدعوة وأحوال المسلمين",cats:[],types:[],authors:[],words:["الدعوة","الدعاة","أحوال المسلمين","واقع المسلمين","دعوة"],note:"ترشيح بالعناوين؛ لا توجد عضوية أصلية لهذه المجموعة في الفهرس الحالي."),
+  _LegacyGroup(-133,"كتب إسلامية عامة",cats:[39],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-134,"علوم أخرى",cats:[40],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-135,"الرقائق والآداب والأذكار",cats:[23],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-136,"بحوث ومسائل",cats:[19],types:[2,4],authors:[],words:[],note:"مسائل فقهية وسجلات النوعين 2 و4؛ تجميع تقريبي."),
+  _LegacyGroup(-137,"البلدان والجغرافيا والرحلات",cats:[28],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-138,"علوم الحديث",cats:[10],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-139,"مخطوطات حديثية",cats:[],types:[3],authors:[],words:[],note:"سجلات النوع 3 في النسخة الحالية؛ لا نملك قائمة المجموعة القديمة."),
+  _LegacyGroup(-140,"التجويد والقراءات",cats:[5],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-141,"الفرق والردود",cats:[2],types:[],authors:[],words:[],note:""),
+  _LegacyGroup(-142,"كتب الطوائف المبتدعة",cats:[],types:[],authors:[],words:[],note:"لا يوجد تصنيف مطابق موثّق. راجع الفرق والردود للمؤلفات المتعلقة بالموضوع، دون اعتبارها نفس المجموعة."),
+  _LegacyGroup(-143,"مكتبة الحاج والمعتمر",cats:[],types:[],authors:[],words:["الحج","العمرة","المناسك","المعتمر","الحجاج"],note:"ترشيح بالعناوين؛ يحتاج مراجعة بشرية. لا يمثل عضوية المجموعة القديمة."),
+  _LegacyGroup(-144,"المكتبة الرمضانية",cats:[],types:[],authors:[],words:["رمضان","رمضانية","الصيام","الصوم","التراويح","ليلة القدر"],note:"ترشيح بالعناوين؛ لا يمثل عضوية المجموعة القديمة."),
+  _LegacyGroup(-145,"other langh",cats:[],types:[],authors:[],words:[],note:"لا يوجد حقل لغة موثّق أو تصنيف مطابق في master.db؛ لا يمكن تحديد الكتب من العنوان وحده."),
+];
+_LegacyGroup? legacyGroup(int? id){
+ for(final group in _legacyGroups){if(group.id==id)return group;}return null;
+}
+extension LegacyCatalog on _LibraryScreenState {
+ Future<void> showLegacyCatalog() async {
+   final totals=<int,int>{for(final g in _legacyGroups)g.id:books.where(g.matches).length};
+   String q='';
+   final choice=await showDialog<int>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     final shown=_legacyGroups.where((g)=>norm(g.name).contains(norm(q))).toList();
+     return AlertDialog(title:const Text('تصنيفات الشاملة القديمة'),content:SizedBox(width:760,height:550,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Text('جميع المجموعات الظاهرة في الصور (${_legacyGroups.length}). هذه طرق عرض لنفس الكتب وليست نسخًا إضافية منها.'),
+       const SizedBox(height:8),
+       const Text('الأقسام المطابقة بحسب الفهرس الحالي، والتجميعات التقريبية موضحة صراحةً. لا يمكن إثبات اكتمال قائمة الكتب القديمة من صور الأقسام وحدها.'),
+       const SizedBox(height:8),
+       TextField(decoration:const InputDecoration(hintText:'ابحث عن مجموعة',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v)),
+       const Divider(),
+       Expanded(child:ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
+         final g=shown[i];
+         return ListTile(leading:Icon(g.available?Icons.folder_outlined:Icons.info_outline),title:Text(g.name),subtitle:Text(g.description),trailing:Text(g.available?'${totals[g.id]}':'غير محدد'),enabled:g.available,onTap:g.available?()=>Navigator.pop(dialog,g.id):null);
+       })),
+     ])),actions:[
+       TextButton.icon(onPressed:()async{
+         final report=_legacyGroups.map((g)=>'${g.name}\t${g.available?totals[g.id]:"غير محدد"}\t${g.description}').join('\n');
+         await Clipboard.setData(ClipboardData(text:report));if(ctx.mounted)notice('نُسخ تقرير التصنيفات');
+       },icon:const Icon(Icons.copy),label:const Text('نسخ تقرير التصنيفات')),
+       TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+     ]);
+   })));
+   if(choice!=null&&mounted)browseCollection(choice);
+ }
+}

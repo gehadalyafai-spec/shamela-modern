@@ -80,7 +80,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final localFileStatus=<int,bool>{};
  bool localOnly=false;
  int get lectureCount=>books.where((b)=>b['book_type']==6).length;
- bool inCategory(Map<String,Object?> b,int? id)=>id==null||(id==lecturesId?b['book_type']==6:b['book_category']==id);
+ bool inCategory(Map<String,Object?> b,int? id){
+   if(id==null)return true;
+   if(id==lecturesId)return b['book_type']==6;
+   final legacy=legacyGroup(id);
+   return legacy==null?b['book_category']==id:legacy.matches(b);
+ }
  bool catalogLocal(Map<String,Object?> b)=>localFileStatus[b['book_id']]??((b['major_ondisk'] as int? ?? 0)>0);
 
  final favorites=<int>{};
@@ -139,7 +144,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  Future<void> init() async {
   try {
    final db=sqlite3.open(path(r'database\master.db'),mode:OpenMode.readOnly);
-   try {books=db.select('SELECT b.book_id, b.book_name, b.book_category, a.author_name, a.death_text, a.death_number, b.book_type, b.printed, b.pdf_links, b.major_ondisk FROM book b LEFT JOIN author a ON a.author_id=b.main_author ORDER BY b.book_name').map((r)=>Map<String,Object?>.from(r)).toList();categories=db.select('SELECT category_id,category_name FROM category ORDER BY category_order').map((r)=>Map<String,Object?>.from(r)).toList();} finally {db.dispose();}
+   try {books=db.select('SELECT b.book_id, b.book_name, b.book_category, b.main_author, a.author_name, a.death_text, a.death_number, b.book_type, b.printed, b.pdf_links, b.major_ondisk FROM book b LEFT JOIN author a ON a.author_id=b.main_author ORDER BY b.book_name').map((r)=>Map<String,Object?>.from(r)).toList();categories=db.select('SELECT category_id,category_name FROM category ORDER BY category_order').map((r)=>Map<String,Object?>.from(r)).toList();} finally {db.dispose();}
    final directJava=File(path(r'app\win\64\jre\2\bin\java.exe')); final directJar=File(path(r'app\lucene\2\lucene-core-10.4.0.jar'));
    if(await directJava.exists())java=directJava.path;
    if(await directJar.exists())jars=directJar.parent.path;
@@ -192,6 +197,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  String get categoryName {
    if(category==lecturesId)return 'المحاضرات المفرغة والدروس';
+   final legacy=legacyGroup(category);if(legacy!=null)return legacy.name;
    for(final c in categories){if(c['category_id']==category)return str(c['category_name']);}
    return 'جميع الكتب';
  }
@@ -235,7 +241,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    const SizedBox(width:12),
    Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('المكتبة الشاملة',style:TextStyle(color:ink,fontSize:20,fontWeight:FontWeight.bold),overflow:TextOverflow.ellipsis),
-     Text('واجهة غير رسمية • 0.4.1',style:TextStyle(color:muted,fontSize:11)),
+     Text('واجهة غير رسمية • 0.4.2',style:TextStyle(color:muted,fontSize:11)),
    ])),
    action(Icons.home_outlined,'الرئيسية',goHome),
    action(Icons.local_library_outlined,'تصفح المكتبة',()=>browse(category)),
@@ -250,6 +256,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    Padding(padding:const EdgeInsets.fromLTRB(14,18,14,8),child:Text('مساحة العمل',style:TextStyle(color:muted,fontSize:12,fontWeight:FontWeight.w600))),
    navTile('الرئيسية',Icons.home_outlined,home,goHome),
    navTile('جميع الكتب',Icons.library_books_outlined,!home&&category==null,()=>browseCollection(null)),
+   navTile('تصنيفات الشاملة القديمة',Icons.account_tree_outlined,legacyGroup(category)!=null&&!home,showLegacyCatalog),
    navTile('المحاضرات المفرغة',Icons.record_voice_over_outlined,!home&&category==lecturesId,()=>browseCollection(lecturesId),count:lectureCount),
    navTile('البحث النصي',Icons.manage_search,false,()=>textSearch()),
    navTile('المحفوظات',Icons.bookmarks_outlined,false,showSaved),
@@ -306,6 +313,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        trailing:Icon(Icons.chevron_left,color:accent),onTap:()=>browseCollection(lecturesId))),
      const SizedBox(height:10),
      Wrap(spacing:10,runSpacing:10,children:[
+       OutlinedButton.icon(onPressed:showLegacyCatalog,icon:const Icon(Icons.account_tree_outlined),label:const Text('تصنيفات الشاملة القديمة')),
        OutlinedButton.icon(onPressed:showLibraryAudit,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص اكتمال المكتبة')),
        OutlinedButton.icon(onPressed:showAuthorIndex,icon:const Icon(Icons.people_outline),label:const Text('فهرس المؤلفين')),
      ]),
@@ -352,7 +360,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
    return panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        sectionTitle(categoryName,detail:'${rows.length} نتيجة'),const SizedBox(height:12),searchField(),const SizedBox(height:10),
-       DropdownButton<int?>(isExpanded:true,value:category,items:[const DropdownMenuItem<int?>(value:null,child:Text('جميع الكتب')), const DropdownMenuItem<int?>(value:lecturesId,child:Text('المحاضرات المفرغة والدروس')), ...categories.map((c)=>DropdownMenuItem<int?>(value:c['category_id'] as int,child:Text(str(c['category_name']),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>category=v)),
+       TextButton.icon(onPressed:showLegacyCatalog,icon:const Icon(Icons.account_tree_outlined),label:const Text('تصنيفات الشاملة القديمة')),
+       if(legacyGroup(category)!=null)Text(legacyGroup(category)!.description,style:TextStyle(color:muted,fontSize:11)),
+       DropdownButton<int?>(isExpanded:true,value:category,items:[const DropdownMenuItem<int?>(value:null,child:Text('جميع الكتب')), const DropdownMenuItem<int?>(value:lecturesId,child:Text('المحاضرات المفرغة والدروس')), if(legacyGroup(category)!=null)DropdownMenuItem<int?>(value:category,child:Text(categoryName,overflow:TextOverflow.ellipsis)), ...categories.map((c)=>DropdownMenuItem<int?>(value:c['category_id'] as int,child:Text(str(c['category_name']),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>category=v)),
        Row(children:[Expanded(child:Text('ترتيب حسب',style:TextStyle(color:muted,fontSize:12))),DropdownButton<int>(value:order,items:const [DropdownMenuItem(value:0,child:Text('اسم الكتاب')),DropdownMenuItem(value:1,child:Text('المؤلف')),DropdownMenuItem(value:2,child:Text('تاريخ الوفاة'))],onChanged:(v){if(v!=null)setState(()=>order=v);})]),
      ])),
      Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Wrap(spacing:6,runSpacing:4,children:[
