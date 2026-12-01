@@ -105,7 +105,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  void persist(){
    try{
-     if(profile==null)return;
+     if(profile==null){if(profileError.isEmpty)profileError='التخزين المحلي غير متاح';return;}
      profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({
        'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
        'saved':saved,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,
@@ -442,13 +442,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
  Future<void> textSearch({bool inBook=false}) async {
    final scopeBook=selected;
    String term='',mode='phrase',scope=inBook&&scopeBook!=null?str(scopeBook['book_id']):'';
-   String message='';int? total;bool busy=false;int generation=0;
+   String message='',submittedTerm='';int? total;bool busy=false;int generation=0;
    List<Map<String,String>> results=[];
    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      Future<void> run()async{
        if(term.trim().isEmpty||busy)return;
        final token=++generation;final input=term.trim();final queryMode=mode;final queryScope=scope;
-       change((){busy=true;message='';results=[];total=null;});
+       change((){busy=true;message='';results=[];total=null;submittedTerm=input;});
        try{final data=await research('page',queryMode,queryScope,input,100);
          if(!ctx.mounted||token!=generation)return;
          change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();});
@@ -469,11 +469,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
        if(total!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('$total صفحة مطابقة في الفهرس • عرض ${results.length} نتيجة بحد أقصى 100')),
        Expanded(child:ListView.separated(itemCount:results.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
          final r=results[i];final parts=r['id']!.split('-');final b=byId[int.tryParse(parts.first)];final pageId=int.parse(parts.last);
-         final snippet=excerpt(readableText(r['body']??''),term);
+         final snippet=excerpt(readableText(r['body']??''),submittedTerm);
          return ListTile(leading:const Icon(Icons.article_outlined),title:Text(b==null?'كتاب غير معروف (${parts.first})':str(b['book_name']),style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
            Text('${b?['author_name']??''} • معرف الصفحة $pageId',style:const TextStyle(fontSize:12)),
-           const SizedBox(height:6),Text.rich(marked(snippet,term,const TextStyle(fontSize:16,height:1.6)),maxLines:5,overflow:TextOverflow.ellipsis),
-         ]),onTap:b==null||busy?null:(){Navigator.pop(dialog);openBook(b,targetPage:pageId,searchTerm:term);});
+           const SizedBox(height:6),Text.rich(marked(snippet,submittedTerm,const TextStyle(fontSize:16,height:1.6)),maxLines:5,overflow:TextOverflow.ellipsis),
+         ]),onTap:b==null||busy?null:(){Navigator.pop(dialog);openBook(b,targetPage:pageId,searchTerm:submittedTerm);});
        })),
      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
    })));
@@ -485,7 +485,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(rows.isEmpty){notice('لا يتوفر فهرس لهذا الكتاب');return;}
    final labels=<int,String>{};String warning='';bool busy=true;
    bool started=false;String filter='';
-   final parents={for(final row in rows)row['id'] as int:row['parent']};
+   final parents=<int,Object?>{for(final row in rows) (row['id'] as int):row['parent']};
    int depth(int id){var level=0;final visited=<int>{};Object? p=parents[id];while(p is int&&p>0&&visited.add(p)&&level<6){level++;p=parents[p];}return level;}
    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      if(!started){started=true;Future<void>(()async{
@@ -509,6 +509,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  Future<void> showFootnotes()async{
    final id=bookId,pg=currentPageId;if(id==null||pg==null)return;
+   if(!researchReady){notice(researchError.isEmpty?'مساعد البحث غير جاهز':researchError);return;}
    final future=research('page','page','$id-$pg','',1);
    await showDialog<void>(context:context,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('حواشي الصفحة'),content:SizedBox(width:690,height:420,child:FutureBuilder<Map<String,dynamic>>(future:future,builder:(context,snap){
      if(snap.hasError)return SingleChildScrollView(child:SelectableText('تعذرت قراءة الحواشي:\n${snap.error}'));
@@ -548,6 +549,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
        ),
      ])),
      actions:[TextButton.icon(onPressed:saved.isEmpty?null:()async{final content=saved.map((s)=>'${s['text']}\n\n${s['citation']}\n${str(s['note']).isEmpty?'':'ملاحظة: ${s['note']}'}').join('\n\n────────────\n\n');await Clipboard.setData(ClipboardData(text:content));notice('نُسخت الفوائد مع مراجعها');},icon:const Icon(Icons.copy),label:const Text('نسخ جميع الفوائد')),TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))],
-   )))));
+   ))));
  }
 }
