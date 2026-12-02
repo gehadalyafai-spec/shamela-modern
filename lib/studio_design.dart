@@ -1,6 +1,43 @@
 part of 'main.dart';
 
 typedef StudioCategory=({int id,String label,int count});
+String studioLibraryRoot(String? override,String fallback)=>override==null||override.trim().isEmpty?fallback:override.trim();
+class StudioPending<K,V>{
+ final _pending=<K,Future<V>>{};
+ bool contains(K key)=>_pending.containsKey(key);
+ int get length=>_pending.length;
+ Future<V> run(K key,Future<V> Function() load){
+   final current=_pending[key];if(current!=null)return current;
+   final future=Future<V>.sync(load).whenComplete((){_pending.remove(key);});
+   _pending[key]=future;return future;
+ }
+}
+int? studioResultBookId(String id)=>int.tryParse(id.split('-').first);
+Map<int,int> studioResultBookCounts(List<Map<String,String>> rows){
+ final counts=<int,int>{};
+ for(final row in rows){final id=studioResultBookId(row['id']??'');if(id!=null)counts[id]=(counts[id]??0)+1;}
+ return counts;
+}
+List<Map<String,String>> studioSearchRows(List<Map<String,String>> rows,Map<int,Map<String,Object?>> books,{String query='',int? category,int? book,String sort='rank'}){
+ final q=norm(query.trim());
+ final result=rows.where((r){
+   final id=studioResultBookId(r['id']??''),b=books[studioResultBookId(r['id']??'')];
+   return (book==null||id==book)&&(category==null||b?['book_category']==category)&&norm('${str(b?['book_name'])} ${str(b?['author_name'])}').contains(q);
+ }).toList();
+ if(sort=='rank')return result;
+ final rank={for(var i=0;i<rows.length;i++)rows[i]['id']:i};
+ result.sort((a,b){
+   final ai=studioResultBookId(a['id']??''),bi=studioResultBookId(b['id']??'');
+   final aa=books[ai],bb=books[bi];
+   if(sort=='author'){final c=norm(str(aa?['author_name'])).compareTo(norm(str(bb?['author_name'])));if(c!=0)return c;}
+   final c=norm(str(aa?['book_name'])).compareTo(norm(str(bb?['book_name'])));if(c!=0)return c;
+   final ids=(ai??0).compareTo(bi??0);if(ids!=0)return ids;
+   final pos=(int.tryParse((a['id']??'').split('-').last)??0).compareTo(int.tryParse((b['id']??'').split('-').last)??0);
+   return pos!=0?pos:(rank[a['id']]??0).compareTo(rank[b['id']]??0);
+ });
+ return result;
+}
+
 class StudioPalette{
  const StudioPalette(this.name,this.canvas,this.surface,this.ink,this.muted,this.line,this.accent,this.active,this.paper,this.darkCanvas,this.darkSurface,this.darkAccent,this.darkActive,this.darkPaper);
  final String name;

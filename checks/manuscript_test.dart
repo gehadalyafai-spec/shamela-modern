@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,32 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('runtime library root falls back to the compiled path',(){
+    expect(studioLibraryRoot(null,'D:/shamela'),'D:/shamela');
+    expect(studioLibraryRoot('  ','D:/shamela'),'D:/shamela');
+    expect(studioLibraryRoot(' E:/books ','D:/shamela'),'E:/books');
+  });
+  test('identical pending page loads share one request and failures are retriable',()async{
+    final pending=StudioPending<String,String>();
+    final gate=Completer<String>();var calls=0;
+    Future<String> load(){calls++;return gate.future;}
+    final a=pending.run('1-2',load),b=pending.run('1-2',load);
+    expect(identical(a,b),isTrue);expect(calls,1);expect(pending.length,1);
+    gate.complete('text');expect(await a,'text');expect(await b,'text');expect(pending.length,0);
+    await expectLater(pending.run('1-3',()=>Future<String>.error(StateError('failed'))),throwsStateError);
+    expect(pending.length,0);
+    expect(await pending.run('1-3',()=>Future.value('retry')),'retry');
+  });
+  test('loaded search facets count records and preserve rank or sort by source',(){
+    final books=<int,Map<String,Object?>>{1:{'book_name':'ألف','author_name':'زيد','book_category':3},2:{'book_name':'باء','author_name':'أحمد','book_category':6}};
+    final rows=<Map<String,String>>[{'id':'1-12'},{'id':'2-1'},{'id':'1-2'}];
+    expect(studioResultBookCounts(rows),{1:2,2:1});
+    expect(studioSearchRows(rows,books).map((r)=>r['id']),['1-12','2-1','1-2']);
+    expect(studioSearchRows(rows,books,category:3,sort:'book').map((r)=>r['id']),['1-2','1-12']);
+    expect(studioSearchRows(rows,books,book:2,query:'احمد').map((r)=>r['id']),['2-1']);
+    expect(studioSearchRows(rows,books,book:2,category:3),isEmpty);
+  });
+
   test('studio preferences round trip and validate old or malformed data',(){
     final defaults=StudioPreferences.fromJson(null);
     expect(defaults.palette,'heritage');

@@ -1,1 +1,1 @@
-Shamela Studio 0.14.0 — Personalization, startup and optional session restore. Windows verification pending.
+Shamela Studio 0.15.0 — Research results and portable release candidate. Run Check-Desktop.cmd and Build-Release.cmd locally.

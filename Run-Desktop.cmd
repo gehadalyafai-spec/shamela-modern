@@ -69,6 +69,7 @@ if errorlevel 1 goto failed
 cd desktop
 call flutter pub get
 if errorlevel 1 goto failed
+if "%SHAMELA_RELEASE%"=="1" goto release
 if "%SHAMELA_CHECK_ONLY%"=="1" goto checks
 call flutter run -d windows "--dart-define=SHAMELA_ROOT=%SHAMELA_ROOT%"
 if errorlevel 1 goto failed
@@ -79,6 +80,31 @@ if errorlevel 1 goto failed
 call flutter test
 if errorlevel 1 goto failed
 echo Source analysis and manuscript tests passed.
+exit /b 0
+:release
+call flutter analyze --no-fatal-infos
+if errorlevel 1 goto failed
+call flutter test
+if errorlevel 1 goto failed
+call flutter build windows --release "--dart-define=SHAMELA_ROOT=%SHAMELA_ROOT%"
+if errorlevel 1 goto failed
+set "SHAMELA_BUILD_DIR=build\windows\x64\runner\Release"
+if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=build\windows\runner\Release"
+if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
+if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
+if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.15.0-%RANDOM%-%RANDOM%"
+if exist "%SHAMELA_DIST%" goto failed
+mkdir "%SHAMELA_DIST%"
+if errorlevel 1 goto failed
+xcopy "%SHAMELA_BUILD_DIR%\*" "%SHAMELA_DIST%\" /E /I /Y /Q >nul
+if errorlevel 1 goto failed
+copy /Y "%~dp0Launch-Studio.cmd" "%SHAMELA_DIST%\Launch-Studio.cmd" >nul
+if errorlevel 1 goto failed
+copy /Y "%~dp0PORTABLE-README.txt" "%SHAMELA_DIST%\PORTABLE-README.txt" >nul
+if errorlevel 1 goto failed
+echo Portable release built in "%SHAMELA_DIST%"
+echo Keep all DLLs and the data folder next to the EXE. Original books are not included.
 exit /b 0
 :failed
 echo Build or launch failed. Copy the terminal error and send it for diagnosis.

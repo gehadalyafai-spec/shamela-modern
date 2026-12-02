@@ -17,3 +17,5 @@
 .idea/
 *.class
 !bridge/PageReader.class
+
+/dist/

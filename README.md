@@ -147,3 +147,10 @@ Design follow-up: custom compact top-centered command palette with book/action t
 - Startup shows actual initialization stages, failure details and copy diagnostics. Motion option controls theme and shelf transitions. No native window acrylic, no new dependencies, no original library DB writes or GitHub Actions. Added preference round-trip test (21 authored tests). Static review only; Windows analyzer and tests pending.
 
 Follow-up: full-screen project dashboard with searchable project directory, real counts for saved quotes, manuscript blocks, headings and distinct references, tabs for project quotes, saved draft structure and references. Existing export, edit, source jump, project deletion and unlink behavior preserved. A closed recent tab is never resumed; fallback is the last remaining open tab. Narrow layouts have directory/details navigation.
+
+## 0.15.0 — Research results, page requests and portable release
+- Results now include loaded-book facets, category counts computed in one pass, source and author sorting, elapsed request time and TXT export of filtered loaded excerpts with original index IDs. Counts and export are explicitly limited to loaded rows, not all index matches. Original Lucene matching and 500-row cap unchanged. Export never overwrites an existing file.
+- Concurrent reads of the same page share a single pending request. Existing 60-page LRU retained; diagnostic counters report cache hits, engine reads and shared requests. No unmeasured speed-up claim.
+- Runtime SHAMELA_ROOT environment override supported alongside the compile-time fallback. Three additional tests (24 authored). Windows analysis, tests and release build remain local verification steps.
+
+Portable release: `Build-Release.cmd` reuses the checked desktop scaffold, runs analyzer and all tests, builds Windows release, verifies executable/DLL/assets and copies the full runtime to a new ignored `dist` folder. `Launch-Studio.cmd` accepts an alternate existing Shamela root. No installer, signing, original books or Actions. Native Windows visual effects and executable icon not changed. Do not present as a validated production release until locally tested.
