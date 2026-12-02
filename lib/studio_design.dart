@@ -61,9 +61,9 @@ const studioPalettes=<String,StudioPalette>{
  'sand':StudioPalette('الورق والمخطوط',Color(0xffeee8dc),Color(0xfffbf6ec),Color(0xff3b3026),Color(0xff756858),Color(0xffded1bc),Color(0xff805e37),Color(0xffeee0cb),Color(0xfff7eedc),Color(0xff211d19),Color(0xff2b2520),Color(0xffe1bf88),Color(0xff483a2b),Color(0xff302820)),
 };
 class StudioPreferences{
- const StudioPreferences({this.palette='heritage',this.motion=true,this.dense=false,this.restoreSession=false,this.railCollapsed=false,this.catalogWidth=360,this.readerMeasure=780,this.inspector=false,this.headings=true,this.tabs=const []});
+ const StudioPreferences({this.palette='heritage',this.motion=true,this.dense=false,this.restoreSession=false,this.railCollapsed=false,this.catalogWidth=360,this.readerMeasure=780,this.readerFillWidth=false,this.inspector=false,this.headings=true,this.tabs=const []});
  final String palette;
- final bool motion,dense,restoreSession,railCollapsed,inspector,headings;
+ final bool motion,dense,restoreSession,railCollapsed,inspector,headings,readerFillWidth;
  final double catalogWidth,readerMeasure;
  final List<int> tabs;
  factory StudioPreferences.fromJson(Object? raw){
@@ -72,9 +72,9 @@ class StudioPreferences{
      final value=data[key];return value is num&&value.isFinite?value.clamp(low,high).toDouble():fallback;
    }
    final name=str(data['palette']),items=data['tabs'];
-   return StudioPreferences(palette:studioPalettes.containsKey(name)?name:'heritage',motion:data['motion']!=false,dense:data['dense']==true,restoreSession:data['restoreSession']==true,railCollapsed:data['railCollapsed']==true,catalogWidth:number('catalogWidth',360,260,680),readerMeasure:number('readerMeasure',780,600,1100),inspector:data['inspector']==true,headings:data['headings']!=false,tabs:items is List?items.whereType<int>().where((id)=>id>0).toSet().take(60).toList():const []);
+   return StudioPreferences(palette:studioPalettes.containsKey(name)?name:'heritage',motion:data['motion']!=false,dense:data['dense']==true,restoreSession:data['restoreSession']==true,railCollapsed:data['railCollapsed']==true,catalogWidth:number('catalogWidth',360,260,680),readerMeasure:number('readerMeasure',780,600,1100),readerFillWidth:data['readerFillWidth']==true,inspector:data['inspector']==true,headings:data['headings']!=false,tabs:items is List?items.whereType<int>().where((id)=>id>0).toSet().take(60).toList():const []);
  }
- Map<String,Object?> toJson()=>{'palette':palette,'motion':motion,'dense':dense,'restoreSession':restoreSession,'railCollapsed':railCollapsed,'catalogWidth':catalogWidth,'readerMeasure':readerMeasure,'inspector':inspector,'headings':headings,'tabs':tabs};
+ Map<String,Object?> toJson()=>{'palette':palette,'motion':motion,'dense':dense,'restoreSession':restoreSession,'railCollapsed':railCollapsed,'catalogWidth':catalogWidth,'readerMeasure':readerMeasure,'readerFillWidth':readerFillWidth,'inspector':inspector,'headings':headings,'tabs':tabs};
 }
 
 // Identity comes from the original primary-author ID, never a display-name guess.
@@ -240,7 +240,7 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
  }
 }
 extension StudioDesign on _LibraryScreenState{
- Map<String,Object?> get studioPreferences=>StudioPreferences(palette:studioPaletteId,motion:studioMotion,dense:studioDense,restoreSession:restoreSession,railCollapsed:railCollapsed,catalogWidth:studioCatalogWidth,readerMeasure:readerMeasure,inspector:readerInspector,headings:formatHeadings,tabs:tabs.take(60).toList()).toJson();
+ Map<String,Object?> get studioPreferences=>StudioPreferences(palette:studioPaletteId,motion:studioMotion,dense:studioDense,restoreSession:restoreSession,railCollapsed:railCollapsed,catalogWidth:studioCatalogWidth,readerMeasure:readerMeasure,readerFillWidth:readerFillWidth,inspector:readerInspector,headings:formatHeadings,tabs:tabs.take(60).toList()).toJson();
  Duration studioDuration(int milliseconds)=>studioMotion?Duration(milliseconds:milliseconds):Duration.zero;
  Widget studioStartup(){
    const stages=['قراءة فهرس الكتب والأقسام','العثور على محرك القراءة المحلي','تجهيز محركات البحث','تحميل بيانات الباحث والأغلفة'];
@@ -266,6 +266,7 @@ extension StudioDesign on _LibraryScreenState{
  Future<void> showStudioSettings()async{
    var paletteId=studioPaletteId,dark=night,motion=studioMotion,dense=studioDense,collapse=railCollapsed,resume=restoreSession,inspector=readerInspector,headings=formatHeadings;
    var measure=readerMeasure,width=studioCatalogWidth,fontSize=size,leading=spacing;
+   var fillWidth=readerFillWidth;
    var font=readerFont,paperTone=tone;
    final result=await showDialog<bool>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final sample=studioPalettes[paletteId]!;
@@ -301,20 +302,21 @@ extension StudioDesign on _LibraryScreenState{
          ]),
          const SizedBox(height:10),Text('حجم الخط: ${fontSize.round()}'),Slider(value:fontSize,min:16,max:44,onChanged:(v)=>change(()=>fontSize=v)),
          Text('تباعد السطور: ${leading.toStringAsFixed(2)}'),Slider(value:leading,min:1.4,max:2.4,onChanged:(v)=>change(()=>leading=v)),
-         Text('عرض صفحة القراءة: ${measure.round()} بكسل'),Slider(value:measure,min:600,max:1100,onChanged:(v)=>change(()=>measure=v)),
+         toggle('ملء عرض منطقة القراءة','استغلال العرض المتاح دون إخفاء القوائم',fillWidth,(v)=>change(()=>fillWidth=v)),
+         Text('عرض الصفحة الورقية: ${measure.round()} بكسل'),Slider(value:measure,min:600,max:1100,onChanged:fillWidth?null:(v)=>change(()=>measure=v)),
          toggle('لوحة المصدر','الفهرس والحواشي والفوائد على الشاشات الواسعة',inspector,(v)=>change(()=>inspector=v)),
          toggle('تمييز عناوين المصدر','إبراز العناوين المعروفة من النص الأصلي',headings,(v)=>change(()=>headings=v)),
        ]))))),
        Divider(height:1,color:line),
        Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:8,runSpacing:8,children:[
-         OutlinedButton(onPressed:()=>change((){paletteId='heritage';dark=false;motion=true;dense=false;collapse=false;resume=false;inspector=false;headings=true;measure=780;width=360;fontSize=24;leading=1.85;font='Traditional Arabic';paperTone=0;}),child:const Text('استعادة الافتراضي')),
+         OutlinedButton(onPressed:()=>change((){paletteId='heritage';dark=false;motion=true;dense=false;collapse=false;resume=false;inspector=false;headings=true;fillWidth=false;measure=780;width=360;fontSize=24;leading=1.85;font='Traditional Arabic';paperTone=0;}),child:const Text('استعادة الافتراضي')),
          TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),
          FilledButton.icon(onPressed:()=>Navigator.pop(dialog,true),icon:const Icon(Icons.check),label:const Text('حفظ الإعدادات')),
        ])),
      ])));
    })));
    if(result!=true||!mounted)return;
-   setting((){studioPaletteId=paletteId;night=dark;studioMotion=motion;studioDense=dense;railCollapsed=collapse;restoreSession=resume;readerInspector=inspector;formatHeadings=headings;readerMeasure=measure;studioCatalogWidth=width;size=fontSize;spacing=leading;readerFont=font;tone=paperTone;});
+   setting((){studioPaletteId=paletteId;night=dark;studioMotion=motion;studioDense=dense;railCollapsed=collapse;restoreSession=resume;readerInspector=inspector;formatHeadings=headings;readerMeasure=measure;readerFillWidth=fillWidth;studioCatalogWidth=width;size=fontSize;spacing=leading;readerFont=font;tone=paperTone;});
    notice(profileError.isEmpty?'حُفظت إعدادات مساحة العمل':profileError);
  }
 
@@ -624,7 +626,7 @@ extension StudioDesign on _LibraryScreenState{
  }
  Widget studioAlternatePage(Map<String,Object?> book){
    final ref=citation(book,pages[pos]),key='$bookId-$currentPageId';
-   return SingleChildScrollView(key:ValueKey('alternate-$key'),padding:const EdgeInsets.symmetric(horizontal:20,vertical:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerMeasure),child:Container(width:double.infinity,padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   return SingleChildScrollView(key:ValueKey('alternate-$key'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,padding:EdgeInsets.all(readerFillWidth?18:24),decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Text(ref,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:12),
      Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:active,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        Row(children:[Icon(Icons.info_outline,color:accent,size:20),const SizedBox(width:8),Expanded(child:Text('المحتوى المخزن في حقل الحواشي (foot)',style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:15)))]),
@@ -649,8 +651,9 @@ extension StudioDesign on _LibraryScreenState{
      OutlinedButton.icon(onPressed:!loading&&pages.isNotEmpty&&researchReady?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
      OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),
      OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
+     Tooltip(message:readerFillWidth?'العودة إلى عرض الصفحة الورقية':'ملء العرض المتاح مع إبقاء القوائم',child:OutlinedButton.icon(style:readerFillWidth?OutlinedButton.styleFrom(backgroundColor:active,foregroundColor:ink):null,onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz,size:19),label:Text(readerFillWidth?'عرض ورقي':'العرض الكامل'))),
      PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
-       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':setting((){night=false;tone=1-tone;});break;case 'headings':setting(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;case 'narrow':setting(()=>readerMeasure=600);break;case 'normal':setting(()=>readerMeasure=780);break;case 'full':setting(()=>readerMeasure=1100);break;default:setting(()=>readerFont=v);}
+       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':setting((){night=false;tone=1-tone;});break;case 'headings':setting(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;case 'narrow':setting((){readerFillWidth=false;readerMeasure=600;});break;case 'normal':setting((){readerFillWidth=false;readerMeasure=780;});break;case 'full':setting((){readerFillWidth=false;readerMeasure=1100;});break;case 'fill':setting(()=>readerFillWidth=true);break;default:setting(()=>readerFont=v);}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'plus',child:Text('تكبير الخط · ${size.toInt()}')),
        const PopupMenuItem(value:'minus',child:Text('تصغير الخط')),
@@ -658,6 +661,7 @@ extension StudioDesign on _LibraryScreenState{
        for(final font in ['Traditional Arabic','Arial','Tahoma'])PopupMenuItem(value:font,child:Text(font)),
        const PopupMenuDivider(),const PopupMenuItem(value:'compact',child:Text('تباعد متقارب')),const PopupMenuItem(value:'medium',child:Text('تباعد متوسط')),const PopupMenuItem(value:'wide',child:Text('تباعد واسع')),
        const PopupMenuItem(value:'narrow',child:Text('عرض النص: ضيق')),const PopupMenuItem(value:'normal',child:Text('عرض النص: متوسط')),const PopupMenuItem(value:'full',child:Text('عرض النص: واسع')),
+       CheckedPopupMenuItem(value:'fill',checked:readerFillWidth,child:const Text('ملء عرض منطقة القراءة')),
        const PopupMenuItem(value:'paper',child:Text('الورقي / الأبيض')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.text_fields,size:18),SizedBox(width:5),Text('القراءة')]))),
      PopupMenuButton<String>(tooltip:'أدوات الكتاب',onSelected:(v){

@@ -25,6 +25,15 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reader full-width preference persists independently of paper measure',(){
+    expect(StudioPreferences.fromJson(null).readerFillWidth,isFalse);
+    final prefs=StudioPreferences.fromJson({'readerFillWidth':true,'readerMeasure':780});
+    expect(prefs.readerFillWidth,isTrue);
+    expect(prefs.readerMeasure,780);
+    expect(StudioPreferences.fromJson(prefs.toJson()).readerFillWidth,isTrue);
+    expect(StudioPreferences.fromJson({'readerFillWidth':'true'}).readerFillWidth,isFalse);
+  });
+
   test('alternate stored foot text requires one exact matching document',(){
     final result=<String,dynamic>{'count':1,'rows':[{'id':'30100-1','body':'','foot':'<p>نص متاح</p>'}]};
     expect(studioExactStoredFoot(result,'30100-1'),'نص متاح');
