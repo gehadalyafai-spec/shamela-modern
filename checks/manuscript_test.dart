@@ -25,6 +25,15 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('alternate stored foot text requires one exact matching document',(){
+    final result=<String,dynamic>{'count':1,'rows':[{'id':'30100-1','body':'','foot':'<p>نص متاح</p>'}]};
+    expect(studioExactStoredFoot(result,'30100-1'),'نص متاح');
+    expect(()=>studioExactStoredFoot(result,'30100-2'),throwsFormatException);
+    expect(()=>studioExactStoredFoot({...result,'count':2},'30100-1'),throwsFormatException);
+    expect(()=>studioExactStoredFoot({...result,'rows':[]},'30100-1'),throwsFormatException);
+    expect(studioExactStoredFoot({'count':1,'rows':[{'id':'30100-1','foot':''}]},'30100-1'),'');
+  });
+
   test('missing page body is distinguished from other engine errors',(){
     expect(studioMissingBody('java.io.IOException: Missing body'),isTrue);
     expect(studioMissingBody('SHAMELA_NO_BODY 30100-1 body=missing foot=0'),isTrue);

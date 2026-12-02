@@ -1,1 +1,1 @@
-Shamela Studio 0.15.1 — Missing-page diagnostics and direct legacy groups. Windows verification pending.
+Shamela Studio 0.15.2 — Labeled alternate reading for foot-only documents. Windows verification pending.

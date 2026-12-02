@@ -12,6 +12,16 @@ class StudioPending<K,V>{
    _pending[key]=future;return future;
  }
 }
+String studioExactStoredFoot(Map<String,dynamic> result,String key){
+ if(!RegExp(r'^\d+-\d+$').hasMatch(key))throw const FormatException('Invalid page ID');
+ final rows=result['rows'];
+ if(result['count']!=1||rows is! List||rows.length!=1)throw const FormatException('Expected exactly one stored page');
+ final row=rows.single;
+ if(row is! Map||row['id']!=key)throw const FormatException('Stored page ID mismatch');
+ final foot=row['foot'];
+ if(foot is! String)throw const FormatException('Stored foot field is invalid');
+ return parseReaderPage(foot).text;
+}
 bool studioMissingBody(String message)=>message.contains('SHAMELA_NO_BODY')||message.contains('java.io.IOException: Missing body');
 int? studioResultBookId(String id)=>int.tryParse(id.split('-').first);
 Map<int,int> studioResultBookCounts(List<Map<String,String>> rows){
@@ -597,6 +607,7 @@ extension StudioDesign on _LibraryScreenState{
  Widget studioPageProblem(){
    final missing=studioMissingBody(error);
    final book=selected;
+   if(missing&&alternatePageText.isNotEmpty&&book!=null&&pages.isNotEmpty)return studioAlternatePage(book);
    return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Icon(missing?Icons.article_outlined:Icons.error_outline,size:44,color:muted),const SizedBox(height:12),
      Text(missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
@@ -608,8 +619,27 @@ extension StudioDesign on _LibraryScreenState{
        if(book!=null)OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:18),label:const Text('النسخة المصورة')),
        if(pos+1<pages.length)OutlinedButton.icon(onPressed:()=>loadPage(pos+1),icon:const Icon(Icons.chevron_left),label:const Text('الصفحة التالية')),
      ]),
-     const SizedBox(height:12),ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12)),TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:error)),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ الخطأ'))]),
+     const SizedBox(height:12),ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(alternatePageError.isEmpty?error:'$error\nتعذر قراءة الحقل الآخر: $alternatePageError',style:TextStyle(color:muted,fontSize:12)),TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:error)),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ الخطأ'))]),
    ]))));
+ }
+ Widget studioAlternatePage(Map<String,Object?> book){
+   final ref=citation(book,pages[pos]),key='$bookId-$currentPageId';
+   return SingleChildScrollView(key:ValueKey('alternate-$key'),padding:const EdgeInsets.symmetric(horizontal:20,vertical:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerMeasure),child:Container(width:double.infinity,padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Text(ref,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:12),
+     Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:active,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Row(children:[Icon(Icons.info_outline,color:accent,size:20),const SizedBox(width:8),Expanded(child:Text('المحتوى المخزن في حقل الحواشي (foot)',style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:15)))]),
+       const SizedBox(height:7),Text('حقل المتن غير موجود في هذا الموضع. نعرض هنا النص المتاح من الوثيقة نفسها، دون اعتباره متن الكتاب أو دمجه معه. قارن بالنسخة الأصلية للتحقق من دلالته.',style:TextStyle(color:ink,fontSize:12,height:1.6)),
+     ])),
+     const SizedBox(height:20),
+     SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:ink,fontFamily:readerFont,fontSize:size,height:spacing)),textAlign:TextAlign.start),
+     const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key · الحقل: foot',style:TextStyle(color:muted,fontSize:12)),
+     const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[
+       OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'[المحتوى المخزن في حقل foot؛ المتن غير متاح]\n$alternatePageText\n\n$ref\nمعرف الموضع: $key')),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ مع بيان الحقل')),
+       OutlinedButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:17),label:const Text('فحص الموضع')),
+       OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:17),label:const Text('النسخة المصورة')),
+     ]),
+     ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12))]),
+   ])))));
  }
  Widget studioReaderTools(){
    final available=!loading&&body.isNotEmpty;

@@ -41,7 +41,8 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
  List<Map<String,Object?>> books=[], categories=[], pages=[];
  Map<String,Object?>? selected;
- String query='', body='', error='', startup=''; int? category; int pos=0, ticket=0; bool loading=false, night=false; double size=24;
+ String query='', body='', error='', startup='';
+ String alternatePageText='',alternatePageError=''; int? category; int pos=0, ticket=0; bool loading=false, night=false; double size=24;
  String? java, jars; Directory? bridge;
  bool home=true, focus=false, showLibrary=true, ready=false;
  bool studioBrowsing=false,railCollapsed=false,studioLegacyMode=false;
@@ -206,12 +207,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final id=b['book_id'] as int;
   final t=++ticket;
   showLibrary=false;
-  setState((){selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  setState((){selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
   try {final id=b['book_id'] as int;final folder=(id%1000).toString().padLeft(3,'0');final file=path('database\\book\\$folder\\$id.db');final exists=await File(file).exists();if(!mounted||t!=ticket)return;setState(()=>localFileStatus[id]=exists);if(!exists)throw Exception('ملف هذا الكتاب غير موجود محليًا. حدّث الكتب أو نزّل الكتاب من برنامج الشاملة الرسمي ثم أعد تشغيل البرنامج.');final db=sqlite3.open(file,mode:OpenMode.readOnly);List<Map<String,Object?>> rows;List<Map<String,Object?>> headings=[];try{rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();try{headings=db.select('SELECT id,page,parent FROM title ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();}catch(_){} }finally{db.dispose();}if(!mounted||t!=ticket)return;setState((){pages=rows;tocRows=headings;});if(rows.isEmpty)throw Exception('لا توجد صفحات محلية');final wanted=targetPage??pageRefs[id];final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');await loadPage(ix>=0?ix:0);}catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
  }
  Future<void> loadPage(int index) async {
-  if(index<0||index>=pages.length)return;final t=++ticket;final id='${selected!['book_id']}-${pages[index]['id']}';setState((){selectedQuote='';pos=index;loading=true;error='';body='';});
-  try{if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');final text=await readPageText(id);if(mounted&&t==ticket)setState((){body=text;positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();});if(mounted&&t==ticket)persist();}catch(e){if(mounted&&t==ticket)setState(()=>error='$e');}finally{if(mounted&&t==ticket)setState(()=>loading=false);}
+  if(index<0||index>=pages.length||selected==null)return;
+  final t=++ticket,id='${selected!['book_id']}-${pages[index]['id']}';
+  setState((){selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
+  try{
+    if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
+    final text=await readPageText(id);
+    if(mounted&&t==ticket)setState((){body=text;positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();});
+    if(mounted&&t==ticket)persist();
+  }catch(e){
+    if(!mounted||t!=ticket)return;
+    final failure='$e';
+    String alternate='',alternateError='';
+    if(studioMissingBody(failure)&&researchReady){
+      try{
+        alternate=await readStoredFoot(id);
+      }catch(ex){alternateError='$ex';}
+    }
+    if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
+  }finally{if(mounted&&t==ticket)setState(()=>loading=false);}
  }
  @override void dispose(){searchController.dispose();coverDatabase?.dispose();coverCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 

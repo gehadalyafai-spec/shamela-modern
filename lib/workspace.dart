@@ -41,6 +41,12 @@ extension ResearchWorkspace on _LibraryScreenState {
       return parsed.text;
     }catch(_){proc.kill();rethrow;}
   }
+  // Only the same uniquely matched stored document may provide alternate text.
+  // Never merge it into the original body, page cache, or citation snapshots.
+  Future<String> readStoredFoot(String key)async{
+    final result=await research('page','page',key,'',1);
+    return studioExactStoredFoot(result,key);
+  }
   Future<void> inspectReaderPage()async{
     final book=selected,pg=currentPageId;
     if(book==null||pg==null||bridge==null||java==null||jars==null)return;
