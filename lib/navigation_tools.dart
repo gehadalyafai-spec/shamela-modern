@@ -65,7 +65,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'مقارنة كتابين',hint:'المقارنة',icon:Icons.compare_arrows,run:showComparison),
      (label:'سجل مواضع القراءة',hint:'Ctrl+Shift+H',icon:Icons.history,run:showReadingTrail),
      (label:'فهرس المؤلفين',hint:'المشايخ',icon:Icons.people_outline,run:showAuthorIndex),
-     (label:'تصنيفات الشاملة القديمة',hint:'الأقسام',icon:Icons.account_tree_outlined,run:showLegacyCatalog),
+     (label:'مجموعات الشاملة القديمة',hint:'الأقسام والترتيب الأصلي، بتجميعات موضحة',icon:Icons.account_tree_outlined,run:showLegacyCatalog),
      (label:'فحص اكتمال المكتبة',hint:'الكتب المفقودة',icon:Icons.fact_check_outlined,run:showLibraryAudit),
      (label:'نسخة احتياطية',hint:'حفظ البيانات',icon:Icons.backup_outlined,run:backupResearch),
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
@@ -138,7 +138,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.15.0',
+     'Shamela Studio 0.15.1',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

@@ -25,6 +25,13 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('missing page body is distinguished from other engine errors',(){
+    expect(studioMissingBody('java.io.IOException: Missing body'),isTrue);
+    expect(studioMissingBody('SHAMELA_NO_BODY 30100-1 body=missing foot=0'),isTrue);
+    expect(studioMissingBody('Expected one exact document, got 0'),isFalse);
+    expect(studioMissingBody('Java vector incubator warning'),isFalse);
+  });
+
   test('runtime library root falls back to the compiled path',(){
     expect(studioLibraryRoot(null,'D:/shamela'),'D:/shamela');
     expect(studioLibraryRoot('  ','D:/shamela'),'D:/shamela');

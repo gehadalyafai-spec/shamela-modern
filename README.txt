@@ -1,1 +1,1 @@
-Shamela Studio 0.15.0 — Research results and portable release candidate. Run Check-Desktop.cmd and Build-Release.cmd locally.
+Shamela Studio 0.15.1 — Missing-page diagnostics and direct legacy groups. Windows verification pending.

@@ -12,6 +12,7 @@ class StudioPending<K,V>{
    _pending[key]=future;return future;
  }
 }
+bool studioMissingBody(String message)=>message.contains('SHAMELA_NO_BODY')||message.contains('java.io.IOException: Missing body');
 int? studioResultBookId(String id)=>int.tryParse(id.split('-').first);
 Map<int,int> studioResultBookCounts(List<Map<String,String>> rows){
  final counts=<int,int>{};
@@ -379,18 +380,23 @@ extension StudioDesign on _LibraryScreenState{
        const SizedBox(height:12),
        if(compact)...[
          studioNav('الأقسام العلمية',Icons.account_tree_outlined,ready?()=>browseCollection(null):null,compact:true),
+         studioNav('مجموعات الشاملة القديمة',Icons.folder_copy_outlined,ready?showLegacyCatalog:null,compact:true),
          studioNav('القرآن والتفسير',Icons.menu_book_outlined,ready?()=>showScienceHub('quran'):null,compact:true),
          studioNav('الحديث وعلومه',Icons.hub_outlined,ready?()=>showScienceHub('hadith'):null,compact:true),
          studioNav('جميع الأدوات',Icons.apps,ready?showCommandPalette:null,compact:true),
        ]else...[
          Padding(padding:const EdgeInsets.all(9),child:Text('العلوم والمصادر',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
-         for(final entry in groups.entries)...[
+         Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:5),child:SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('الحديثة')),ButtonSegment(value:true,label:Text('القديمة'))],selected:{studioLegacyMode},showSelectedIcon:false,onSelectionChanged:(v)=>refreshState(()=>studioLegacyMode=v.first))),
+         if(studioLegacyMode)...[
+           Padding(padding:const EdgeInsets.all(8),child:Text('أسماء المجموعات في الشاملة القديمة؛ العضوية بحسب الفهرس الحالي، وبعضها تقريبي أو غير متاح.',style:TextStyle(color:muted,fontSize:10,height:1.4))),
+           for(final g in _legacyGroups)studioNav(g.name,g.available?Icons.folder_outlined:Icons.info_outline,g.available?()=>browseCollection(g.id):()=>showLegacyCatalog(),selected:!home&&studioBrowsing&&category==g.id,detail:g.available?studioNumber(studioLegacyCounts[g.id]??0):'؟'),
+         ]else for(final entry in groups.entries)...[
            studioNav(entry.key,expandedStudioGroups.contains(entry.key)?Icons.expand_more:Icons.chevron_left,()=>refreshState((){if(!expandedStudioGroups.remove(entry.key))expandedStudioGroups.add(entry.key);}),detail:studioNumber(entry.value.fold<int>(0,(a,b)=>a+b.count))),
            if(expandedStudioGroups.contains(entry.key))for(final o in entry.value)Padding(padding:const EdgeInsetsDirectional.only(start:14),child:studioNav(o.label,Icons.folder_outlined,()=>browseCollection(o.id),selected:!home&&studioBrowsing&&category==o.id,detail:studioNumber(o.count))),
          ],
          const Divider(),
          studioNav('المحاضرات المفرغة',Icons.record_voice_over_outlined,ready?()=>browseCollection(_LibraryScreenState.lecturesId):null,detail:studioNumber(lectureCount)),
-         studioNav('التصنيفات القديمة',Icons.account_tree_outlined,ready?showLegacyCatalog:null),
+         studioNav('دليل المجموعات القديمة',Icons.account_tree_outlined,ready?showLegacyCatalog:null),
          studioNav('فهرس الآيات',Icons.menu_book_rounded,ready?showVerseIndex:null),
          studioNav('فهرس الأسانيد',Icons.hub_outlined,ready?showIsnadIndex:null),
          studioNav('الكتب المصورة',Icons.picture_as_pdf_outlined,ready?showScanLibrary:null),
@@ -588,12 +594,29 @@ extension StudioDesign on _LibraryScreenState{
      Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(readableText(hit['body']??''),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,color:ink))))),
    ]));
  }
+ Widget studioPageProblem(){
+   final missing=studioMissingBody(error);
+   final book=selected;
+   return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Icon(missing?Icons.article_outlined:Icons.error_outline,size:44,color:muted),const SizedBox(height:12),
+     Text(missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
+     const SizedBox(height:10),Text(missing?'تم العثور على الموضع، لكن حقل النص الأصلي مفقود أو فارغ. قد تكون صفحة خالية أو ذات حواشٍ فقط أو نصها مخزنًا بصيغة أخرى. لم نستبدلها بنص من صفحة أخرى.':'يمكنك إعادة المحاولة أو فحص بيانات الموضع، دون تغيير ملفات المكتبة.',textAlign:TextAlign.center,style:TextStyle(color:muted,height:1.7)),
+     if(book!=null&&pages.isNotEmpty)Padding(padding:const EdgeInsets.all(12),child:Text('${citation(book,pages[pos])}\nمعرف الموضع: $bookId-$currentPageId',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:13))),
+     Wrap(alignment:WrapAlignment.center,spacing:8,runSpacing:8,children:[
+       if(pages.isNotEmpty)FilledButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:18),label:const Text('فحص الصفحة والمواضع المجاورة')),
+       if(pages.isNotEmpty&&researchReady)OutlinedButton.icon(onPressed:showFootnotes,icon:const Icon(Icons.notes_outlined,size:18),label:const Text('عرض الحواشي فقط')),
+       if(book!=null)OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:18),label:const Text('النسخة المصورة')),
+       if(pos+1<pages.length)OutlinedButton.icon(onPressed:()=>loadPage(pos+1),icon:const Icon(Icons.chevron_left),label:const Text('الصفحة التالية')),
+     ]),
+     const SizedBox(height:12),ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12)),TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:error)),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ الخطأ'))]),
+   ]))));
+ }
  Widget studioReaderTools(){
    final available=!loading&&body.isNotEmpty;
    final book=selected!;
    return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),child:Wrap(spacing:7,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[
      OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:()=>openReaderPanel('toc'),icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
-     OutlinedButton.icon(onPressed:available?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
+     OutlinedButton.icon(onPressed:!loading&&pages.isNotEmpty&&researchReady?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
      OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),
      OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
      PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
@@ -608,12 +631,13 @@ extension StudioDesign on _LibraryScreenState{
        const PopupMenuItem(value:'paper',child:Text('الورقي / الأبيض')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.text_fields,size:18),SizedBox(width:5),Text('القراءة')]))),
      PopupMenuButton<String>(tooltip:'أدوات الكتاب',onSelected:(v){
-       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':openReaderPanel('foot');break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
+       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':openReaderPanel('foot');break;case 'inspect':inspectReaderPage();break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'selection',enabled:available,child:const Text('حفظ النص المحدد')),
        PopupMenuItem(value:'research',enabled:available,child:const Text('البحث عن النص المحدد')),
        PopupMenuItem(value:'printed',enabled:!loading&&pages.isNotEmpty,child:const Text('انتقال بالجزء والصفحة')),
-       PopupMenuItem(value:'foot',enabled:available,child:const Text('الحواشي')),
+       PopupMenuItem(value:'foot',enabled:!loading&&pages.isNotEmpty&&researchReady,child:const Text('الحواشي')),
+       PopupMenuItem(value:'inspect',enabled:!loading&&pages.isNotEmpty,child:const Text('فحص الصفحة')),
        PopupMenuItem(value:'find',enabled:available,child:const Text('البحث في الصفحة')),
        const PopupMenuDivider(),PopupMenuItem(value:'compare',enabled:available,child:const Text('مقارنة كتابين')),
        const PopupMenuItem(value:'details',child:Text('بيانات الكتاب')),const PopupMenuItem(value:'pdf',child:Text('النسخة المصورة')),const PopupMenuItem(value:'history',child:Text('سجل القراءة')),

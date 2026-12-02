@@ -36,7 +36,7 @@ if errorlevel 1 goto failed
 copy /Y "lib\studio_design.dart" "desktop\lib\studio_design.dart" >nul
 if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
-copy /Y "bridge\PageReader.class" "desktop\bridge\PageReader.class" >nul
+copy /Y "bridge\PageReader.class.gz.b64" "desktop\bridge\PageReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
 if errorlevel 1 goto failed

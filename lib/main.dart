@@ -44,7 +44,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  String query='', body='', error='', startup=''; int? category; int pos=0, ticket=0; bool loading=false, night=false; double size=24;
  String? java, jars; Directory? bridge;
  bool home=true, focus=false, showLibrary=true, ready=false;
- bool studioBrowsing=false,railCollapsed=false;
+ bool studioBrowsing=false,railCollapsed=false,studioLegacyMode=false;
+ late final Map<int,int> studioLegacyCounts={for(final g in _legacyGroups)g.id:books.where(g.matches).length};
  double studioCatalogWidth=360;
  bool readerInspector=false;
  String readerInspectorTab='toc';
@@ -167,7 +168,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(java==null || jars==null){await for(final item in Directory(path('app')).list(recursive:true,followLinks:false)){if(item is File){final name=item.uri.pathSegments.last.toLowerCase();if(name=='java.exe')java??=item.path;if(name=='lucene-core-10.4.0.jar')jars??=item.parent.path;}if(java!=null&&jars!=null)break;}}
    if(java==null||jars==null)throw Exception('لم يتم العثور على Java أو Lucene 10.4.0');
    refreshState(()=>startupStage=2);
-   bridge=await Directory.systemTemp.createTemp('shamela_modern_'); final data=await rootBundle.load('bridge/PageReader.class'); await File('${bridge!.path}\\PageReader.class').writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes));
+   bridge=await Directory.systemTemp.createTemp('shamela_modern_');
+   final pagePacked=await rootBundle.loadString('bridge/PageReader.class.gz.b64');
+   final pageBytes=gzip.decode(base64Decode(pagePacked.trim()));
+   if(pageBytes.length!=6567)throw const FormatException('Unexpected page helper length');
+   await File('${bridge!.path}\\PageReader.class').writeAsBytes(pageBytes);
    try {
      final packed=await rootBundle.loadString('bridge/ResearchReader.class.gz.b64');
      final bytes=gzip.decode(base64Decode(packed.trim()));
@@ -300,7 +305,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      Divider(color:line,height:1),
      Expanded(child:LayoutBuilder(builder:(ctx,box){
        final showPanel=readerInspector&&!focus&&book!=null&&box.maxWidth>=880;
-       final document=Container(color:canvas,child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(24),child:SelectableText('تعذرت قراءة الصفحة:\n$error',style:TextStyle(color:ink))):book==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+       final document=Container(color:canvas,child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?studioPageProblem():book==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
          Icon(Icons.auto_stories_outlined,size:56,color:muted),const SizedBox(height:12),Text('مساحة القراءة',style:TextStyle(color:ink,fontSize:24,fontWeight:FontWeight.w600)),const SizedBox(height:8),Text('افتح كتابًا من المكتبة لبدء القراءة',style:TextStyle(color:muted)),const SizedBox(height:16),FilledButton(onPressed:()=>browseCollection(null),child:const Text('استكشف المكتبة')),
        ])):SingleChildScrollView(key:ValueKey('${book['book_id']}-$pos'),padding:const EdgeInsets.symmetric(horizontal:20,vertical:22),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerMeasure),child:Container(width:double.infinity,decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(6),boxShadow:[BoxShadow(color:Colors.black.withAlpha(night?18:9),blurRadius:16,offset:const Offset(0,4))]),padding:EdgeInsets.symmetric(horizontal:box.maxWidth<550?18:36,vertical:30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:muted,fontSize:11))]),

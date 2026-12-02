@@ -36,9 +36,41 @@ extension ResearchWorkspace on _LibraryScreenState {
       final result=await Future.wait<Object>([out,err,proc.exitCode]).timeout(const Duration(seconds:45));
       if(result[2]!=0)throw Exception(result[1]);
       final parsed=parseReaderPage((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
+      if(parsed.text.trim().isEmpty)throw StateError('SHAMELA_NO_BODY $key body=empty after markup conversion');
       if(mounted){pageCache[key]=parsed;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);}
       return parsed.text;
     }catch(_){proc.kill();rethrow;}
+  }
+  Future<void> inspectReaderPage()async{
+    final book=selected,pg=currentPageId;
+    if(book==null||pg==null||bridge==null||java==null||jars==null)return;
+    final id=book['book_id'] as int,position=pos;
+    final sample=<int>{pg,for(final page in pages.take(4))page['id'] as int,for(var i=(position-2).clamp(0,pages.length).toInt();i<pages.length&&i<=position+5;i++)pages[i]['id'] as int};
+    final title=str(book['book_name']);
+    final metadata=StringBuffer('كتاب: $title\nمعرف الكتاب: $id\nمعرف الصفحة المطلوبة: $pg\n${citation(book,pages[position])}\n');
+    try{
+      final db=sqlite3.open(bookFile(id),mode:OpenMode.readOnly);
+      try{
+        metadata.writeln('SQLite page columns: ${db.select("PRAGMA table_info(page)").map((r)=>r['name']).join(", ")}');
+        for(final page in pages.where((p)=>sample.contains(p['id'])))metadata.writeln('SQLite id=${page['id']} part=${page['part']} printed=${page['page']}');
+      }finally{db.dispose();}
+    }catch(e){metadata.writeln('SQLite inspection error: $e');}
+    Future<String> inspect()async{
+      final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),'--inspect',for(final page in sample)'$id-$page']);
+      try{
+        final values=await Future.wait<Object>([proc.stdout.transform(utf8.decoder).join(),proc.stderr.transform(utf8.decoder).join(),proc.exitCode]).timeout(const Duration(seconds:60));
+        return '$metadata\nLucene exact-ID stored field inventory:\n${values[0]}\nExit: ${values[2]}\n${values[1]}';
+      }catch(e){proc.kill();return '$metadata\nInspection failed: $e';}
+    }
+    final future=inspect();
+    await showDialog<void>(context:studioContext,builder:(dialog)=>AlertDialog(title:const Text('فحص النص المخزن للصفحات'),content:SizedBox(width:800,height:440,child:FutureBuilder<String>(future:future,builder:(ctx,snap){
+      if(snap.hasError)return SelectableText('تعذر الفحص: ${snap.error}');
+      final report=snap.data;if(report==null)return const Center(child:CircularProgressIndicator());
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Text('يعرض الفحص أسماء الحقول وأطوالها فقط، ولا يعدل الفهرس. انسخ التقرير للمراجعة.'),
+        const SizedBox(height:8),Expanded(child:SingleChildScrollView(child:SelectableText(report,textDirection:TextDirection.ltr))),TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:report)),icon:const Icon(Icons.copy),label:const Text('نسخ التقرير كاملًا')),
+      ]);
+    })),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]));
   }
   Future<Map<String,Object?>?> chooseBook(BuildContext parent)async{
     String filter='';
@@ -487,7 +519,7 @@ _LegacyGroup? legacyGroup(int? id){
 }
 extension LegacyCatalog on _LibraryScreenState {
  Future<void> showLegacyCatalog() async {
-   final totals=<int,int>{for(final g in _legacyGroups)g.id:books.where(g.matches).length};
+   final totals=studioLegacyCounts;
    String q='';
    final choice=await showDialog<int>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final shown=_legacyGroups.where((g)=>norm(g.name).contains(norm(q))).toList();
@@ -510,6 +542,6 @@ extension LegacyCatalog on _LibraryScreenState {
        TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
      ]);
    })));
-   if(choice!=null&&mounted)browseCollection(choice);
+   if(choice!=null&&mounted){refreshState(()=>studioLegacyMode=true);browseCollection(choice);}
  }
 }
