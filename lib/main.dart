@@ -431,7 +431,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      final categoryCounts=<int,int>{};
      for(final entry in bookCounts.entries){final cat=byId[entry.key]?['book_category'];if(cat is int)categoryCounts[cat]=(categoryCounts[cat]??0)+entry.value;}
      final shown=studioSearchRows(results,byId,query:resultFilter,category:resultCategory,book:resultBook,sort:resultSort);
-     final bookOptions=<StudioCategory>[for(final entry in bookCounts.entries)(id:entry.key,label:str(byId[entry.key]?['book_name']??'كتاب ${entry.key}'),count:entry.value)]..sort((a,b)=>b.count.compareTo(a.count));
+     final bookOptions=<StudioCategory>[for(final entry in bookCounts.entries)(id:entry.key,label:'${str(byId[entry.key]?['book_name']??'كتاب ${entry.key}')} — ${str(byId[entry.key]?['author_name'])} (${entry.key})',count:entry.value)]..sort((a,b)=>b.count.compareTo(a.count));
      String snippet(Map<String,String> row)=>snippets.putIfAbsent(row['id']!,()=>excerpt(readableText(row['body']??''),submittedTerm));
      Future<void> exportResults()async{
        if(exporting||busy||shown.isEmpty)return;
@@ -479,7 +479,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        if(total!=null)Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
          SizedBox(width:240,child:TextFormField(key:ValueKey('result-$generation'),initialValue:resultFilter,decoration:const InputDecoration(hintText:'تصفية بالكتاب أو المؤلف',prefixIcon:Icon(Icons.filter_list,size:17)),onChanged:(v)=>change(()=>resultFilter=v))),
          StudioCategoryMenu(label:resultCategory==null?'كل الأقسام المحمّلة':str(studioFirst(categories.where((c)=>c['category_id']==resultCategory))?['category_name']),options:[for(final c in categories)if(categoryCounts.containsKey(c['category_id']))(id:c['category_id'] as int,label:str(c['category_name']),count:categoryCounts[c['category_id']]!)],initial:resultCategory==null?{}:{resultCategory!},single:true,onApply:(v)=>change(()=>resultCategory=studioFirst(v))),
-         StudioCategoryMenu(label:resultBook==null?'كل كتب النتائج':str(byId[resultBook]?['book_name']??'كتاب $resultBook'),options:bookOptions,initial:resultBook==null?{}:{resultBook!},single:true,onApply:(v)=>change(()=>resultBook=studioFirst(v))),
+         StudioCategoryMenu(label:resultBook==null?'كل كتب النتائج':str(byId[resultBook]?['book_name']??'كتاب $resultBook'),heading:'تحديد كتاب من النتائج',hint:'ابحث عن كتاب أو مؤلف...',emptyLabel:'لا توجد كتب مطابقة',options:bookOptions,initial:resultBook==null?{}:{resultBook!},single:true,onApply:(v)=>change(()=>resultBook=studioFirst(v))),
          PopupMenuButton<String>(tooltip:'ترتيب النتائج المحمّلة',initialValue:resultSort,onSelected:(v)=>change(()=>resultSort=v),itemBuilder:(_)=>const [PopupMenuItem(value:'rank',child:Text('ترتيب محرك البحث')),PopupMenuItem(value:'book',child:Text('الكتاب ثم معرف الموضع')),PopupMenuItem(value:'author',child:Text('المؤلف ثم الكتاب'))],child:Padding(padding:const EdgeInsets.all(10),child:Icon(Icons.sort,color:accent,size:19))),
          IconButton(tooltip:'مسح تصفية النتائج',onPressed:busy?null:()=>change((){resultFilter='';resultBook=null;resultCategory=null;generation++;}),icon:const Icon(Icons.filter_alt_off_outlined,size:19)),
          OutlinedButton.icon(onPressed:busy||exporting||shown.isEmpty?null:exportResults,icon:const Icon(Icons.file_download_outlined,size:17),label:const Text('تصدير المقتطفات')),

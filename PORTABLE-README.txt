@@ -6,3 +6,6 @@ For an alternate library location, run Launch-Studio.cmd "E:\shamela" from a ter
 The default library folder is the path used when building the release (normally D:\shamela).
 Personal research data remains in the separate local application profile. Moving the app does not remove the profile.
 This is an unsigned portable release candidate; verify it locally before sharing, and do not distribute the original library with it.
+
+Optional per-user installation: run Install-Studio.cmd (or Install-Studio.cmd "E:\shamela"). It asks before copying, refuses an existing version folder, and creates a versioned Start Menu shortcut without administrator privileges. If installation fails, inspect the new folder; no existing version is overwritten.
+To remove this version, close the app, remove only its 0.15.0 folder under %LOCALAPPDATA%\Programs\ShamelaStudio and its versioned Start Menu shortcut. Do not remove the separate ShamelaModern profile or original library folder.

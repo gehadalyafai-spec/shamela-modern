@@ -9,6 +9,8 @@ if not exist "desktop\windows\CMakeLists.txt" (
   call flutter create --platforms=windows --project-name shamela_modern desktop
   if errorlevel 1 goto failed
 )
+copy /Y "branding\app_icon.ico" "desktop\windows\runner\resources\app_icon.ico" >nul
+if errorlevel 1 goto failed
 copy /Y "pubspec.yaml" "desktop\pubspec.yaml" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\main.dart" "desktop\lib\main.dart" >nul
@@ -102,6 +104,8 @@ if errorlevel 1 goto failed
 copy /Y "%~dp0Launch-Studio.cmd" "%SHAMELA_DIST%\Launch-Studio.cmd" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0PORTABLE-README.txt" "%SHAMELA_DIST%\PORTABLE-README.txt" >nul
+if errorlevel 1 goto failed
+copy /Y "%~dp0Install-Studio.cmd" "%SHAMELA_DIST%\Install-Studio.cmd" >nul
 if errorlevel 1 goto failed
 echo Portable release built in "%SHAMELA_DIST%"
 echo Keep all DLLs and the data folder next to the EXE. Original books are not included.

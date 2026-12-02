@@ -145,8 +145,8 @@ List<Map<String,Object?>> studioShelfRows(List<Map<String,Object?>> books,{requi
 // An anchored, bounded dialog route owns its filter and draft independently.
 // It captures the caller's theme and restores focus when the route closes.
 class StudioCategoryMenu extends StatefulWidget{
- const StudioCategoryMenu({super.key,required this.label,required this.options,required this.initial,required this.onApply,this.single=false});
- final String label;
+ const StudioCategoryMenu({super.key,required this.label,required this.options,required this.initial,required this.onApply,this.single=false,this.heading='تحديد الأقسام',this.hint='ابحث عن قسم...',this.emptyLabel='لا توجد أقسام مطابقة'});
+ final String label,heading,hint,emptyLabel;
  final List<StudioCategory> options;
  final Set<int> initial;
  final ValueChanged<Set<int>> onApply;
@@ -179,7 +179,7 @@ class _StudioCategoryMenuState extends State<StudioCategoryMenu>{
        final y=a==null?(maxH-height)/2:below>=height+12?a.bottom+6:above>=height+12?a.top-height-6:(maxH-height)/2;
        return Stack(children:[
          Positioned(left:x.clamp(12.0,(maxW-width-12).clamp(12.0,maxW).toDouble()).toDouble(),top:y.clamp(12.0,(maxH-height-12).clamp(12.0,maxH).toDouble()).toDouble(),width:width,height:height,
-           child:_StudioCategoryPopover(options:List<StudioCategory>.of(widget.options),initial:Set<int>.of(widget.initial),single:widget.single)),
+           child:_StudioCategoryPopover(options:List<StudioCategory>.of(widget.options),initial:Set<int>.of(widget.initial),single:widget.single,heading:widget.heading,hint:widget.hint,emptyLabel:widget.emptyLabel)),
        ]);
      })));
      if(mounted&&result!=null)widget.onApply(result);
@@ -188,7 +188,8 @@ class _StudioCategoryMenuState extends State<StudioCategoryMenu>{
  @override Widget build(BuildContext context)=>OutlinedButton.icon(key:anchorKey,onPressed:open,icon:const Icon(Icons.filter_list,size:17),label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:210),child:Text(widget.label,maxLines:1,overflow:TextOverflow.ellipsis)));
 }
 class _StudioCategoryPopover extends StatefulWidget{
- const _StudioCategoryPopover({required this.options,required this.initial,required this.single});
+ const _StudioCategoryPopover({required this.options,required this.initial,required this.single,required this.heading,required this.hint,required this.emptyLabel});
+ final String heading,hint,emptyLabel;
  final List<StudioCategory> options;
  final Set<int> initial;
  final bool single;
@@ -209,12 +210,12 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
  @override Widget build(BuildContext context){
    final theme=Theme.of(context),shown=widget.options.where((o)=>norm(o.label).contains(norm(filter.trim()))).toList();
    return Material(elevation:12,color:theme.colorScheme.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     Row(children:[Expanded(child:Text('تحديد الأقسام',style:theme.textTheme.titleSmall)),IconButton(tooltip:'إلغاء',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close,size:18),visualDensity:VisualDensity.compact)]),
-     TextField(key:const ValueKey('studio-category-filter'),autofocus:true,decoration:const InputDecoration(hintText:'ابحث عن قسم...',prefixIcon:Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
+     Row(children:[Expanded(child:Text(widget.heading,style:theme.textTheme.titleSmall)),IconButton(tooltip:'إلغاء',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close,size:18),visualDensity:VisualDensity.compact)]),
+     TextField(key:const ValueKey('studio-category-filter'),autofocus:true,decoration:InputDecoration(hintText:widget.hint,prefixIcon:const Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
      const SizedBox(height:6),
      Text('${draft.length} محدد • ${shown.length} معروض',style:theme.textTheme.bodySmall),
      const SizedBox(height:4),
-     Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد أقسام مطابقة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
+     Expanded(child:shown.isEmpty?Center(child:Text(widget.emptyLabel)):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final o=shown[i],checked=draft.contains(o.id);
        return Semantics(checked:checked,child:Material(color:checked?theme.colorScheme.secondaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(6),child:InkWell(key:ValueKey('studio-category-${o.id}'),borderRadius:BorderRadius.circular(6),onTap:()=>toggle(o.id),child:ConstrainedBox(constraints:const BoxConstraints(minHeight:42),child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),child:Row(children:[
          Icon(checked?Icons.check_box:Icons.check_box_outline_blank,size:18,color:checked?theme.colorScheme.primary:theme.colorScheme.onSurfaceVariant),
