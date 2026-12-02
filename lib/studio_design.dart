@@ -21,7 +21,8 @@ Map<int,int> studioResultBookCounts(List<Map<String,String>> rows){
 List<Map<String,String>> studioSearchRows(List<Map<String,String>> rows,Map<int,Map<String,Object?>> books,{String query='',int? category,int? book,String sort='rank'}){
  final q=norm(query.trim());
  final result=rows.where((r){
-   final id=studioResultBookId(r['id']??''),b=books[studioResultBookId(r['id']??'')];
+   final id=studioResultBookId(r['id']??'');
+   final b=books[id];
    return (book==null||id==book)&&(category==null||b?['book_category']==category)&&norm('${str(b?['book_name'])} ${str(b?['author_name'])}').contains(q);
  }).toList();
  if(sort=='rank')return result;
@@ -574,12 +575,13 @@ extension StudioDesign on _LibraryScreenState{
    final meta=book==null||pageId==null?null:pageMeta(book['book_id'] as int,pageId);
    return Container(decoration:BoxDecoration(color:canvas,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-       Text('معاينة نتيجة البحث',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.w700)),
+       Text(titles?'معاينة عنوان من الفهرس':'معاينة النص المخزن في الفهرس',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.w700)),
        const SizedBox(height:8),Text(str(book?['book_name']??'كتاب غير معروف'),style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:20)),
        Text(book==null?'معرف الموضع $hitId':citation(book,meta),style:TextStyle(color:muted,fontSize:12)),
        const SizedBox(height:12),Wrap(spacing:8,runSpacing:6,children:[
          FilledButton.icon(onPressed:busy||book==null||pageId==null?null:(){Navigator.pop(dialog);openBook(book,targetPage:pageId,searchTerm:term);},icon:const Icon(Icons.book_outlined,size:17),label:const Text('فتح القارئ')),
          OutlinedButton.icon(onPressed:busy||book==null||pageId==null?null:()=>previewHit(dialog,book,pageId,meta,term),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('الصفحة كاملة')),
+         OutlinedButton.icon(onPressed:busy?null:()=>Clipboard.setData(ClipboardData(text:'${readableText(hit['body']??'')}\n\n${str(book?['book_name']??'كتاب غير معروف')} — معرف الفهرس: ${hit['id']}')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النص المفهرس')),
        ]),
      ])),
      Divider(height:1,color:line),

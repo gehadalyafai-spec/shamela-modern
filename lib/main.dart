@@ -437,14 +437,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
        if(exporting||busy||shown.isEmpty)return;
        final snapshot=List<Map<String,String>>.of(shown);
        final termSnapshot=submittedTerm,modeSnapshot=submittedMode,scopeSnapshot=submittedBooks==null?'كل المكتبة':'${submittedBooks!.length} كتاب';
-       final countSnapshot=total;
+       final countSnapshot=total,excludedSnapshot=submittedExclude;
        final titlesSnapshot=submittedTitles;
        change(()=>exporting=true);
        try{
          final destination=await fs.getSaveLocation(suggestedName:'Shamela-search-${DateTime.now().millisecondsSinceEpoch}.txt',acceptedTypeGroups:[const fs.XTypeGroup(label:'Text UTF-8',extensions:['txt'])]);
          if(destination==null||!ctx.mounted)return;
          final target=File(destination.path);
-         final out=StringBuffer('نتائج بحث الشاملة — Shamela Studio\nالعبارة: $termSnapshot\nالنمط: $modeSnapshot\nالنطاق: $scopeSnapshot\nالمطابقات في الفهرس: $countSnapshot\nالنتائج المصدرة: ${snapshot.length} من النتائج المحمّلة بعد التصفية\nنوع النتائج: ${titlesSnapshot?'عناوين الأبواب':'صفحات'}\nالمقتطفات من الحقل المخزن؛ تحقق من المصدر الكامل قبل الاستشهاد.\n\n');
+         final out=StringBuffer('نتائج بحث الشاملة — Shamela Studio\nالعبارة: $termSnapshot\nالنمط: $modeSnapshot\nالنطاق: $scopeSnapshot\nالكلمات المستبعدة: ${excludedSnapshot.isEmpty?'لا يوجد':excludedSnapshot}\nالمطابقات في الفهرس: $countSnapshot\nالنتائج المصدرة: ${snapshot.length} من النتائج المحمّلة بعد التصفية\nنوع النتائج: ${titlesSnapshot?'عناوين الأبواب':'صفحات'}\nالمقتطفات من الحقل المخزن؛ تحقق من المصدر الكامل قبل الاستشهاد.\n\n');
          for(final row in snapshot){
            final id=row['id']!,book=byId[studioResultBookId(id)];
            out.writeln('${str(book?['book_name']??'كتاب غير معروف')} — ${str(book?['author_name'])}');
