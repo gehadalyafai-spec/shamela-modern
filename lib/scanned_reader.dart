@@ -32,7 +32,7 @@ extension ScannedBooks on _LibraryScreenState {
     final initialTextPage=bookId==id?currentPageId:pageRefs[id];
     await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ScanWorkspace(
       book:book,initialTextPage:initialTextPage,initialFile:str(binding?['file_path']),initialPdfPage:binding?['pdf_page'] as int? ?? 1,
-      registered:pdfFiles(book),loadPages:listBookPages,loadText:readPageText,reference:citation,
+      registered:pdfFiles(book),loadPages:listBookPages,loadText:readDisplayPage,reference:citation,
       remember:(file,page)=>rememberScan(id,file,page),readerFont:readerFont,readerSize:size,
     ))));
   }
@@ -65,7 +65,7 @@ class _ScanWorkspace extends StatefulWidget {
  final double readerSize;
  final List<String> registered;
  final List<Map<String,Object?>> Function(int) loadPages;
- final Future<String> Function(String) loadText;
+ final Future<StudioDisplayPage> Function(String) loadText;
  final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
  final void Function(String,int) remember;
  @override State<_ScanWorkspace> createState()=>_ScanWorkspaceState();
@@ -73,7 +73,7 @@ class _ScanWorkspace extends StatefulWidget {
 class _ScanWorkspaceState extends State<_ScanWorkspace>{
  List<Map<String,Object?>> rows=[];
  int pos=0,token=0,pdfPage=1,pdfCount=0,pdfGeneration=0;
- bool busy=false,picking=false,pdfReady=false;
+ bool busy=false,picking=false,pdfReady=false,footOnly=false;
  String body='',textError='',pdfError='',file='';
  pdfx.PdfViewerController controller=pdfx.PdfViewerController();
  @override void initState(){
@@ -94,8 +94,8 @@ class _ScanWorkspaceState extends State<_ScanWorkspace>{
    if(index<0||index>=rows.length)return;
    final t=++token;
    final key='${widget.book['book_id']}-${rows[index]['id']}';
-   setState((){pos=index;busy=true;textError='';body='';});
-   try{final value=await widget.loadText(key);if(mounted&&t==token)setState(()=>body=value);}
+   setState((){pos=index;busy=true;textError='';body='';footOnly=false;});
+   try{final value=await widget.loadText(key);if(mounted&&t==token)setState((){body=value.text;footOnly=value.footOnly;});}
    catch(e){if(mounted&&t==token)setState(()=>textError=str(e));}
    finally{if(mounted&&t==token)setState(()=>busy=false);}
  }
@@ -157,9 +157,9 @@ class _ScanWorkspaceState extends State<_ScanWorkspace>{
  Widget textPane(){
    final ref=widget.reference(widget.book,rows.isEmpty?null:rows[pos]);
    return Card(clipBehavior:Clip.antiAlias,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     ListTile(title:const Text('النص المحقق في الشاملة'),subtitle:Text(ref,maxLines:2,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'نسخ النص والمصدر',icon:const Icon(Icons.copy),onPressed:body.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:'$body\n\n$ref')))),
+     ListTile(title:Text(footOnly?'المحتوى المتاح في الفهرس':'النص المخزن في الشاملة'),subtitle:Text(ref,maxLines:2,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'نسخ النص والمصدر',icon:const Icon(Icons.copy),onPressed:body.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:'${footOnly?studioFootLabel+'\n':''}$body\n\n$ref')))),
      const Divider(height:1),
-     Expanded(child:busy?const Center(child:CircularProgressIndicator()):SingleChildScrollView(key:ValueKey(pos),padding:const EdgeInsets.all(22),child:SelectableText(textError.isNotEmpty?textError:body,style:TextStyle(fontFamily:widget.readerFont,fontSize:widget.readerSize.clamp(18,34).toDouble(),height:1.8)))),
+     Expanded(child:busy?const Center(child:CircularProgressIndicator()):SingleChildScrollView(key:ValueKey(pos),padding:const EdgeInsets.all(22),child:textError.isNotEmpty?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Text('تعذر عرض النص المخزن لهذا الموضع.'),ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(textError,style:const TextStyle(fontSize:12))])]):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[if(footOnly)const Padding(padding:EdgeInsets.only(bottom:12),child:Text(studioFootLabel)),SelectableText(body,style:TextStyle(fontFamily:widget.readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:widget.readerSize.clamp(18,34).toDouble(),height:1.8))]))),
      const Divider(height:1),
      Row(children:[TextButton(onPressed:busy||pos==0?null:()=>read(pos-1),child:const Text('السابق')),Expanded(child:TextButton(onPressed:busy||rows.isEmpty?null:jumpText,child:Text(rows.isEmpty?'—':'${pos+1} / ${rows.length}'))),TextButton(onPressed:busy||pos+1>=rows.length?null:()=>read(pos+1),child:const Text('التالي'))]),
    ]));

@@ -25,6 +25,20 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('live page protocol preserves UTF-8 and validates exact page identity',(){
+    final body=base64Encode(utf8.encode('نص عربي')),foot=base64Encode(utf8.encode('حاشية'));
+    final line='30100-3\tOK\t$body\t$foot';
+    expect(studioDecodeLivePage(line,'30100-3').body,'نص عربي');
+    expect(studioDecodeLivePage(line,'30100-3').foot,'حاشية');
+    expect(()=>studioDecodeLivePage(line,'30100-4'),throwsFormatException);
+    expect(studioDecodeLivePage('1-1\tOK\t\t','1-1').body,'');
+  });
+  test('symbol inspection preserves original text and detects private-use characters',(){
+    expect(studioSymbolReport('نص\uE001\uE001'),contains('U+E001 × 2'));
+    expect(studioSafeEnd('a😀b',2),1);
+    expect(studioSafeEnd('a😀b',3),3);
+  });
+
   test('reader full-width preference persists independently of paper measure',(){
     expect(StudioPreferences.fromJson(null).readerFillWidth,isFalse);
     final prefs=StudioPreferences.fromJson({'readerFillWidth':true,'readerMeasure':780});

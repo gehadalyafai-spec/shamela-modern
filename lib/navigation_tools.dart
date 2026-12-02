@@ -138,7 +138,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.15.3',
+     'Shamela Studio 0.15.4',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
@@ -148,6 +148,7 @@ extension DesktopNavigation on _LibraryScreenState {
      'مساعد البحث: ${researchReady?'جاهز':'غير جاهز'} • متعدد النطاق: ${scopedReady?'جاهز':'غير جاهز'}',
      'التخزين الشخصي: ${profile!=null&&profileWritable?'مفتوح':'غير متاح'}',
      'ذاكرة الصفحات: ${pageCache.length} / 60 • ذاكرة الأغلفة: ${coverCache.length} / 80',
+     'محرك القراءة المستمر: $liveReaderStatus • قراءات مستمرة: $liveReads',
      'قراءات المحرك: $pageLoads • إصابات ذاكرة الصفحات: $pageCacheHits • طلبات مشتركة: $sharedPageReads • طلبات جارية: ${pendingPages.length}',
      if(startup.isNotEmpty)'خطأ التهيئة: $startup',
      if(researchError.isNotEmpty)'خطأ البحث: $researchError',

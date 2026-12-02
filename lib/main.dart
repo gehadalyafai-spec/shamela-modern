@@ -95,6 +95,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final searchHistory=<String>[];
  final pageCache=<String,ReaderPage>{};
  final pendingPages=StudioPending<String,String>();
+ StudioLiveReader? liveReader;
+ final footOnlyCache=<String,String>{};
+ String liveReaderStatus='لم يُجهز';
+ int liveReads=0;
  int pageCacheHits=0,pageLoads=0,sharedPageReads=0;
  bool formatHeadings=true;
  bool favoritesOnly=false;
@@ -189,6 +193,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
      await File('${bridge!.path}\\ScopedReader.class').writeAsBytes(bytes);
      scopedReady=researchReady;
    }catch(e){scopedError='تعذر تجهيز البحث المتقدم: $e';}
+   try{
+     final packed=await rootBundle.loadString('bridge/LivePageReader.class.gz.b64');
+     final bytes=gzip.decode(base64Decode(packed.trim()));
+     if(bytes.length!=5156)throw const FormatException('Unexpected live reader length');
+     await File('${bridge!.path}\\LivePageReader.class').writeAsBytes(bytes);
+     liveReader=StudioLiveReader(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','LivePageReader',path(r'database\store\page')]);
+     await liveReader!.warm();
+     liveReaderStatus='متصل';
+   }catch(ex){liveReader?.close();liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';}
    refreshState(()=>startupStage=3);
    for(final b in books){byId[b['book_id'] as int]=b;}
    initCovers();
@@ -219,12 +232,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
     final text=await readPageText(id);
     if(mounted&&t==ticket)setState((){body=text;positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();});
-    if(mounted&&t==ticket)persist();
+    if(mounted&&t==ticket){persist();unawaited(prefetchReaderNeighbors(t,index));}
   }catch(e){
     if(!mounted||t!=ticket)return;
     final failure='$e';
     String alternate='',alternateError='';
-    if(studioMissingBody(failure)&&researchReady){
+    if(studioMissingBody(failure)){
       try{
         alternate=await readStoredFoot(id);
       }catch(ex){alternateError='$ex';}
@@ -232,7 +245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
   }finally{if(mounted&&t==ticket)setState(()=>loading=false);}
  }
- @override void dispose(){searchController.dispose();coverDatabase?.dispose();coverCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;
@@ -418,7 +431,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
    int source=0;int hit=-1;
    if(first.isNotEmpty){for(final m in RegExp(r'\S+').allMatches(text)){if(norm(m.group(0)!).contains(first)){hit=m.start;break;}}}
    if(hit>100)source=hit-100;
-   final end=(source+420).clamp(0,text.length).toInt();
+   final end=studioSafeEnd(text,(source+420).clamp(0,text.length).toInt());
+   if(source>0&&source<text.length&&text.codeUnitAt(source)>=0xDC00&&text.codeUnitAt(source)<=0xDFFF)source--;
    return '${source>0?'… ':''}${text.substring(source,end)}${end<text.length?' …':''}';
  }
  Future<void> textSearch({bool inBook=false,Set<int>? initialBooks,String initialTerm='',String initialMode='phrase'}) async {
@@ -527,7 +541,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                Text(book==null?'كتاب غير معروف (${parts.first})':str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontWeight:FontWeight.w700,color:ink)),
                Text(str(book?['author_name']),style:TextStyle(fontSize:12,color:muted)),
                const SizedBox(height:7),
-               Text.rich(marked(snippet(r),submittedTerm,TextStyle(fontSize:14,height:1.65,color:ink)),maxLines:wide?3:5,overflow:TextOverflow.ellipsis),
+               Text.rich(marked(snippet(r),submittedTerm,TextStyle(fontSize:14,height:1.65,color:ink,fontFamilyFallback:studioArabicFallbacks)),maxLines:wide?3:5,overflow:TextOverflow.ellipsis),
              ])),
              if(!wide&&book!=null)IconButton(tooltip:'معاينة المصدر',onPressed:busy?null:(){final pageId=submittedTitles?titlePageId(int.parse(parts.first),int.parse(parts.last)):int.parse(parts.last);if(pageId!=null)previewHit(dialog,book,pageId,pageMeta(book['book_id'] as int,pageId),submittedTerm);},icon:const Icon(Icons.visibility_outlined,size:19))else Icon(Icons.chevron_left,color:muted,size:18),
            ]))));

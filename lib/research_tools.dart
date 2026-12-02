@@ -71,13 +71,13 @@ extension ResearchTools on _LibraryScreenState {
     if(ok==true&&mounted)setting((){item['title']=title.trim();item['note']=note.trim();});
   }
   Future<void> previewHit(BuildContext parent,Map<String,Object?> book,int pageId,Map<String,Object?>? meta,String term)async{
-    final future=readPageText('${book['book_id']}-$pageId'),ref=citation(book,meta);
-    await showDialog<void>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:FutureBuilder<String>(future:future,builder:(ctx,snap){
-      final text=snap.data??'';
+    final future=readDisplayPage('${book['book_id']}-$pageId'),ref=citation(book,meta);
+    await showDialog<void>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:FutureBuilder<StudioDisplayPage>(future:future,builder:(ctx,snap){
+      final text=snap.data?.text??'',footOnly=snap.data?.footOnly??false;
       return AlertDialog(title:Text(str(book['book_name'])),content:SizedBox(width:780,height:470,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(ref),const Divider(),
-        Expanded(child:snap.hasError?SingleChildScrollView(child:SelectableText(str(snap.error))):!snap.hasData?const Center(child:CircularProgressIndicator()):SingleChildScrollView(child:SelectableText.rich(marked(text,term,TextStyle(fontSize:size,fontFamily:readerFont,height:spacing))))),
-      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('العودة للنتائج')),TextButton(onPressed:text.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:'$text\n\n$ref')),child:const Text('نسخ الصفحة مع المصدر')),FilledButton(onPressed:text.isEmpty?null:()=>saveCaptured(book,pageId,text,ref,ctx),child:const Text('حفظ الصفحة'))]);
+        Text(ref),if(footOnly)const Text(studioFootLabel),const Divider(),
+        Expanded(child:snap.hasError?SingleChildScrollView(child:SelectableText(str(snap.error))):!snap.hasData?const Center(child:CircularProgressIndicator()):SingleChildScrollView(child:SelectableText.rich(marked(text,term,TextStyle(fontSize:size,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,height:spacing))))),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('العودة للنتائج')),TextButton(onPressed:text.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:'${footOnly?studioFootLabel+'\n':''}$text\n\n$ref')),child:const Text('نسخ الصفحة مع المصدر')),FilledButton(onPressed:text.isEmpty||footOnly?null:()=>saveCaptured(book,pageId,text,ref,ctx),child:const Text('حفظ الصفحة'))]);
     })));
   }
   Future<void> detailedBook(Map<String,Object?> book)async{

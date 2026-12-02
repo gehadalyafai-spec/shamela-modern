@@ -54,7 +54,7 @@ ReaderPage parseReaderPage(String source){
 
 extension ReaderEnhancements on _LibraryScreenState{
  TextSpan formattedReaderText(){
-   final style=TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont);
+   final style=TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks);
    final text=body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body;
    final cached=pageCache['$bookId-$currentPageId'];
    if(!formatHeadings||cached==null||cached.text!=body||cached.headings.isEmpty)return marked(text,highlight,style);

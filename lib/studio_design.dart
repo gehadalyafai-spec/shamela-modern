@@ -23,6 +23,66 @@ String studioExactStoredFoot(Map<String,dynamic> result,String key){
  return parseReaderPage(foot).text;
 }
 bool studioMissingBody(String message)=>message.contains('SHAMELA_NO_BODY')||message.contains('java.io.IOException: Missing body');
+typedef StudioDisplayPage=({String text,bool footOnly});
+const studioFootLabel='المحتوى من حقل foot للموضع نفسه؛ المتن غير متاح.';
+const studioArabicFallbacks=['Arabic Typesetting','Traditional Arabic','Arial','Tahoma','Segoe UI Symbol'];
+int studioSafeEnd(String text,int end){
+ if(end>0&&end<text.length&&text.codeUnitAt(end)>=0xDC00&&text.codeUnitAt(end)<=0xDFFF)return end-1;
+ return end;
+}
+({String body,String foot}) studioDecodeLivePage(String line,String id){
+ final fields=line.split('\t');
+ if(fields.length!=4||fields[0]!=id||fields[1]!='OK')throw const FormatException('Invalid exact-page response');
+ return (body:utf8.decode(base64Decode(fields[2])),foot:utf8.decode(base64Decode(fields[3])));
+}
+class StudioLiveReader{
+ StudioLiveReader(this.executable,this.arguments);
+ final String executable;
+ final List<String> arguments;
+ Process? _process;
+ StreamIterator<String>? _lines;
+ Future<void> _tail=Future<void>.value();
+ bool _closed=false;
+ Future<void> warm()async{
+   if(_closed)throw StateError('Reader closed');
+   if(_process!=null)return;
+   final proc=await Process.start(executable,arguments);
+   if(_closed){proc.kill();throw StateError('Reader closed');}
+   _process=proc;
+   proc.stderr.listen((_) {},onError:(Object _) {});
+   unawaited(proc.exitCode.then<void>((_){}));
+   final lines=StreamIterator(proc.stdout.transform(utf8.decoder).transform(const LineSplitter()));
+   _lines=lines;
+   if(!await lines.moveNext().timeout(const Duration(seconds:30))||lines.current!='READY')throw StateError('Live reader did not initialize');
+ }
+ Future<({String body,String foot})> read(String id){
+   final next=_tail.then((_)async{
+     if(_closed)throw StateError('Reader closed');
+     await warm();
+     final proc=_process!,lines=_lines!;
+     proc.stdin.writeln(id);
+     await proc.stdin.flush();
+     if(!await lines.moveNext().timeout(const Duration(seconds:15)))throw StateError('Live reader ended');
+     return studioDecodeLivePage(lines.current,id);
+   });
+   _tail=next.then<void>((_) {},onError:(Object _,StackTrace __){close();});
+   return next;
+ }
+ void close(){
+   _closed=true;
+   _process?.kill();
+   final lines=_lines;
+   if(lines!=null)unawaited(lines.cancel().catchError((Object _){}));
+   _lines=null;_process=null;
+ }
+}
+String studioSymbolReport(String text){
+ final counts=<int,int>{};
+ for(final cp in text.runes){
+   if((cp>=0xE000&&cp<=0xF8FF)||(cp>=0xF0000&&cp<=0xFFFFD)||(cp>=0x100000&&cp<=0x10FFFD)||cp==0xFFFD||(cp>=0x202A&&cp<=0x202E)||(cp>=0x2066&&cp<=0x2069)||(cp>=0xFB50&&cp<=0xFDFF)||(cp>=0xFE70&&cp<=0xFEFC))counts[cp]=(counts[cp]??0)+1;
+ }
+ return counts.isEmpty?'لم تُرصد رموز خاصة ضمن الفئات المفحوصة.':counts.entries.map((e)=>'U+${e.key.toRadixString(16).toUpperCase().padLeft(4,'0')} × ${e.value}').join('\n');
+}
 int? studioResultBookId(String id)=>int.tryParse(id.split('-').first);
 Map<int,int> studioResultBookCounts(List<Map<String,String>> rows){
  final counts=<int,int>{};
@@ -586,6 +646,10 @@ extension StudioDesign on _LibraryScreenState{
      const SizedBox(height:16),Wrap(spacing:8,runSpacing:8,children:[OutlinedButton.icon(onPressed:()=>detailedBook(book),icon:const Icon(Icons.info_outline,size:18),label:const Text('بيانات الكتاب')),OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:18),label:const Text('النسخة المصورة'))]),
    ]));
  }
+ Future<void> showStudioSymbols(String text)async{
+   final report=studioSymbolReport(text);
+   await showDialog<void>(context:studioContext,builder:(dialog)=>AlertDialog(title:const Text('فحص رموز النص الأصلية'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Text('رموز الاستخدام الخاص والعربية التقديمية وعلامات اتجاه محددة وحرف الاستبدال. لا تُحذف أو تُحوّل تلقائيًا.'),const SizedBox(height:10),SelectableText(report,textDirection:TextDirection.ltr)])),actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:report)),child:const Text('نسخ التقرير')),TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]));
+ }
  Widget studioSearchPreview(Map<String,String>? hit,bool titles,String term,BuildContext dialog,bool busy){
    if(hit==null)return Center(child:Text('ستظهر معاينة المصدر هنا',style:TextStyle(color:muted)));
    final parts=hit['id']!.split('-'),book=byId[int.tryParse(parts.first)],hitId=int.parse(parts.last);
@@ -600,10 +664,11 @@ extension StudioDesign on _LibraryScreenState{
          FilledButton.icon(onPressed:busy||book==null||pageId==null?null:(){Navigator.pop(dialog);openBook(book,targetPage:pageId,searchTerm:term);},icon:const Icon(Icons.book_outlined,size:17),label:const Text('فتح القارئ')),
          OutlinedButton.icon(onPressed:busy||book==null||pageId==null?null:()=>previewHit(dialog,book,pageId,meta,term),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('الصفحة كاملة')),
          OutlinedButton.icon(onPressed:busy?null:()=>Clipboard.setData(ClipboardData(text:'${readableText(hit['body']??'')}\n\n${str(book?['book_name']??'كتاب غير معروف')} — معرف الفهرس: ${hit['id']}')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النص المفهرس')),
+         IconButton(tooltip:'فحص رموز النص',onPressed:()=>showStudioSymbols(readableText(hit['body']??'')),icon:const Icon(Icons.text_fields,size:18)),
        ]),
      ])),
      Divider(height:1,color:line),
-     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(readableText(hit['body']??''),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,color:ink))))),
+     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(readableText(hit['body']??''),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,color:ink))))),
    ]));
  }
  Widget studioPageProblem(){
@@ -633,7 +698,7 @@ extension StudioDesign on _LibraryScreenState{
        const SizedBox(height:7),Text('حقل المتن غير موجود في هذا الموضع. نعرض هنا النص المتاح من الوثيقة نفسها، دون اعتباره متن الكتاب أو دمجه معه. قارن بالنسخة الأصلية للتحقق من دلالته.',style:TextStyle(color:ink,fontSize:12,height:1.6)),
      ])),
      const SizedBox(height:20),
-     SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:ink,fontFamily:readerFont,fontSize:size,height:spacing)),textAlign:TextAlign.start),
+     SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:TextAlign.start),
      const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key · الحقل: foot',style:TextStyle(color:muted,fontSize:12)),
      const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[
        OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'[المحتوى المخزن في حقل foot؛ المتن غير متاح]\n$alternatePageText\n\n$ref\nمعرف الموضع: $key')),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ مع بيان الحقل')),
@@ -665,7 +730,7 @@ extension StudioDesign on _LibraryScreenState{
        const PopupMenuItem(value:'paper',child:Text('الورقي / الأبيض')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.text_fields,size:18),SizedBox(width:5),Text('القراءة')]))),
      PopupMenuButton<String>(tooltip:'أدوات الكتاب',onSelected:(v){
-       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':openReaderPanel('foot');break;case 'inspect':inspectReaderPage();break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
+       switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':openReaderPanel('foot');break;case 'inspect':inspectReaderPage();break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'symbols':showStudioSymbols(body.isEmpty?alternatePageText:body);break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'selection',enabled:available,child:const Text('حفظ النص المحدد')),
        PopupMenuItem(value:'research',enabled:available,child:const Text('البحث عن النص المحدد')),
@@ -673,6 +738,7 @@ extension StudioDesign on _LibraryScreenState{
        PopupMenuItem(value:'foot',enabled:!loading&&pages.isNotEmpty&&researchReady,child:const Text('الحواشي')),
        PopupMenuItem(value:'inspect',enabled:!loading&&pages.isNotEmpty,child:const Text('فحص الصفحة')),
        PopupMenuItem(value:'find',enabled:available,child:const Text('البحث في الصفحة')),
+       PopupMenuItem(value:'symbols',enabled:available||alternatePageText.isNotEmpty,child:const Text('فحص رموز النص')),
        const PopupMenuDivider(),PopupMenuItem(value:'compare',enabled:available,child:const Text('مقارنة كتابين')),
        const PopupMenuItem(value:'details',child:Text('بيانات الكتاب')),const PopupMenuItem(value:'pdf',child:Text('النسخة المصورة')),const PopupMenuItem(value:'history',child:Text('سجل القراءة')),
        PopupMenuItem(value:'copy',enabled:available,child:const Text('نسخ الصفحة والمصدر')),

@@ -38,6 +38,8 @@ if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class.gz.b64" "desktop\bridge\PageReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
+copy /Y "bridge\LivePageReader.class.gz.b64" "desktop\bridge\LivePageReader.class.gz.b64" >nul
+if errorlevel 1 goto failed
 copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul

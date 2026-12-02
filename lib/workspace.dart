@@ -23,11 +23,27 @@ extension ResearchWorkspace on _LibraryScreenState {
   Future<String> readPageText(String key)async{
     final cached=pageCache.remove(key);
     if(cached!=null){pageCache[key]=cached;pageCacheHits++;return cached.text;}
+    if(footOnlyCache.containsKey(key))throw StateError('SHAMELA_NO_BODY $key');
     if(pendingPages.contains(key))sharedPageReads++;
     return pendingPages.run(key,()=>loadUncachedPage(key));
   }
   Future<String> loadUncachedPage(String key)async{
     pageLoads++;
+    final worker=liveReader;
+    if(worker!=null){
+      ({String body,String foot})? stored;
+      try{stored=await worker.read(key);liveReads++;}
+      catch(ex){liveReaderStatus='المسار الاحتياطي: $ex';worker.close();if(identical(liveReader,worker))liveReader=null;}
+      if(stored!=null){
+        final parsed=parseReaderPage(stored.body);
+        if(parsed.text.trim().isEmpty){
+          if(mounted){footOnlyCache[key]=parseReaderPage(stored.foot).text;if(footOnlyCache.length>60)footOnlyCache.remove(footOnlyCache.keys.first);}
+          throw StateError('SHAMELA_NO_BODY $key');
+        }
+        if(mounted){pageCache[key]=parsed;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);}
+        return parsed.text;
+      }
+    }
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز');
     final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),key]);
     try{
@@ -44,8 +60,23 @@ extension ResearchWorkspace on _LibraryScreenState {
   // Only the same uniquely matched stored document may provide alternate text.
   // Never merge it into the original body, page cache, or citation snapshots.
   Future<String> readStoredFoot(String key)async{
+    if(footOnlyCache.containsKey(key))return footOnlyCache[key]!;
     final result=await research('page','page',key,'',1);
     return studioExactStoredFoot(result,key);
+  }
+  Future<StudioDisplayPage> readDisplayPage(String key)async{
+    try{return (text:await readPageText(key),footOnly:false);}
+    catch(ex){if(!studioMissingBody('$ex'))rethrow;final foot=await readStoredFoot(key);if(foot.trim().isEmpty)rethrow;return (text:foot,footOnly:true);}
+  }
+  Future<void> prefetchReaderNeighbors(int generation,int index)async{
+    if(liveReader==null||selected==null)return;
+    final id=bookId;
+    for(final next in [index+1,index-1,index+2]){
+      if(!mounted||ticket!=generation||bookId!=id||liveReader==null)return;
+      if(next<0||next>=pages.length)continue;
+      final key='$id-${pages[next]['id']}';
+      try{await readPageText(key);}catch(_){}
+    }
   }
   Future<void> inspectReaderPage()async{
     final book=selected,pg=currentPageId;
@@ -93,7 +124,7 @@ extension ResearchWorkspace on _LibraryScreenState {
   Future<void> showComparison()async{
     final initial=selected;
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ComparisonWorkspace(
-      choose:chooseBook,loadPages:listBookPages,loadText:readPageText,reference:citation,initial:initial,initialPage:currentPageId,font:readerFont,fontSize:size,
+      choose:chooseBook,loadPages:listBookPages,loadText:readDisplayPage,reference:citation,initial:initial,initialPage:currentPageId,font:readerFont,fontSize:size,
     ))));
   }
   Future<void> findOnPage()async{
@@ -270,7 +301,7 @@ class _ComparisonWorkspace extends StatelessWidget {
   const _ComparisonWorkspace({required this.choose,required this.loadPages,required this.loadText,required this.reference,required this.initial,required this.initialPage,required this.font,required this.fontSize});
   final Future<Map<String,Object?>?> Function(BuildContext) choose;
   final List<Map<String,Object?>> Function(int) loadPages;
-  final Future<String> Function(String) loadText;
+  final Future<StudioDisplayPage> Function(String) loadText;
   final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
   final Map<String,Object?>? initial;
   final int? initialPage;
@@ -286,14 +317,14 @@ class _ComparePane extends StatefulWidget {
   final String label,font;final double fontSize;
   final Future<Map<String,Object?>?> Function(BuildContext) choose;
   final List<Map<String,Object?>> Function(int) loadPages;
-  final Future<String> Function(String) loadText;
+  final Future<StudioDisplayPage> Function(String) loadText;
   final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
   final Map<String,Object?>? initial;final int? initialPage;
   @override State<_ComparePane> createState()=>_ComparePaneState();
 }
 class _ComparePaneState extends State<_ComparePane>{
   Map<String,Object?>? book;List<Map<String,Object?>> rows=[];
-  int pos=0,token=0;bool busy=false;String body='',error='';
+  int pos=0,token=0;bool busy=false,footOnly=false;String body='',error='';
   @override void initState(){super.initState();if(widget.initial!=null)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)open(widget.initial!,widget.initialPage);});}
   Future<void> open(Map<String,Object?> b,int? pg)async{
     token++;setState((){book=b;rows=[];body='';error='';pos=0;busy=true;});
@@ -306,7 +337,7 @@ class _ComparePaneState extends State<_ComparePane>{
     if(index<0||index>=rows.length||book==null)return;
     final t=++token;final id='${book!['book_id']}-${rows[index]['id']}';
     setState((){pos=index;body='';error='';busy=true;});
-    try{final text=await widget.loadText(id);if(mounted&&t==token)setState(()=>body=text);}
+    try{final page=await widget.loadText(id);if(mounted&&t==token)setState((){body=page.text;footOnly=page.footOnly;});}
     catch(e){if(mounted&&t==token)setState(()=>error=str(e));}
     finally{if(mounted&&t==token)setState(()=>busy=false);}
   }
@@ -322,10 +353,10 @@ class _ComparePaneState extends State<_ComparePane>{
       Padding(padding:const EdgeInsets.all(12),child:Row(children:[
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.label,style:theme.textTheme.labelMedium),Text(str(book?['book_name']??'اختر كتابًا'),maxLines:2,overflow:TextOverflow.ellipsis,style:theme.textTheme.titleMedium)])),
         IconButton(tooltip:'اختيار كتاب',icon:const Icon(Icons.menu_book),onPressed:choose),
-        IconButton(tooltip:'نسخ النص مع مصدره',icon:const Icon(Icons.copy),onPressed:body.isEmpty||book==null?null:()=>Clipboard.setData(ClipboardData(text:'$body\n\n${widget.reference(book!,page)}'))),
+        IconButton(tooltip:'نسخ النص مع مصدره',icon:const Icon(Icons.copy),onPressed:body.isEmpty||book==null?null:()=>Clipboard.setData(ClipboardData(text:'${footOnly?studioFootLabel+'\n':''}$body\n\n${widget.reference(book!,page)}'))),
       ])),
       const Divider(height:1),
-      Expanded(child:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(15),child:SelectableText(error)):book==null?Center(child:OutlinedButton.icon(onPressed:choose,icon:const Icon(Icons.add),label:const Text('اختر كتابًا للمقارنة'))):SingleChildScrollView(key:ValueKey('${book!['book_id']}-$pos'),padding:const EdgeInsets.all(20),child:SelectableText(body,style:TextStyle(fontFamily:widget.font,fontSize:widget.fontSize.clamp(18,32).toDouble(),height:1.8)))),
+      Expanded(child:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(15),child:SelectableText(error)):book==null?Center(child:OutlinedButton.icon(onPressed:choose,icon:const Icon(Icons.add),label:const Text('اختر كتابًا للمقارنة'))):SingleChildScrollView(key:ValueKey('${book!['book_id']}-$pos'),padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[if(footOnly)const Text(studioFootLabel),SelectableText(body,style:TextStyle(fontFamily:widget.font,fontFamilyFallback:studioArabicFallbacks,fontSize:widget.fontSize.clamp(18,32).toDouble(),height:1.8))]))),
       const Divider(height:1),
       Row(children:[TextButton(onPressed:busy||pos==0?null:()=>load(pos-1),child:const Text('السابق')),Expanded(child:TextButton(onPressed:rows.isEmpty||busy?null:jump,child:Text(page==null?'—':'${pos+1}/${rows.length} • ج ${page['part']??'—'} ص ${page['page']??'—'}',textAlign:TextAlign.center))),TextButton(onPressed:busy||pos+1>=rows.length?null:()=>load(pos+1),child:const Text('التالي'))]),
     ]));
