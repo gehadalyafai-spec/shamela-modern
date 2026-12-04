@@ -30,8 +30,21 @@ int studioSafeEnd(String text,int end){
  if(end>0&&end<text.length&&text.codeUnitAt(end)>=0xDC00&&text.codeUnitAt(end)<=0xDFFF)return end-1;
  return end;
 }
+// The existing Java helper caps the exact-ID search at two hits.
+class StudioExactPageCountException implements Exception {
+ const StudioExactPageCountException(this.id,this.count);
+ final String id;
+ final int count;
+ @override String toString()=> '$id: ${count==0?'no exact document':'at least two exact documents'}';
+}
 ({String body,String foot}) studioDecodeLivePage(String line,String id){
  final fields=line.split('\t');
+ if(fields.length==3&&fields[0]==id&&fields[1]=='ERR'){
+   final message=utf8.decode(base64Decode(fields[2]));
+   if(message=='java.io.IOException: Expected one exact document, got 0')throw StudioExactPageCountException(id,0);
+   if(message=='java.io.IOException: Expected one exact document, got 2')throw StudioExactPageCountException(id,2);
+   throw FormatException('Exact-page request failed: $message');
+ }
  if(fields.length!=4||fields[0]!=id||fields[1]!='OK')throw const FormatException('Invalid exact-page response');
  return (body:utf8.decode(base64Decode(fields[2])),foot:utf8.decode(base64Decode(fields[3])));
 }
@@ -65,7 +78,7 @@ class StudioLiveReader{
      if(!await lines.moveNext().timeout(const Duration(seconds:15)))throw StateError('Live reader ended');
      return studioDecodeLivePage(lines.current,id);
    });
-   _tail=next.then<void>((_) {},onError:(Object _,StackTrace __){close();});
+   _tail=next.then<void>((_) {},onError:(Object ex,StackTrace _){if(ex is! StudioExactPageCountException)close();});
    return next;
  }
  void close(){

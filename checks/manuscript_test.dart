@@ -25,6 +25,29 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('audit scopes accept distinct positive IDs and reject malformed IDs',(){
+    expect(auditScopeIds('83، 1144, 284 83'),{83,1144,284});
+    expect(auditScopeIds(''),isNull);
+    expect(()=>auditScopeIds('0,2'),throwsFormatException);
+    expect(()=>auditScopeIds('83-1'),throwsFormatException);
+  });
+  test('live reader distinguishes missing or duplicate exact IDs from other errors',(){
+    String reply(int count)=>'83-1\tERR\t${base64Encode(utf8.encode('java.io.IOException: Expected one exact document, got $count'))}';
+    expect(()=>studioDecodeLivePage(reply(0),'83-1'),throwsA(isA<StudioExactPageCountException>().having((e)=>e.count,'count',0)));
+    expect(()=>studioDecodeLivePage(reply(2),'83-1'),throwsA(isA<StudioExactPageCountException>().having((e)=>e.count,'count',2)));
+    expect(()=>studioDecodeLivePage(reply(0),'83-2'),throwsFormatException);
+    final r=AuditBookResult(83,'كتاب',30);
+    r.status='ok';
+    r.accept('83-2','','');
+    r.recordCountFailure(const StudioExactPageCountException('83-1',0));
+    r.recordCountFailure(const StudioExactPageCountException('83-3',2));
+    expect(r.attempted,3);
+    expect(r.emptyIds,['83-2']);
+    expect(r.missingIds,['83-1']);
+    expect(r.duplicateIds,['83-3']);
+    expect(r.flagged,isTrue);
+  });
+
   test('integrity distinguishes body, foot-only and empty raw fields',(){
     expect(auditPageKind('متن','حاشية'),'body');
     expect(auditPageKind(' ','حاشية'),'foot_only');

@@ -6,13 +6,26 @@ String auditPageKind(String body,String foot){
  if(foot.trim().isNotEmpty)return 'foot_only';
  return 'empty';
 }
+Set<int>? auditScopeIds(String input){
+ final value=input.trim();
+ if(value.isEmpty||value=='all')return null;
+ final ids=<int>{};
+ for(final token in value.split(RegExp(r'[,،\s]+'))){
+   final id=int.tryParse(token);
+   if(id==null||id<=0||!RegExp(r'^\d+$').hasMatch(token))throw const FormatException('اكتب معرفات كتب صحيحة مفصولة بفواصل');
+   ids.add(id);
+ }
+ return ids;
+}
 bool auditPrivateUse(int cp)=>(cp>=0xe000&&cp<=0xf8ff)||(cp>=0xf0000&&cp<=0xffffd)||(cp>=0x100000&&cp<=0x10fffd);
 class AuditBookResult{
  AuditBookResult(this.id,this.name,this.category);
  final int id;
  final String name;
  final Object? category;
- int pages=0,checked=0,body=0,footOnly=0,empty=0,errors=0,privateUse=0,replacement=0,invalidIds=0;
+ int pages=0,checked=0,body=0,footOnly=0,empty=0,errors=0,privateUse=0,replacement=0,invalidIds=0,missing=0,duplicate=0;
+ final emptyIds=<String>[],missingIds=<String>[],duplicateIds=<String>[];
+ int get attempted=>checked+missing+duplicate+errors;
  String status='pending',detail='';
  final samples=<String>[];
  void sample(String value){if(samples.length<12)samples.add(value);}
@@ -21,15 +34,19 @@ class AuditBookResult{
    switch(auditPageKind(rawBody,rawFoot)){
      case 'body':body++;break;
      case 'foot_only':footOnly++;sample('$key foot_only');break;
-     default:empty++;sample('$key empty');
+     default:empty++;emptyIds.add(key);sample('$key empty');
    }
    var private=false,replaced=false;
    for(final cp in rawBody.runes.followedBy(rawFoot.runes)){if(auditPrivateUse(cp))private=true;if(cp==0xfffd)replaced=true;}
    if(private){privateUse++;sample('$key private_use');}
    if(replaced){replacement++;sample('$key replacement');}
  }
- bool get flagged=>status!='ok'||footOnly+empty+errors+privateUse+replacement+invalidIds>0;
- Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples};
+ void recordCountFailure(StudioExactPageCountException failure){
+   if(failure.count==0){missing++;missingIds.add(failure.id);}
+   else{duplicate++;duplicateIds.add(failure.id);}
+ }
+ bool get flagged=>status!='ok'||footOnly+empty+errors+privateUse+replacement+invalidIds+missing+duplicate>0;
+ Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
 }
 
 extension StudioIntegrity on _LibraryScreenState{
@@ -56,12 +73,23 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
  StudioLiveReader? worker;
  bool busy=false,stop=false,complete=false,deep=false,issuesOnly=true,exporting=false;
  int done=0,total=0,checked=0;
- String message='',query='',scope='all',active='',startedAt='';
+ String message='',query='',scope='all',active='',startedAt='',scannedScope='all';
+ bool scannedDeep=false;
  @override void dispose(){stop=true;worker?.close();super.dispose();}
  Future<void> scan()async{
    if(busy)return;
-   final chosen=widget.catalog.where((b)=>scope=='all'||str(b['book_id'])==scope).toList();
-   setState((){busy=true;stop=false;complete=false;done=0;checked=0;total=chosen.length;results.clear();categories.clear();message='';startedAt=DateTime.now().toIso8601String();});
+   Set<int>? ids;
+   try{
+     ids=auditScopeIds(scope);
+     if(ids!=null){
+       final knownIds=widget.catalog.map((b)=>b['book_id']).toSet();
+       final unknown=ids.where((id)=>!knownIds.contains(id)).toList();
+       if(unknown.isNotEmpty)throw FormatException('معرفات غير موجودة في فهرس الكتب: ${unknown.join(', ')}');
+     }
+   }catch(ex){setState(()=>message='$ex');return;}
+   final selectedIds=ids;
+   final chosen=widget.catalog.where((b)=>selectedIds==null||selectedIds.contains(b['book_id'])).toList();
+   setState((){busy=true;stop=false;complete=false;done=0;checked=0;total=chosen.length;results.clear();categories.clear();message='';startedAt=DateTime.now().toIso8601String();scannedScope=scope;scannedDeep=deep;});
    try{
      if(deep){
        final exe=widget.executable,args=widget.arguments;
@@ -98,13 +126,15 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
                  final value=await worker!.read(key);
                  r.accept(key,value.body,value.foot);
                  checked++;
+               }on StudioExactPageCountException catch(ex){
+                 r.recordCountFailure(ex);
                }catch(ex){
                  r.errors++;r.sample('$key $ex');
                  // Transport failure closes StudioLiveReader. Stop rather than
                  // falsely mark every remaining document as missing.
                  r.status='interrupted';message='توقف الفحص العميق عند $key: $ex';stop=true;break;
                }
-               if(r.checked%128==0&&mounted){setState((){});await Future<void>.delayed(Duration.zero);}
+               if(r.attempted%128==0&&mounted){setState((){});await Future<void>.delayed(Duration.zero);}
              }
            }
          }
@@ -117,7 +147,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){message='تعذر بدء الفحص: $ex';}
    finally{worker?.close();worker=null;if(mounted)setState((){busy=false;active='';});}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v1','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scope,'deep':deep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v2','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
  Future<void> export()async{
    if(busy||exporting||results.isEmpty)return;
    setState(()=>exporting=true);
@@ -141,27 +171,27 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
        ChoiceChip(label:const Text('فحص بنيوي'),selected:!deep,onSelected:busy||exporting?null:(_)=>setState(()=>deep=false)),
        ChoiceChip(label:const Text('فحص النصوص العميق'),selected:deep,onSelected:busy||exporting?null:(_)=>setState(()=>deep=true)),
-       SizedBox(width:230,child:TextField(enabled:!busy&&!exporting,decoration:const InputDecoration(labelText:'معرف كتاب (فارغ = كل الكتب)'),onChanged:(v)=>setState(()=>scope=v.trim().isEmpty?'all':v.trim()))),
+       SizedBox(width:230,child:TextField(enabled:!busy&&!exporting,decoration:const InputDecoration(labelText:'معرفات كتب، مفصولة بفواصل'),onChanged:(v)=>setState(()=>scope=v.trim().isEmpty?'all':v.trim()))),
        FilledButton.icon(onPressed:busy||exporting?null:scan,icon:const Icon(Icons.play_arrow),label:const Text('ابدأ التدقيق')),
        OutlinedButton.icon(onPressed:busy&&!stop?()=>setState(()=>stop=true):null,icon:const Icon(Icons.stop),label:const Text('إيقاف بعد الطلب الحالي')),
        OutlinedButton.icon(onPressed:busy||exporting||results.isEmpty?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير JSON')),
      ]),
-     if(deep)const Padding(padding:EdgeInsets.symmetric(vertical:6),child:Text('الفحص العميق الشامل قد يستغرق وقتًا طويلًا؛ ابدأ بكتاب 30100. يتوقف عند فشل طلب المحرك.')),
+     if(deep)const Padding(padding:EdgeInsets.symmetric(vertical:6),child:Text('الفحص العميق يستمر عند غياب وثيقة أو تكرار معرفها، ويتوقف عند تعطل الاتصال بالمحرك. اترك المعرفات فارغة للفحص الشامل (قد يستغرق وقتًا طويلًا).')),
      if(total>0)LinearProgressIndicator(value:done/total),
      const SizedBox(height:8),
-     Text('الكتب المعالجة: $done / $total · الصفحات المقروءة: $checked · ${complete?'اكتمل النطاق':busy?'قيد الفحص':'غير مكتمل'}'),
+     Text('الكتب المعالجة: $done / $total · الصفحات المقروءة: $checked · الطلبات: ${sum((r)=>r.attempted)} · ${complete?'اكتمل النطاق':busy?'قيد الفحص':'غير مكتمل'}'),
      if(active.isNotEmpty)Text(active,maxLines:1,overflow:TextOverflow.ellipsis),
      if(message.isNotEmpty)SelectableText(message),
      const SizedBox(height:8),
      Wrap(spacing:8,runSpacing:8,children:[
-       for(final item in [('ملفات مفقودة',results.where((r)=>r.status=='missing_file').length),('صفحات بلا متن ولها foot',sum((r)=>r.footOnly)),('الحقلان فارغان',sum((r)=>r.empty)),('رموز خاصة',sum((r)=>r.privateUse)),('رمز استبدال',sum((r)=>r.replacement)),('أخطاء طلبات',sum((r)=>r.errors)),('أقسام غير معروفة',results.where((r)=>r.detail.contains('unknown_category')).length)])
+       for(final item in [('ملفات مفقودة',results.where((r)=>r.status=='missing_file').length),('صفحات بلا متن ولها foot',sum((r)=>r.footOnly)),('الحقلان فارغان',sum((r)=>r.empty)),('رموز خاصة',sum((r)=>r.privateUse)),('رمز استبدال',sum((r)=>r.replacement)),('وثائق مفقودة',sum((r)=>r.missing)),('معرفات مكررة',sum((r)=>r.duplicate)),('أخطاء طلبات',sum((r)=>r.errors)),('أقسام غير معروفة',results.where((r)=>r.detail.contains('unknown_category')).length)])
          Chip(label:Text('${item.$1}: ${item.$2}')),
      ]),
      const Divider(),
      Wrap(spacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[FilterChip(label:const Text('الملاحظات فقط'),selected:issuesOnly,onSelected:(v)=>setState(()=>issuesOnly=v)),SizedBox(width:260,child:TextField(decoration:const InputDecoration(hintText:'ابحث في التقرير',prefixIcon:Icon(Icons.search)),onChanged:(v)=>setState(()=>query=v)))]),
      Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد نتائج معروضة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final r=shown[i];
-       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status} | صفحات ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),for(final sample in r.samples)SelectableText(sample,textDirection:TextDirection.ltr),TextButton(onPressed:busy||exporting||r.id==0?null:(){Navigator.pop(context);widget.openBook(r.id);},child:const Text('فتح الكتاب'))]);
+       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status} | صفحات ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | مفقودة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),for(final sample in r.samples)SelectableText(sample,textDirection:TextDirection.ltr),TextButton(onPressed:busy||exporting||r.id==0?null:(){Navigator.pop(context);widget.openBook(r.id);},child:const Text('فتح الكتاب'))]);
      })),
    ])))));
  }
