@@ -27,6 +27,38 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('manual scan anchors require exact text identity and valid PDF bounds',(){
+    final anchors=<StudioScanAnchor>[(textId:42,pdfPage:9),(textId:50,pdfPage:11)];
+    expect(studioScanTarget(anchors,42,15),9);
+    expect(studioScanTarget(anchors,43,15),isNull);
+    expect(studioScanTarget(anchors,50,10),isNull);
+    expect(studioScanTarget([...anchors,(textId:42,pdfPage:10)],42,15),isNull);
+  });
+  test('reverse scan navigation rejects ambiguous or missing text positions',(){
+    final rows=<Map<String,Object?>>[{'id':42},{'id':50}];
+    final anchors=<StudioScanAnchor>[(textId:42,pdfPage:9),(textId:50,pdfPage:11)];
+    expect(studioScanTextTarget(anchors,11,rows),1);
+    expect(studioScanTextTarget(anchors,10,rows),isNull);
+    expect(studioScanTextTarget([...anchors,(textId:50,pdfPage:9)],9,rows),isNull);
+    expect(studioScanTextTarget([(textId:99,pdfPage:2)],2,rows),isNull);
+  });
+  test('scan identity changes after file size changes',()async{
+    final dir=await Directory.systemTemp.createTemp('shamela_scan_test');
+    try{
+      final f=File('${dir.path}${Platform.pathSeparator}example.pdf');
+      await f.writeAsString('%PDF-1.7');
+      final first=await studioScanIdentity(f.path);
+      expect(first,await studioScanIdentity(f.path));
+      await f.writeAsString('%PDF-1.7 changed');
+      expect(await studioScanIdentity(f.path),isNot(first));
+    }finally{await dir.delete(recursive:true);}
+  });
+  test('search cancellation is idempotent and rejects later work',(){
+    final token=StudioSearchCancellation();
+    expect(token.cancelled,isFalse);token.check();token.cancel();token.cancel();
+    expect(token.cancelled,isTrue);expect(token.check,throwsA(isA<StudioSearchCancelled>()));
+    token.release();expect(token.cancelled,isTrue);
+  });
   test('tab cycling wraps and handles missing current tab',(){
     expect(studioAdjacentTab([1,2,3],3,1),1);expect(studioAdjacentTab([1,2,3],1,-1),3);
     expect(studioAdjacentTab([1,2],null,1),1);expect(studioAdjacentTab([],1,1),isNull);

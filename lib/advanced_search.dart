@@ -1,5 +1,23 @@
 part of 'main.dart';
 
+class StudioSearchCancelled implements Exception{
+ const StudioSearchCancelled();
+ @override String toString()=>'أُلغي البحث';
+}
+// Owns only the helper spawned for this query, never the persistent page reader.
+class StudioSearchCancellation{
+ bool _cancelled=false;
+ Process? _process;
+ bool get cancelled=>_cancelled;
+ void check(){if(_cancelled)throw const StudioSearchCancelled();}
+ void attach(Process process){
+   _process=process;
+   if(_cancelled){process.kill();throw const StudioSearchCancelled();}
+ }
+ void release(){_process=null;}
+ void cancel(){_cancelled=true;_process?.kill();}
+}
+
 /// Expand returned source IDs only into the requested catalog positions.
 List<Map<String,String>> studioMapAliasHits(List<Map<String,String>> hits,Map<String,List<String>> bySource){
  final rows=<Map<String,String>>[],seen=<String>{};
@@ -81,7 +99,8 @@ Map<String,String> studioDecodeFieldHit(String line,String requestedField){
  return {'id':fields[0],'matched_field':fields[1],'body':body,'foot':foot};
 }
 extension AdvancedSearch on _LibraryScreenState {
-  Future<Map<String,dynamic>> fieldResearch(StudioLinkedScope? plan,Set<int>? ids,String field,String mode,String term,String exclude,int limit)async{
+  Future<Map<String,dynamic>> fieldResearch(StudioLinkedScope? plan,Set<int>? ids,String field,String mode,String term,String exclude,int limit,{StudioSearchCancellation? cancellation})async{
+    cancellation?.check();
     if(!['foot','both'].contains(field))throw const FormatException('Invalid search field');
     final exact=plan?.bySource;
     final linked=plan!=null;
@@ -102,9 +121,12 @@ extension AdvancedSearch on _LibraryScreenState {
         final keys=exact!=null?exact.keys:(ids!.toList()..sort()).map((id)=>'$id');
         await file.writeAsString(keys.join('\n'),flush:true);scopeFile=file.path;
       }
+      cancellation?.check();
       process=await Process.start(java!,['-Xmx768m','-cp','${temporary.path};${bridge!.path};$jars\\*','FieldSearchReader',path(r'database\store\page'),mode,scopeFile,term,'$limit',exclude,field,scopeKind]);
+      cancellation?.attach(process);
       final out=process.stdout.transform(utf8.decoder).join(),err=process.stderr.transform(utf8.decoder).join();
       final data=await Future.wait<Object>([out,err,process.exitCode]).timeout(const Duration(seconds:120));
+      cancellation?.check();
       if(data[2]!=0)throw StateError(str(data[1]));
       int? count;final hits=<Map<String,String>>[],seen=<String>{};
       for(final line in LineSplitter.split(data[0] as String)){
@@ -120,10 +142,11 @@ extension AdvancedSearch on _LibraryScreenState {
       if(count==null||count<0||hits.length!=(count<limit?count:limit))throw const FormatException('Incomplete field search response');
       return result(count,hits);
     }catch(_){process?.kill();rethrow;}
-    finally{try{await temporary.delete(recursive:true);}catch(_){}}
+    finally{cancellation?.release();try{await temporary.delete(recursive:true);}catch(_){}}
   }
 
-  Future<StudioLinkedScope?> prepareLinkedSearch(Set<int> books,{required bool includeMultiple})async{
+  Future<StudioLinkedScope?> prepareLinkedSearch(Set<int> books,{required bool includeMultiple,StudioSearchCancellation? cancellation})async{
+    cancellation?.check();
     if(books.isEmpty)return null;
     if(books.length==1&&!includeMultiple){
       final scope=studioAliases.searchScope(books.first);
@@ -133,15 +156,18 @@ extension AdvancedSearch on _LibraryScreenState {
     if(books.length>100)throw const FormatException('البحث المرتبط يدعم حتى 100 كتاب في الطلب؛ اختر نطاقًا أصغر أو ألغ خيار تضمين الروابط.');
     final merged=StudioLinkedScope();
     for(final id in books.toList()..sort()){
+      cancellation?.check();
       final scope=studioAliases.searchScope(id,includeDirect:true);
       if(scope==null){merged.missingBooks++;}
       else{merged.add(scope.bySource,skippedPositions:scope.skipped);}
       // Yield between books; no original database writes.
       await Future<void>.delayed(Duration.zero);
     }
+    cancellation?.check();
     return merged;
   }
-  Future<Map<String,dynamic>> aliasScopedResearch(StudioLinkedScope scope,String mode,String term,String exclude,int limit)async{
+  Future<Map<String,dynamic>> aliasScopedResearch(StudioLinkedScope scope,String mode,String term,String exclude,int limit,{StudioSearchCancellation? cancellation})async{
+    cancellation?.check();
     final sources=scope.bySource;
     if(sources.isEmpty)return {'count':0,'rows':<Map<String,String>>[],'alias_search':true,'source_loaded':0,'skipped':scope.skipped,'missing_books':scope.missingBooks};
     if(!researchReady||bridge==null||java==null||jars==null)throw StateError('محرك البحث غير جاهز');
@@ -154,9 +180,12 @@ extension AdvancedSearch on _LibraryScreenState {
       await File('${temporary.path}\\AliasScopedReader.class').writeAsBytes(bytes,flush:true);
       final file=File('${temporary.path}\\exact-ids.txt');
       await file.writeAsString(sources.keys.join('\n'),flush:true);
+      cancellation?.check();
       process=await Process.start(java!,['-Xmx768m','-cp','${temporary.path};${bridge!.path};$jars\\*','AliasScopedReader',path(r'database\store\page'),mode,file.path,term,'$limit',exclude]);
+      cancellation?.attach(process);
       final out=process.stdout.transform(utf8.decoder).join(),err=process.stderr.transform(utf8.decoder).join();
       final data=await Future.wait<Object>([out,err,process.exitCode]).timeout(const Duration(seconds:120));
+      cancellation?.check();
       if(data[2]!=0)throw StateError(str(data[1]));
       int? count;
       final hits=<Map<String,String>>[];
@@ -172,11 +201,12 @@ extension AdvancedSearch on _LibraryScreenState {
       if(count==null||count<0||hits.length!=(count<limit?count:limit))throw const FormatException('Incomplete source search response');
       return {'count':count,'rows':studioMapAliasHits(hits,sources),'alias_search':true,'source_loaded':hits.length,'skipped':scope.skipped,'missing_books':scope.missingBooks};
     }catch(_){process?.kill();rethrow;}
-    finally{try{await temporary.delete(recursive:true);}catch(_){}}
+    finally{cancellation?.release();try{await temporary.delete(recursive:true);}catch(_){}}
   }
 
   // Scope IDs are passed in a private temporary file, not a Windows command line.
-  Future<Map<String,dynamic>> scopedResearch(String index,String mode,Set<int>? ids,String term,String exclude,int limit)async{
+  Future<Map<String,dynamic>> scopedResearch(String index,String mode,Set<int>? ids,String term,String exclude,int limit,{StudioSearchCancellation? cancellation})async{
+    cancellation?.check();
     if(!scopedReady||bridge==null||java==null||jars==null)throw Exception(scopedError.isEmpty?'مساعد البحث متعدد النطاقات غير جاهز':scopedError);
     if(ids!=null&&ids.isEmpty)return {'count':0,'rows':<Map<String,String>>[]};
     final temporary=await Directory.systemTemp.createTemp('shamela_scope_');
@@ -188,9 +218,12 @@ extension AdvancedSearch on _LibraryScreenState {
         final ordered=ids.toList()..sort();
         await file.writeAsString(ordered.join('\n'),flush:true);scopeFile=file.path;
       }
+      cancellation?.check();
       process=await Process.start(java!,['-Xmx768m','-cp','${bridge!.path};$jars\\*','ScopedReader',path('database\\store\\$index'),mode,scopeFile,term,'$limit',exclude]);
+      cancellation?.attach(process);
       final out=process.stdout.transform(utf8.decoder).join(),err=process.stderr.transform(utf8.decoder).join();
       final data=await Future.wait<Object>([out,err,process.exitCode]).timeout(const Duration(seconds:120));
+      cancellation?.check();
       if(data[2]!=0)throw Exception(str(data[1]));
       int? count;final rows=<Map<String,String>>[];
       for(final line in LineSplitter.split(data[0] as String)){
@@ -205,7 +238,7 @@ extension AdvancedSearch on _LibraryScreenState {
       return {'count':count,'rows':rows};
     }on TimeoutException{process?.kill();throw Exception('انتهت مهلة البحث المتقدم. جرّب نطاقًا أصغر أو عبارة أدق.');}
     catch(_){process?.kill();rethrow;}
-    finally{try{await temporary.delete(recursive:true);}catch(_){}}
+    finally{cancellation?.release();try{await temporary.delete(recursive:true);}catch(_){}}
   }
   Future<Set<int>?> chooseSearchScope(BuildContext parent,Set<int> initial)async{
     final ids=Set<int>.of(initial);String q='';int? cat;bool selectedOnly=false;

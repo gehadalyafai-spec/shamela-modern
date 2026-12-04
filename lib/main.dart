@@ -482,13 +482,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
    IconButton(tooltip:'فتح كتاب آخر',onPressed:showCommandPalette,icon:const Icon(Icons.add,size:19)),
    IconButton(tooltip:'إدارة التبويبات',onPressed:showTabManager,icon:const Icon(Icons.view_list_outlined,size:19)),
  ]));
- Future<Map<String,dynamic>> research(String index,String mode,String scope,String query,int limit) async {
+ Future<Map<String,dynamic>> research(String index,String mode,String scope,String query,int limit,{StudioSearchCancellation? cancellation}) async {
+   cancellation?.check();
    if(!researchReady||java==null||bridge==null||jars==null)throw Exception(researchError.isEmpty?'مساعد البحث غير جاهز':researchError);
    final process=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','ResearchReader',path('database\\store\\$index'),mode,scope,query,'$limit']);
    try{
+     cancellation?.attach(process);
      final output=process.stdout.transform(utf8.decoder).join();
      final errors=process.stderr.transform(utf8.decoder).join();
      final results=await Future.wait<Object>([output,errors,process.exitCode]).timeout(const Duration(seconds:65));
+     cancellation?.check();
      if(results[2]!=0)throw Exception(results[1]);
      final rows=<Map<String,String>>[];int? count;
      for(final line in LineSplitter.split(results[0] as String)){
@@ -499,7 +502,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      }
      if(count==null)throw const FormatException('Missing result count');
      return {'count':count,'rows':rows};
-   }on TimeoutException{process.kill();throw Exception('انتهت مهلة البحث. حاول بعبارة أكثر تحديدًا.');}catch(_){process.kill();rethrow;}
+   }on TimeoutException{process.kill();throw Exception('انتهت مهلة البحث. حاول بعبارة أكثر تحديدًا.');}catch(_){process.kill();rethrow;}finally{cancellation?.release();}
  }
  TextSpan marked(String text,String query,TextStyle style){
    if(query.trim().isEmpty)return TextSpan(text:text,style:style);
@@ -543,7 +546,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
    int sourceLoaded=0,skippedLinks=0,missingLinkedBooks=0;
    final snippets=<String,String>{};
    List<Map<String,String>> results=[];
-   await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+   StudioSearchCancellation? activeSearch;
+   try{await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      Future<void> run({bool more=false})async{
        if((more?submittedTerm:term).trim().isEmpty||busy)return;
        final token=++generation;final input=more?submittedTerm:term.trim();final queryMode=more?submittedMode:mode;final queryScope=more?submittedScope:scope;
@@ -555,20 +559,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
        final useLinked=more?submittedIncludeLinked:includeLinked;
        final nextLimit=more?(limit+100).clamp(100,500).toInt():100;
        final timer=Stopwatch()..start();
+       final cancellation=StudioSearchCancellation();activeSearch=cancellation;
        change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;resultBook=null;resultSort='rank';resultField='all';selectedHits.clear();filterRevision++;activeHit=null;elapsedMs=null;linkedSearch=false;sourceLoaded=0;skippedLinks=0;missingLinkedBooks=0;linkedPlan=null;snippets.clear();}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;submittedBooks=ids;submittedExclude=omitted;submittedIncludeLinked=useLinked;submittedField=field;});
        if(!more){searchHistory.remove(input);searchHistory.insert(0,input);if(searchHistory.length>20)searchHistory.removeLast();persist();}
        try{
          if(!more&&!useTitles&&ids!=null&&(ids.length==1||useLinked)){
-           linkedPlan=await prepareLinkedSearch(ids,includeMultiple:useLinked);
+           final prepared=await prepareLinkedSearch(ids,includeMultiple:useLinked,cancellation:cancellation);
+           cancellation.check();if(!ctx.mounted||token!=generation)return;
+           linkedPlan=prepared;
          }
          if(!ctx.mounted||token!=generation)return;
          final plan=linkedPlan;
-         final linked=field!='body'?await fieldResearch(plan,ids,field,queryMode,input,omitted,nextLimit):plan==null?null:await aliasScopedResearch(plan,queryMode,input,omitted,nextLimit);
-         final data=linked??(ids==null&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,'',input,nextLimit):ids!=null&&ids.length==1&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,ids.first.toString(),input,nextLimit):await scopedResearch(useTitles?'title':'page',queryMode,ids,input,omitted,nextLimit));
+         final linked=field!='body'?await fieldResearch(plan,ids,field,queryMode,input,omitted,nextLimit,cancellation:cancellation):plan==null?null:await aliasScopedResearch(plan,queryMode,input,omitted,nextLimit,cancellation:cancellation);
+         cancellation.check();
+         final data=linked??(ids==null&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,'',input,nextLimit,cancellation:cancellation):ids!=null&&ids.length==1&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,ids.first.toString(),input,nextLimit,cancellation:cancellation):await scopedResearch(useTitles?'title':'page',queryMode,ids,input,omitted,nextLimit,cancellation:cancellation));
+         cancellation.check();
          if(!ctx.mounted||token!=generation)return;
          change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();limit=nextLimit;elapsedMs=timer.elapsedMilliseconds;linkedSearch=data['alias_search']==true;sourceLoaded=(data['source_loaded'] as int?)??results.length;skippedLinks=(data['skipped'] as int?)??0;missingLinkedBooks=(data['missing_books'] as int?)??0;snippets.clear();});
-       }catch(e){if(ctx.mounted&&token==generation)change(()=>message='تعذر البحث: $e');}
-       finally{if(ctx.mounted&&token==generation)change(()=>busy=false);}
+       }catch(e){if(ctx.mounted&&token==generation)change(()=>message=cancellation.cancelled?'أُلغي البحث؛ لم تُضف نتائج غير مكتملة.':'تعذر البحث: $e');}
+       finally{if(identical(activeSearch,cancellation))activeSearch=null;if(ctx.mounted&&token==generation)change(()=>busy=false);}
      }
      final bookCounts=studioResultBookCounts(results);
      final categoryCounts=<int,int>{};
@@ -638,6 +647,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          if(!titlesOnly)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{searchField},showSelectedIcon:false,onSelectionChanged:busy?null:(v)=>change(()=>searchField=v.first)),
          if(!titlesOnly&&chosenBooks!=null&&chosenBooks!.length>1)FilterChip(label:const Text('تضمين الصفحات المرتبطة'),selected:includeLinked,onSelected:busy?null:(v)=>change(()=>includeLinked=v)),
          FilledButton.icon(onPressed:busy?null:()=>run(),icon:const Icon(Icons.search),label:const Text('بحث')),
+         if(busy)OutlinedButton.icon(onPressed:activeSearch?.cancelled==true?null:(){activeSearch?.cancel();change(()=>message='جارٍ إيقاف البحث...');},icon:const Icon(Icons.stop_circle_outlined),label:const Text('إلغاء البحث')),
          OutlinedButton.icon(onPressed:busy?null:chooseRecipe,icon:const Icon(Icons.bookmarks_outlined),label:Text('بحوث محفوظة (${searchRecipes.length})')),
          if(total!=null)OutlinedButton.icon(onPressed:busy?null:saveRecipe,icon:const Icon(Icons.bookmark_add_outlined),label:const Text('حفظ إعدادات البحث المنفذ')),
        ]),
@@ -706,7 +716,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        })),
 
      ]))));
-   })));
+   })));}finally{activeSearch?.cancel();}
  }
  Future<void> showToc()async{
    final id=bookId;if(id==null||loading)return;
