@@ -1,6 +1,23 @@
 part of 'main.dart';
 
 typedef StudioCategory=({int id,String label,int count});
+class StudioMenuLabel extends StatelessWidget{
+ const StudioMenuLabel(this.icon,this.label,{super.key});
+ final IconData icon;
+ final String label;
+ @override Widget build(BuildContext context)=>Row(children:[Icon(icon,size:19),const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis))]);
+}
+String studioBookMetadataText(Map<String,Object?> book,String category)=>[
+ 'الكتاب: ${str(book['book_name'])}',
+ if(str(book['author_name']).trim().isNotEmpty)'المؤلف: ${str(book['author_name'])}',
+ 'القسم: $category',
+ 'معرف الكتاب: ${str(book['book_id'])}',
+].join('\n');
+Set<int> studioToggleVisibleCategories(Set<int> selected,Iterable<StudioCategory> visible){
+ final ids=visible.map((o)=>o.id).toSet();
+ if(ids.isEmpty)return Set<int>.of(selected);
+ return selected.containsAll(ids)?(Set<int>.of(selected)..removeAll(ids)):{...selected,...ids};
+}
 String studioLibraryRoot(String? override,String fallback)=>override==null||override.trim().isEmpty?fallback:override.trim();
 class StudioPending<K,V>{
  final _pending=<K,Future<V>>{};
@@ -468,7 +485,7 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
      Row(children:[Expanded(child:Text(widget.heading,style:theme.textTheme.titleSmall)),IconButton(tooltip:'إلغاء',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close,size:18),visualDensity:VisualDensity.compact)]),
      TextField(key:const ValueKey('studio-category-filter'),autofocus:true,decoration:InputDecoration(hintText:widget.hint,prefixIcon:const Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
      const SizedBox(height:6),
-     Text('${draft.length} محدد • ${shown.length} معروض',style:theme.textTheme.bodySmall),
+     Row(children:[Expanded(child:Text('${draft.length} محدد • ${shown.length} معروض',style:theme.textTheme.bodySmall)),if(!widget.single)IconButton(key:const ValueKey('studio-category-visible'),visualDensity:VisualDensity.compact,tooltip:shown.isNotEmpty&&shown.every((o)=>draft.contains(o.id))?'إلغاء تحديد المعروض':'تحديد المعروض',onPressed:shown.isEmpty?null:()=>setState((){final next=studioToggleVisibleCategories(draft,shown);draft..clear()..addAll(next);}),icon:Icon(shown.isNotEmpty&&shown.every((o)=>draft.contains(o.id))?Icons.remove_done:Icons.select_all,size:18))]),
      const SizedBox(height:4),
      Expanded(child:shown.isEmpty?Center(child:Text(widget.emptyLabel)):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final o=shown[i],checked=draft.contains(o.id);
@@ -513,7 +530,7 @@ extension StudioDesign on _LibraryScreenState{
    var fillWidth=readerFillWidth;
    var browseLayout=studioBrowseLayout,browseInspector=studioBrowseInspector,galleryDensity=studioGalleryDensity,catalogMatch=studioCatalogMatch;
    var font=readerFont,paperTone=tone;
-   var menuFont=menuAppearance.family,menuScale=menuAppearance.scale;
+   var menuFont=menuAppearance.family,menuScale=menuAppearance.scale,menuShape=menuAppearance.shape;
    final result=await showDialog<bool>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final sample=studioPalettes[paletteId]!;
      final sampleCanvas=dark?sample.darkCanvas:sample.canvas,sampleSurface=dark?sample.darkSurface:sample.surface,sampleInk=dark?const Color(0xffe9eaf0):sample.ink,sampleAccent=dark?sample.darkAccent:sample.accent;
@@ -535,7 +552,7 @@ extension StudioDesign on _LibraryScreenState{
            const SizedBox(width:10),Expanded(child:Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:dark?sample.darkPaper:paperTone==1?Colors.white:sample.paper,borderRadius:BorderRadius.circular(6)),child:Text('مساحة للقراءة والبحث والتأليف العلمي.',style:TextStyle(fontFamily:font,fontSize:fontSize,height:leading,color:sampleInk)))),
          ])),
          title('خطوط القوائم والواجهة'),
-         Text('خط مستقل عن خط الكتاب. الخطوط الثلاثة العربية مضمنة وتعمل دون اتصال.',style:TextStyle(color:muted,fontSize:12)),
+         Text('خط مستقل عن خط الكتاب. الخطوط العربية الأربعة مضمنة وتعمل دون اتصال.',style:TextStyle(color:muted,fontSize:12)),
          Wrap(spacing:10,runSpacing:10,children:[for(final entry in studioMenuFonts.entries)SizedBox(width:210,child:Material(color:sampleSurface,borderRadius:BorderRadius.circular(10),child:InkWell(onTap:()=>change(()=>menuFont=entry.key),borderRadius:BorderRadius.circular(10),child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(border:Border.all(color:menuFont==entry.key?sampleAccent:line,width:menuFont==entry.key?2:1),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
            Text(entry.value,style:TextStyle(fontFamily:entry.key,fontSize:18,fontWeight:FontWeight.w600,color:sampleInk)),
            Text('المكتبة · البحث العلمي',style:TextStyle(fontFamily:entry.key,fontSize:14*menuScale,color:sampleInk)),
@@ -543,6 +560,11 @@ extension StudioDesign on _LibraryScreenState{
          ])))))]),
          Text('حجم نص التنقل: ${(menuScale*100).round()}٪'),Slider(value:menuScale,min:0.9,max:1.2,divisions:6,onChanged:(v)=>change(()=>menuScale=v)),
          Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:sampleSurface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:Column(children:[for(final item in [('استكشاف المكتبة',Icons.library_books_outlined),('أطلس العلوم والأقسام',Icons.account_tree_outlined),('مركز الباحث',Icons.edit_note)])Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[Icon(item.$2,color:sampleAccent,size:20),const SizedBox(width:10),Expanded(child:Text(item.$1,style:TextStyle(fontFamily:menuFont,fontSize:13*menuScale,fontWeight:FontWeight.w600,color:sampleInk))),Icon(Icons.chevron_left,color:sampleAccent,size:16)]))])),
+         title('أسلوب القوائم والبطاقات'),
+         Wrap(spacing:10,runSpacing:8,children:[for(final item in [('sharp','هندسي',4.0),('soft','متوازن',10.0),('rounded','ناعم',18.0)])SizedBox(width:195,child:Material(color:sampleSurface,borderRadius:BorderRadius.circular(item.$3),child:InkWell(borderRadius:BorderRadius.circular(item.$3),onTap:()=>change(()=>menuShape=item.$1),child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(borderRadius:BorderRadius.circular(item.$3),border:Border.all(color:menuShape==item.$1?sampleAccent:line,width:menuShape==item.$1?2:1)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+           Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:sampleCanvas,borderRadius:BorderRadius.circular(item.$3)),child:Row(children:[Icon(Icons.menu_book_outlined,color:sampleAccent,size:18),const SizedBox(width:8),Expanded(child:Text('المكتبة',style:TextStyle(fontFamily:menuFont,color:sampleInk))),Icon(Icons.chevron_left,color:sampleAccent,size:16)])),
+           const SizedBox(height:8),Text(item.$2,style:TextStyle(color:sampleInk,fontWeight:FontWeight.w600)),
+         ])))))]),
          title('مساحة العمل'),
          toggle('قوائم مكثفة','تقليل ارتفاع صفوف التنقل',dense,(v)=>change(()=>dense=v)),
          toggle('الحركات الانتقالية','انتقالات خفيفة بين الألوان والمعاينات',motion,(v)=>change(()=>motion=v)),
@@ -569,18 +591,18 @@ extension StudioDesign on _LibraryScreenState{
        ]))))),
        Divider(height:1,color:line),
        Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:8,runSpacing:8,children:[
-         OutlinedButton(onPressed:()=>change((){paletteId='heritage';dark=false;motion=true;dense=false;collapse=false;resume=false;inspector=false;headings=true;fillWidth=false;measure=780;width=360;fontSize=24;leading=1.85;font='Traditional Arabic';paperTone=0;browseLayout='gallery';browseInspector=false;galleryDensity='comfortable';catalogMatch='phrase';menuFont='Studio Tajawal';menuScale=1;}),child:const Text('استعادة الافتراضي')),
+         OutlinedButton(onPressed:()=>change((){paletteId='heritage';dark=false;motion=true;dense=false;collapse=false;resume=false;inspector=false;headings=true;fillWidth=false;measure=780;width=360;fontSize=24;leading=1.85;font='Traditional Arabic';paperTone=0;browseLayout='gallery';browseInspector=false;galleryDensity='comfortable';catalogMatch='phrase';menuFont='Studio Tajawal';menuScale=1;menuShape='soft';}),child:const Text('استعادة الافتراضي')),
          TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),
          FilledButton.icon(onPressed:()=>Navigator.pop(dialog,true),icon:const Icon(Icons.check),label:const Text('حفظ الإعدادات')),
        ])),
      ])));
    })));
    if(result!=true||!mounted)return;
-   setting((){menuAppearance=StudioMenuAppearance(family:menuFont,scale:menuScale);studioBrowseLayout=browseLayout;studioBrowseInspector=browseInspector;studioGalleryDensity=galleryDensity;studioCatalogMatch=catalogMatch;studioPaletteId=paletteId;night=dark;studioMotion=motion;studioDense=dense;railCollapsed=collapse;restoreSession=resume;readerInspector=inspector;formatHeadings=headings;readerMeasure=measure;readerFillWidth=fillWidth;studioCatalogWidth=width;size=fontSize;spacing=leading;readerFont=font;tone=paperTone;});
+   setting((){menuAppearance=StudioMenuAppearance(family:menuFont,scale:menuScale,shape:menuShape);studioBrowseLayout=browseLayout;studioBrowseInspector=browseInspector;studioGalleryDensity=galleryDensity;studioCatalogMatch=catalogMatch;studioPaletteId=paletteId;night=dark;studioMotion=motion;studioDense=dense;railCollapsed=collapse;restoreSession=resume;readerInspector=inspector;formatHeadings=headings;readerMeasure=measure;readerFillWidth=fillWidth;studioCatalogWidth=width;size=fontSize;spacing=leading;readerFont=font;tone=paperTone;});
    notice(profileError.isEmpty?'حُفظت إعدادات مساحة العمل':profileError);
  }
 
- Widget studioPanel(Widget content)=>Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),clipBehavior:Clip.antiAlias,child:content);
+ Widget studioPanel(Widget content)=>Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(menuAppearance.radius)),clipBehavior:Clip.antiAlias,child:content);
  Widget studioBanner(String title,String detail,IconData icon)=>Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(gradient:LinearGradient(colors:night?[const Color(0xff243c35),const Color(0xff292d35)]:[const Color(0xffe5ece1),const Color(0xfff2e8d6)]),border:Border.all(color:line),borderRadius:BorderRadius.circular(12)),child:Row(children:[
    const StudioMark(),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(color:ink,fontFamily:'Traditional Arabic',fontSize:30,fontWeight:FontWeight.bold,height:1.15)),Text(detail,style:TextStyle(color:muted,fontSize:12))])),Icon(icon,color:accent,size:30),
  ]));
@@ -588,13 +610,19 @@ extension StudioDesign on _LibraryScreenState{
  ThemeData studioTheme(){
    final brightness=night?Brightness.dark:Brightness.light;
    final colors=ColorScheme.fromSeed(seedColor:palette.accent,brightness:brightness).copyWith(surface:surface,onSurface:ink,onSurfaceVariant:muted,primary:accent,secondaryContainer:active,outline:line);
+   final radius=menuAppearance.radius;
+   final outline=RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius),side:BorderSide(color:line));
    return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:menuAppearance.family,fontFamilyFallback:const ['Studio Tajawal','Segoe UI','Arial'],dividerColor:line,
      appBarTheme:AppBarTheme(backgroundColor:surface,foregroundColor:ink,elevation:0,scrolledUnderElevation:0),
-     dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:line))),
-     popupMenuTheme:PopupMenuThemeData(color:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:line))),
-     inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:canvas,isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:line)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:line)),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:accent))),
-     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(foregroundColor:ink,side:BorderSide(color:line),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.symmetric(horizontal:13,vertical:12))),
-     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.symmetric(horizontal:15,vertical:12))),
+     dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius+4),side:BorderSide(color:line))),
+     popupMenuTheme:PopupMenuThemeData(color:surface,elevation:5,shape:outline),
+     listTileTheme:ListTileThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius)),selectedTileColor:active,iconColor:muted,selectedColor:accent,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:2)),
+     cardTheme:CardThemeData(color:surface,elevation:0,shape:outline),
+     chipTheme:ChipThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius)),side:BorderSide(color:line),selectedColor:active),
+     textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius)))),
+     inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:canvas,isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(radius),borderSide:BorderSide(color:line)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(radius),borderSide:BorderSide(color:line)),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(radius),borderSide:BorderSide(color:accent))),
+     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(foregroundColor:ink,side:BorderSide(color:line),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius)),padding:const EdgeInsets.symmetric(horizontal:13,vertical:12))),
+     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius)),padding:const EdgeInsets.symmetric(horizontal:15,vertical:12))),
      tooltipTheme:TooltipThemeData(waitDuration:const Duration(milliseconds:400),decoration:BoxDecoration(color:night?const Color(0xff353944):const Color(0xff273d35),borderRadius:BorderRadius.circular(6)),textStyle:TextStyle(color:Colors.white,fontFamily:menuAppearance.family,fontSize:12)),
    );
  }
@@ -615,19 +643,25 @@ extension StudioDesign on _LibraryScreenState{
    PopupMenuButton<String>(tooltip:'أدوات مساحة العمل',onSelected:(v){
      switch(v){case 'shortcuts':showShortcutHelp();break;case 'diagnostics':showDiagnostics();break;case 'history':showReadingTrail();break;case 'backup':backupResearch();break;case 'restore':restoreResearchBackup();break;case 'probe':showIndexProbe();break;case 'audit':showLibraryAudit();break;}
    },itemBuilder:(_)=>[
-     const PopupMenuItem(value:'shortcuts',child:Text('اختصارات لوحة المفاتيح')),
-     const PopupMenuItem(value:'diagnostics',child:Text('تشخيص البرنامج')),
-     PopupMenuItem(value:'history',enabled:ready,child:const Text('سجل القراءة')),
-     PopupMenuItem(value:'backup',enabled:ready,child:const Text('نسخة احتياطية')),
-     PopupMenuItem(value:'restore',enabled:ready,child:const Text('استيراد نسخة احتياطية')),
-     PopupMenuItem(value:'probe',enabled:ready,child:const Text('فحص الفهارس العلمية')),
-     PopupMenuItem(value:'audit',enabled:ready,child:const Text('فحص اكتمال المكتبة')),
+     const PopupMenuItem(value:'shortcuts',child:StudioMenuLabel(Icons.keyboard_outlined,'اختصارات لوحة المفاتيح')),
+     const PopupMenuItem(value:'diagnostics',child:StudioMenuLabel(Icons.info_outline,'تشخيص البرنامج')),
+     PopupMenuItem(value:'history',enabled:ready,child:const StudioMenuLabel(Icons.history,'سجل القراءة')),
+     const PopupMenuDivider(),
+     PopupMenuItem(value:'backup',enabled:ready,child:const StudioMenuLabel(Icons.backup_outlined,'نسخة احتياطية')),
+     PopupMenuItem(value:'restore',enabled:ready,child:const StudioMenuLabel(Icons.restore,'استيراد نسخة احتياطية')),
+     const PopupMenuDivider(),
+     PopupMenuItem(value:'probe',enabled:ready,child:const StudioMenuLabel(Icons.storage_outlined,'فحص الفهارس العلمية')),
+     PopupMenuItem(value:'audit',enabled:ready,child:const StudioMenuLabel(Icons.fact_check_outlined,'فحص اكتمال المكتبة')),
    ]),
  ]));
  Widget studioNav(String label,IconData icon,VoidCallback? run,{bool selected=false,bool compact=false,String? detail}){
-   return Tooltip(message:label,child:Material(color:selected?active:Colors.transparent,borderRadius:BorderRadius.circular(8),child:InkWell(borderRadius:BorderRadius.circular(8),onTap:run,child:SizedBox(height:(studioDense?38.0:46.0)*menuAppearance.scale,child:Padding(padding:EdgeInsets.symmetric(horizontal:compact?0:10),child:Row(mainAxisAlignment:compact?MainAxisAlignment.center:MainAxisAlignment.start,children:[
-     Icon(icon,size:20,color:selected?accent:muted),
-     if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13*menuAppearance.scale,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:ink))),if(detail!=null)Text(detail,style:TextStyle(fontSize:10*menuAppearance.scale,color:muted))],
+   final radius=BorderRadius.circular(menuAppearance.navRadius),enabled=run!=null;
+   return Semantics(button:true,selected:selected,enabled:enabled,label:label,child:Tooltip(message:label,child:Material(color:selected?active:Colors.transparent,borderRadius:radius,child:InkWell(borderRadius:radius,onTap:run,child:SizedBox(height:(studioDense?38.0:46.0)*menuAppearance.scale,child:Stack(children:[
+     if(selected)PositionedDirectional(start:0,top:8,bottom:8,child:Container(width:3,decoration:BoxDecoration(color:accent,borderRadius:BorderRadius.circular(3)))),
+     Padding(padding:EdgeInsets.symmetric(horizontal:compact?0:10),child:Row(mainAxisAlignment:compact?MainAxisAlignment.center:MainAxisAlignment.start,children:[
+       Icon(icon,size:20,color:!enabled?muted.withAlpha(120):selected?accent:muted),
+       if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13*menuAppearance.scale,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:enabled?ink:muted))),if(detail!=null)Text(detail,style:TextStyle(fontSize:10*menuAppearance.scale,color:muted))],
+     ])),
    ]))))));
  }
  Widget studioRail(bool compact){
@@ -697,20 +731,38 @@ extension StudioDesign on _LibraryScreenState{
    const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontWeight:FontWeight.w700,fontSize:13,color:ink)),
    Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted)),
  ]))));
+ Widget studioBookActions(Map<String,Object?> book,{bool small=false})=>Builder(builder:(ctx)=>IconButton(tooltip:'إجراءات الكتاب',visualDensity:VisualDensity.compact,iconSize:small?18:22,icon:const Icon(Icons.more_horiz),onPressed:(){
+   final box=ctx.findRenderObject();
+   if(box is RenderBox&&box.hasSize)studioBookMenu(book,box.localToGlobal(Offset(box.size.width/2,box.size.height)));
+ }));
  Future<void> studioBookMenu(Map<String,Object?> book,Offset point)async{
-   final overlay=Overlay.of(studioContext).context.findRenderObject() as RenderBox;
-   final pos=RelativeRect.fromRect(Rect.fromLTWH(point.dx,point.dy,1,1),Offset.zero&overlay.size);
+   final overlay=Overlay.of(studioContext,rootOverlay:true).context.findRenderObject();
+   if(overlay is! RenderBox||!overlay.hasSize)return;
+   final local=overlay.globalToLocal(point);
+   final pos=RelativeRect.fromRect(Rect.fromLTWH(local.dx,local.dy,1,1),Offset.zero&overlay.size);
    final id=book['book_id'] as int;
-   final value=await showMenu<String>(context:studioContext,position:pos,items:[
-     const PopupMenuItem(value:'open',child:ListTile(dense:true,leading:Icon(Icons.book_outlined),title:Text('فتح القارئ'))),
-     const PopupMenuItem(value:'search',child:ListTile(dense:true,leading:Icon(Icons.search),title:Text('البحث داخل الكتاب'))),
-     PopupMenuItem(value:'favorite',child:ListTile(dense:true,leading:Icon(favorites.contains(id)?Icons.star:Icons.star_border),title:Text(favorites.contains(id)?'إزالة من المفضلة':'إضافة إلى المفضلة'))),
-     const PopupMenuItem(value:'pdf',child:ListTile(dense:true,leading:Icon(Icons.picture_as_pdf_outlined),title:Text('النسخة المصورة'))),
+   final value=await showMenu<String>(context:studioContext,position:pos,useRootNavigator:true,items:[
+     PopupMenuItem<String>(enabled:false,height:42,child:Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w700))),
      const PopupMenuDivider(),
-     const PopupMenuItem(value:'details',child:ListTile(dense:true,leading:Icon(Icons.info_outline),title:Text('بيانات الكتاب'))),
+     const PopupMenuItem(value:'open',child:StudioMenuLabel(Icons.book_outlined,'فتح القارئ')),
+     const PopupMenuItem(value:'search',child:StudioMenuLabel(Icons.search,'البحث داخل الكتاب')),
+     PopupMenuItem(value:'favorite',child:StudioMenuLabel(favorites.contains(id)?Icons.star:Icons.star_border,favorites.contains(id)?'إزالة من المفضلة':'إضافة إلى المفضلة')),
+     const PopupMenuItem(value:'pdf',child:StudioMenuLabel(Icons.picture_as_pdf_outlined,'النسخة المصورة')),
+     const PopupMenuDivider(),
+     const PopupMenuItem(value:'details',child:StudioMenuLabel(Icons.info_outline,'بيانات الكتاب')),
+     const PopupMenuItem(value:'copy',child:StudioMenuLabel(Icons.copy_outlined,'نسخ بيانات الكتاب')),
    ]);
    if(!mounted)return;
-   switch(value){case 'open':openBook(book);break;case 'search':textSearch(initialBooks:{id});break;case 'favorite':studioFavorite(book);break;case 'pdf':showScannedBook(book);break;case 'details':detailedBook(book);break;}
+   switch(value){
+     case 'open':openBook(book);break;
+     case 'search':textSearch(initialBooks:{id});break;
+     case 'favorite':studioFavorite(book);break;
+     case 'pdf':showScannedBook(book);break;
+     case 'details':detailedBook(book);break;
+     case 'copy':
+       try{await Clipboard.setData(ClipboardData(text:studioBookMetadataText(book,studioCategoryOf(book))));if(mounted)notice('نُسخت بيانات الكتاب');}catch(ex){if(mounted)notice('تعذر النسخ: $ex');}
+       break;
+   }
  }
  void studioFavorite(Map<String,Object?> book){final id=book['book_id'] as int;setting((){if(!favorites.remove(id))favorites.add(id);});}
  Widget studioDivider(double maxWidth)=>MouseRegion(cursor:SystemMouseCursors.resizeColumn,child:GestureDetector(behavior:HitTestBehavior.opaque,onHorizontalDragEnd:(_)=>persist(),onHorizontalDragUpdate:(d)=>refreshState(()=>studioCatalogWidth=(studioCatalogWidth.clamp(260.0,maxWidth)-d.delta.dx).clamp(260.0,maxWidth).toDouble()),child:Container(width:10,alignment:Alignment.center,child:Container(width:2,height:42,decoration:BoxDecoration(color:line,borderRadius:BorderRadius.circular(2))))));

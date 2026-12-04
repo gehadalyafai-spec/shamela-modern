@@ -28,13 +28,33 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('menu shape presets survive preference round trips',(){
+    final p=StudioPreferences.fromJson({'menuAppearance':{'family':'Studio Almarai','shape':'rounded','scale':1.1}});
+    expect(p.menuAppearance.family,'Studio Almarai');expect(p.menuAppearance.radius,18);expect(p.menuAppearance.navRadius,22);
+    expect(StudioPreferences.fromJson(p.toJson()).menuAppearance.shape,'rounded');
+    expect(StudioMenuAppearance.fromJson({'shape':'unknown'}).shape,'soft');
+    expect(StudioMenuAppearance.fromJson({'shape':'sharp'}).radius,4);
+  });
+  test('visible category selection preserves hidden selected IDs',(){
+    const shown=<StudioCategory>[(id:2,label:'الفقه',count:4),(id:3,label:'التفسير',count:5)];
+    final original=<int>{1,2};
+    expect(studioToggleVisibleCategories(original,shown),{1,2,3});
+    expect(studioToggleVisibleCategories({1,2,3},shown),{1});
+    expect(studioToggleVisibleCategories(original,[]),original);
+    expect(original,{1,2});
+  });
+  test('book metadata copy preserves exact ID and does not invent page citation',(){
+    expect(studioBookMetadataText({'book_id':30100,'book_name':'كتاب','author_name':'مؤلف'},'الحديث'),'الكتاب: كتاب\nالمؤلف: مؤلف\nالقسم: الحديث\nمعرف الكتاب: 30100');
+    expect(studioBookMetadataText({'book_id':1,'book_name':'كتاب'},'غير مصنف'),isNot(contains('المؤلف:')));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   test('bundled fonts and license assets are available offline',()async{
-    for(final name in ['Tajawal-Regular.ttf','Tajawal-Bold.ttf','IBMPlexSansArabic-Regular.ttf','IBMPlexSansArabic-SemiBold.ttf','Cairo-Variable.ttf']){
+    for(final name in ['Tajawal-Regular.ttf','Tajawal-Bold.ttf','IBMPlexSansArabic-Regular.ttf','IBMPlexSansArabic-SemiBold.ttf','Cairo-Variable.ttf','Almarai-Regular.ttf','Almarai-Bold.ttf']){
       final bytes=await rootBundle.load('assets/fonts/$name');
       expect(bytes.lengthInBytes,greaterThan(10000));expect(bytes.getUint32(0),0x00010000);
     }
-    for(final name in ['tajawal','ibmplexsansarabic','cairo']){expect(await rootBundle.loadString('assets/fonts/$name-OFL.txt'),contains('SIL OPEN FONT LICENSE'));}
+    for(final name in ['tajawal','ibmplexsansarabic','cairo','almarai']){expect(await rootBundle.loadString('assets/fonts/$name-OFL.txt'),contains('SIL OPEN FONT LICENSE'));}
   });
   test('menu font preferences are independent and validated',(){
     final p=StudioPreferences.fromJson({'menuAppearance':{'family':'Studio IBM Plex Arabic','scale':1.15},'readerAppearance':{'theme':'night'}});

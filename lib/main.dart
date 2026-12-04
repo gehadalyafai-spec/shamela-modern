@@ -38,7 +38,7 @@ String readableText(String source) => parseReaderPage(source).text;
 void main(){
  WidgetsFlutterBinding.ensureInitialized();
  LicenseRegistry.addLicense(()async*{
-   for(final item in [('Tajawal','tajawal'),('IBM Plex Sans Arabic','ibmplexsansarabic'),('Cairo','cairo')]){
+   for(final item in [('Tajawal','tajawal'),('IBM Plex Sans Arabic','ibmplexsansarabic'),('Cairo','cairo'),('Almarai','almarai')]){
      yield LicenseEntryWithLineBreaks([item.$1],await rootBundle.loadString('assets/fonts/${item.$2}-OFL.txt'));
    }
  });

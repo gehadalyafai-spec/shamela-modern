@@ -3,21 +3,24 @@ part of 'main.dart';
 const studioMenuFonts=<String,String>{
  'Studio Tajawal':'تجوّل — Tajawal',
  'Studio Cairo':'القاهرة — Cairo',
+ 'Studio Almarai':'المراعي — Almarai',
  'Studio IBM Plex Arabic':'IBM Plex Sans Arabic',
  'Segoe UI':'Segoe UI',
  'Tahoma':'Tahoma',
  'Arial':'Arial',
 };
 class StudioMenuAppearance{
- const StudioMenuAppearance({this.family='Studio Tajawal',this.scale=1});
- final String family;
+ const StudioMenuAppearance({this.family='Studio Tajawal',this.scale=1,this.shape='soft'});
+ final String family,shape;
  final double scale;
+ double get radius=>switch(shape){'sharp'=>4,'rounded'=>18,_=>10};
+ double get navRadius=>switch(shape){'sharp'=>4,'rounded'=>22,_=>8};
  factory StudioMenuAppearance.fromJson(Object? raw){
    final data=raw is Map?raw:const <String,Object?>{};
    final value=data['scale'];
-   return StudioMenuAppearance(family:studioMenuFonts.containsKey(data['family'])?str(data['family']):'Studio Tajawal',scale:value is num&&value.isFinite?value.clamp(0.9,1.2).toDouble():1);
+   return StudioMenuAppearance(family:studioMenuFonts.containsKey(data['family'])?str(data['family']):'Studio Tajawal',scale:value is num&&value.isFinite?value.clamp(0.9,1.2).toDouble():1,shape:['sharp','soft','rounded'].contains(data['shape'])?str(data['shape']):'soft');
  }
- Map<String,Object?> toJson()=>{'family':family,'scale':scale};
+ Map<String,Object?> toJson()=>{'family':family,'scale':scale,'shape':shape};
 }
 const studioMarkColors={'green':Color(0xff34835d),'gold':Color(0xffb48935),'blue':Color(0xff467cbb),'red':Color(0xffb35c52)};
 const studioMarkLabels={'green':'أخضر','gold':'ذهبي','blue':'أزرق','red':'أحمر'};
