@@ -27,6 +27,30 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('atlas filter preserves all official category IDs and searches group names',(){
+    final options=<StudioCategory>[(id:3,label:'التفسير',count:30),(id:4,label:'علوم القرآن',count:20),(id:999,label:'قسم جديد',count:5)];
+    final groups=studioAtlasGroups(options,'');
+    expect(groups.values.expand((x)=>x).map((x)=>x.id).toSet(),{3,4,999});
+    expect(studioAtlasGroups(options,'القران وعلومه').values.expand((x)=>x).map((x)=>x.id),[3,4]);
+    expect(studioAtlasGroups(options,'قسم جديد').values.expand((x)=>x).single.id,999);
+  });
+  test('atlas category membership never substitutes an unknown ID',(){
+    final options=<StudioCategory>[(id:6,label:'الحديث',count:2),(id:1000,label:'الحديث المعاصر',count:1)];
+    expect(studioAtlasGroups(options,'غير موجود'),isEmpty);
+    expect(studioAtlasGroups(options,'الحديث').values.expand((x)=>x).map((x)=>x.id).toSet(),{6,1000});
+  });
+  test('gallery columns are bounded and responsive',(){
+    expect(studioGalleryColumns(100),1);
+    expect(studioGalleryColumns(420),2);
+    expect(studioGalleryColumns(1000),4);
+    expect(studioGalleryColumns(4000),6);
+  });
+  test('catalog preview resolves exact ID or first displayed record',(){
+    final rows=<Map<String,Object?>>[{'book_id':4},{'book_id':9}];
+    expect(studioGallerySelection(rows,9),same(rows[1]));
+    expect(studioGallerySelection(rows,12),same(rows[0]));
+    expect(studioGallerySelection([],9),isNull);
+  });
   test('manuscript heading levels are backward compatible and validated',(){
     expect(validDraft([{'kind':'heading','text':'فصل'}]),isTrue);
     expect(validDraft([{'kind':'heading','text':'مبحث','level':2}]),isTrue);

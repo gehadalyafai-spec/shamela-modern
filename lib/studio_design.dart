@@ -593,6 +593,7 @@ extension StudioDesign on _LibraryScreenState{
    final main=<({String label,IconData icon,VoidCallback run,bool chosen})>[
      (label:'الرئيسية',icon:Icons.home_outlined,run:goHome,chosen:home),
      (label:'استكشاف المكتبة',icon:Icons.library_books_outlined,run:()=>browseCollection(null),chosen:!home&&studioBrowsing&&!favoritesOnly),
+     (label:'أطلس العلوم والأقسام',icon:Icons.account_tree_outlined,run:showLibraryAtlas,chosen:false),
      (label:'دليل المؤلفين',icon:Icons.people_outline,run:showAuthorIndex,chosen:false),
      (label:'البحث العلمي',icon:Icons.manage_search,run:()=>textSearch(),chosen:false),
      (label:'المفضلة',icon:Icons.star_border,run:(){browseCollection(null);refreshState(()=>favoritesOnly=true);},chosen:!home&&studioBrowsing&&favoritesOnly),
@@ -609,7 +610,6 @@ extension StudioDesign on _LibraryScreenState{
        for(final item in main)studioNav(item.label,item.icon,ready?item.run:null,selected:item.chosen,compact:compact),
        const SizedBox(height:12),
        if(compact)...[
-         studioNav('الأقسام العلمية',Icons.account_tree_outlined,ready?()=>browseCollection(null):null,compact:true),
          studioNav('مجموعات الشاملة القديمة',Icons.folder_copy_outlined,ready?showLegacyCatalog:null,compact:true),
          studioNav('القرآن والتفسير',Icons.menu_book_outlined,ready?()=>showScienceHub('quran'):null,compact:true),
          studioNav('الحديث وعلومه',Icons.hub_outlined,ready?()=>showScienceHub('hadith'):null,compact:true),
@@ -643,69 +643,7 @@ extension StudioDesign on _LibraryScreenState{
    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(fontWeight:FontWeight.w700,color:ink,fontSize:14)),Text(detail,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))])),
    Icon(Icons.chevron_left,color:muted,size:17),
  ]))));
- Widget studioHome(){
-   final rec=recent.where(byId.containsKey).map((id)=>byId[id]!).toList();
-   final featured=studioFirst(rec);
-   final display=rec.isEmpty?books.where((b)=>coverIds.contains(b['book_id'])).take(8).toList():rec.take(8).toList();
-   final groups=groupStudioCategories(studioOptions);
-   return SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,24,24,30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     LayoutBuilder(builder:(ctx,box){
-       final heading=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-         Text('مكتبتك العلمية · مساحة للقراءة والبحث',style:TextStyle(color:accent,fontWeight:FontWeight.w700,fontSize:12)),
-         const SizedBox(height:10),Text('المعرفة، في مكانها الطبيعي.',style:TextStyle(fontFamily:'Traditional Arabic',fontSize:box.maxWidth<650?35:48,fontWeight:FontWeight.bold,color:ink,height:1.25)),
-         const SizedBox(height:6),Text('تراث علمي واسع، وتجربة قراءة وبحث منظمة دون اتصال بالإنترنت.',style:TextStyle(color:muted,fontSize:14,height:1.6)),
-         const SizedBox(height:17),Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:()=>browseCollection(null),icon:const Icon(Icons.library_books_outlined,size:18),label:const Text('استكشف المكتبة')),OutlinedButton.icon(onPressed:()=>textSearch(),icon:const Icon(Icons.search,size:18),label:const Text('بحث علمي'))]),
-       ]);
-       final stats=Wrap(spacing:26,runSpacing:18,children:[
-         for(final entry in [(books.length,'كتابًا في الفهرس'),(categories.length,'قسمًا علميًا'),(coverIds.length,'غلافًا أصليًا'),(lectureCount,'درسًا ومحاضرة')])SizedBox(width:105,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(studioNumber(entry.$1),style:TextStyle(fontSize:25,fontWeight:FontWeight.w700,color:ink)),Text(entry.$2,style:TextStyle(fontSize:11,color:muted))])),
-       ]);
-       return box.maxWidth>=850?Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(child:heading),Container(width:1,height:115,color:line,margin:const EdgeInsets.symmetric(horizontal:25)),SizedBox(width:245,child:stats)]):Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading,const SizedBox(height:20),stats]);
-     }),
-     const SizedBox(height:24),Divider(color:line),
-     const SizedBox(height:14),
-     LayoutBuilder(builder:(ctx,box){
-       final card=Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff193d35),Color(0xff305d52)]),borderRadius:BorderRadius.circular(13)),child:Row(children:[
-         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-           const Text('مساحة القراءة',style:TextStyle(color:Color(0xffd0bf94),fontSize:12)),
-           const SizedBox(height:8),Text(featured==null?'ابدأ رحلتك بين الكتب':str(featured['book_name']),maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontFamily:'Traditional Arabic',fontWeight:FontWeight.bold,fontSize:29,color:Colors.white,height:1.25)),
-           const SizedBox(height:7),Text(featured==null?'اختر كتابًا من مكتبتك الأصلية.':str(featured['author_name']),style:const TextStyle(color:Color(0xffc4d8cd),fontSize:13)),
-           const SizedBox(height:15),FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:const Color(0xfff6f1e4),foregroundColor:const Color(0xff244c41)),onPressed:featured==null?()=>browseCollection(null):()=>openBook(featured),icon:const Icon(Icons.book_outlined,size:17),label:Text(featured==null?'تصفح الكتب':'متابعة القراءة')),
-         ])),
-         if(featured!=null)...[const SizedBox(width:14),SizedBox(width:100,height:144,child:coverArt(featured))],
-       ]));
-       final shortcuts=Column(children:[
-         studioTile('القرآن والتفسير','بوابة علمية وفهرس الآيات',Icons.menu_book_outlined,()=>showScienceHub('quran')),
-         const SizedBox(height:8),studioTile('الحديث والسنة','بحث متخصص وفهرس الأسانيد',Icons.hub_outlined,()=>showScienceHub('hadith')),
-         const SizedBox(height:8),studioTile('مركز الباحث','المشروعات والفوائد والمصادر والمسودات',Icons.edit_note,showResearchCenter),
-       ]);
-       return box.maxWidth>=780?Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:card),const SizedBox(width:14),Expanded(flex:3,child:shortcuts)]):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[card,const SizedBox(height:12),shortcuts]);
-     }),
-     const SizedBox(height:22),
-     studioSection(rec.isEmpty?'مختارات بأغلفتها الأصلية':'أكمل القراءة',link:'رفوف المكتبة',action:showVisualLibrary),
-     const SizedBox(height:9),
-     if(display.isNotEmpty)SizedBox(height:230,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:display.length,separatorBuilder:(_,__)=>const SizedBox(width:14),itemBuilder:(_,i)=>studioShelfBook(display[i]))),
-     if(favorites.isNotEmpty)...[
-       const SizedBox(height:20),studioSection('كتبي المفضلة',link:'عرض الكل',action:(){browseCollection(null);refreshState(()=>favoritesOnly=true);}),const SizedBox(height:8),
-       SizedBox(height:230,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:favorites.where(byId.containsKey).take(12).length,separatorBuilder:(_,__)=>const SizedBox(width:14),itemBuilder:(_,i)=>studioShelfBook(byId[favorites.where(byId.containsKey).elementAt(i)]!))),
-     ],
-     const SizedBox(height:20),studioSection('تصفح العلوم',link:'كل الأقسام',action:()=>browseCollection(null)),const SizedBox(height:10),
-     LayoutBuilder(builder:(ctx,bounds){
-       final cols=bounds.maxWidth>=900?3:bounds.maxWidth>=530?2:1;
-       final width=(bounds.maxWidth-(cols-1)*10)/cols;
-       return Wrap(spacing:10,runSpacing:10,children:[for(final e in groups.entries)SizedBox(width:width,child:studioTile(e.key,'${studioNumber(e.value.fold<int>(0,(a,b)=>a+b.count))} سجلًا في الفهرس',Icons.folder_copy_outlined,(){browseCollection(null);refreshState(()=>studioCategoryFilter.addAll(e.value.map((o)=>o.id)));}))]);
-     }),
-     const SizedBox(height:22),studioSection('أدوات المكتبة'),
-     const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[
-       OutlinedButton.icon(onPressed:showAuthorIndex,icon:const Icon(Icons.people_outline),label:const Text('المؤلفون')),
-       OutlinedButton.icon(onPressed:()=>showScienceHub('language'),icon:const Icon(Icons.translate),label:const Text('اللغة والمعاجم')),
-       OutlinedButton.icon(onPressed:showComparison,icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة الكتب')),
-       OutlinedButton.icon(onPressed:showScanLibrary,icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('المصورات')),
-       OutlinedButton.icon(onPressed:showReadingTrail,icon:const Icon(Icons.history),label:const Text('سجل القراءة')),
-       OutlinedButton.icon(onPressed:showCommandPalette,icon:const Icon(Icons.apps),label:const Text('جميع الوظائف')),
-     ]),
-     if(profileError.isNotEmpty)Text(profileError,style:TextStyle(color:muted)),
-   ]));
- }
+ Widget studioHome()=>studioNewHome();
  Widget studioShelfBook(Map<String,Object?> book)=>SizedBox(width:166,child:GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(book,d.globalPosition),child:InkWell(borderRadius:BorderRadius.circular(9),onTap:()=>openBook(book),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
    Expanded(child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(gradient:LinearGradient(colors:[canvas,active]),border:Border.all(color:line),borderRadius:BorderRadius.circular(9)),child:Center(child:SizedBox(width:105,child:coverArt(book))))),
    const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontWeight:FontWeight.w700,fontSize:13,color:ink)),
@@ -733,6 +671,7 @@ extension StudioDesign on _LibraryScreenState{
    final wide=box.maxWidth>=760;
    if(studioBrowsing){
      final rows=filtered;
+     if(studioBrowseLayout!='classic')return studioGallery(rows);
      final chosen=studioFirst(rows.where((b)=>b['book_id']==studioPreviewId))??studioFirst(rows);
      if(!wide)return studioCatalog(rows,preview:false);
      final max=(box.maxWidth-320).clamp(260.0,680.0).toDouble(),width=studioCatalogWidth.clamp(260.0,max).toDouble();
@@ -751,7 +690,7 @@ extension StudioDesign on _LibraryScreenState{
  Widget studioCatalog(List<Map<String,Object?>> rows,{required bool preview,int? highlighted}){
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Padding(padding:const EdgeInsets.fromLTRB(14,15,14,9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       Text('استكشاف المكتبة',style:TextStyle(fontWeight:FontWeight.w700,fontSize:20,color:ink)),const SizedBox(height:9),
+       Row(children:[Expanded(child:Text('استكشاف المكتبة',style:TextStyle(fontWeight:FontWeight.w700,fontSize:20,color:ink))),if(studioBrowsing)IconButton(tooltip:'العرض البصري الجديد',onPressed:()=>refreshState(()=>studioBrowseLayout='gallery'),icon:const Icon(Icons.grid_view_outlined))]),const SizedBox(height:9),
        TextField(controller:searchController,decoration:InputDecoration(hintText:'اسم الكتاب أو المؤلف...',prefixIcon:const Icon(Icons.search,size:19),suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close,size:16),onPressed:(){searchController.clear();refreshState(()=>query='');})),onChanged:(v)=>refreshState(()=>query=v)),
        const SizedBox(height:9),
        Wrap(spacing:6,runSpacing:6,children:[

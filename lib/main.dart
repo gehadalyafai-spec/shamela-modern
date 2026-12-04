@@ -22,6 +22,7 @@ part 'reader_enhancements.dart';
 part 'continuous_reader.dart';
 part 'scientific_indexes.dart';
 part 'studio_design.dart';
+part 'library_atlas.dart';
 part 'integrity_audit.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
@@ -49,6 +50,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  String? java, jars; Directory? bridge;
  bool home=true, focus=false, showLibrary=true, ready=false;
  bool studioBrowsing=false,railCollapsed=false,studioLegacyMode=false;
+ String studioBrowseLayout='gallery';
+ bool studioBrowseInspector=false;
  late final Map<int,int> studioLegacyCounts={for(final g in _legacyGroups)g.id:books.where(g.matches).length};
  double studioCatalogWidth=360;
  bool readerInspector=false;
