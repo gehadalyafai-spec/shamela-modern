@@ -28,6 +28,37 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('proximity uses normalized whole words and shortest window',(){
+    final words=studioProximityWords('عِلْمُ الحديث');
+    expect(studioProximitySpan('علم في فضل الحديث علم الحديث',words),2);
+    expect(studioProximitySpan('معلم الحديث',words),isNull);
+  });
+  test('proximity keeps body and foot separate and stable ties',(){
+    final rows=<Map<String,String>>[
+      {'id':'1-1','matched_field':'both','body':'علم','foot':'الحديث'},
+      {'id':'1-2','body':'علم في فضل الحديث'},
+      {'id':'1-3','body':'علم الحديث'},
+      {'id':'1-4','body':'علم الحديث'},
+    ];
+    expect(studioRankProximity(rows,'علم الحديث').map((r)=>r['id']),['1-3','1-4','1-2','1-1']);
+    expect(rows.first['id'],'1-1');
+  });
+  test('science presets select only exact real category names',(){
+    final categories=<Map<String,Object?>>[{'category_id':1,'category_name':'التفسير'},{'category_id':2,'category_name':'علوم القرآن وأصول التفسير'},{'category_id':3,'category_name':'الغريب والمعاجم'}];
+    expect(sciencePresetIds('quran','التفسير فقط',categories),{1});
+    expect(sciencePresetIds('language','المعاجم والغريب',categories),{3});
+    expect(sciencePresetIds('hadith','التخريج',categories),isEmpty);
+  });
+  test('optional Word footnotes contain escaped original citations and unique ids',(){
+    final blocks=<Map<String,dynamic>>[{'kind':'quote','text':'نص أول','citation':'كتاب & مرجع'},{'kind':'quote','text':'نص ثان','citation':'كتاب & مرجع'}];
+    final zip=readStoredZip(manuscriptDocx({'name':'بحث'},blocks,footnotes:true));
+    expect(zip['word/document.xml'],contains('w:footnoteReference w:id="1"'));
+    expect(zip['word/document.xml'],contains('w:footnoteReference w:id="2"'));
+    expect(zip['word/footnotes.xml'],contains('كتاب &amp; مرجع'));
+    expect(zip['word/_rels/document.xml.rels'],contains('Target="footnotes.xml"'));
+    expect(zip['[Content_Types].xml'],contains('/word/footnotes.xml'));
+    expect(readStoredZip(manuscriptDocx({'name':'بحث'},blocks)).containsKey('word/footnotes.xml'),isFalse);
+  });
   test('search grouping keeps books separate and preserves order inside groups',(){
     final rows=<Map<String,String>>[{'id':'2-4'},{'id':'1-3'},{'id':'2-8'},{'id':'3-1'}];
     final books=<int,Map<String,Object?>>{1:{'book_name':'أ','main_author':9,'author_name':'مؤلف'},2:{'book_name':'ب','main_author':9,'author_name':'مؤلف'},3:{'book_name':'ج','main_author':10,'author_name':'مؤلف'}};

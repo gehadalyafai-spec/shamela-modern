@@ -39,19 +39,20 @@ extension ScientificIndexes on _LibraryScreenState {
  }
  Future<void> showVerseIndex({BuildContext? parent})async{
    final future=readScientificIndex('aya');
-   String filter='',field='majma';
+   String filter='',field='majma';bool exact=false;
    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      return AlertDialog(title:const Text('فهرس الآيات القرآنية الأصلي'),content:SizedBox(width:900,height:570,child:FutureBuilder<({int total,List<ScienceRecord> rows})>(future:future,builder:(ctx,snap){
        if(snap.hasError)return SingleChildScrollView(child:SelectableText(str(snap.error)));
        if(!snap.hasData)return const Center(child:CircularProgressIndicator());
        final data=snap.data!,q=scienceFold(filter);
-       final shown=data.rows.where((r)=>q.isEmpty||r.id==arabicDigits(filter)||scienceFold(r.body).contains(q)||scienceFold(r.extra).contains(q)||scienceFold(r.third).contains(q)).toList();
+       final shown=data.rows.where((r)=>q.isEmpty||r.id==arabicDigits(filter.trim())||[r.body,r.extra,r.third].any((v)=>exact?scienceFold(v)==q:scienceFold(v).contains(q))).toList();
        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          const Text('النصوص من فهرس الشاملة المحلي دون إعادة صياغة. الأرقام معرّفات داخلية وليست أرقام الآيات في السور. اختيار التفسير ينفذ بحثًا لفظيًا فقط.'),
          const SizedBox(height:8),
          TextField(autofocus:true,decoration:const InputDecoration(hintText:'ابحث بجزء من الآية أو بالمعرف الداخلي',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
          Row(children:[
            Expanded(child:Text('${shown.length} / ${data.total} سجل')),
+           FilterChip(label:const Text('مطابقة النص كاملًا'),selected:exact,onSelected:(v)=>change(()=>exact=v)),
            DropdownButton<String>(value:field,items:const [DropdownMenuItem(value:'majma',child:Text('الرسم المخزن: majma')),DropdownMenuItem(value:'amiri',child:Text('الرسم المخزن: amiri')),DropdownMenuItem(value:'body',child:Text('النص المخزن: body'))],onChanged:(v){if(v!=null)change(()=>field=v);}),
          ]),
          const Divider(),

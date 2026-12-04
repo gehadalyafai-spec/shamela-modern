@@ -94,7 +94,19 @@ String manuscriptWordStyles(){
  }
  return '$out</w:styles>';
 }
-Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false}){
+String manuscriptFootnoteReference(String text,int id)=>'<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText(text)}</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="$id"/></w:r></w:p>';
+String manuscriptFootnotes(List<Map<String,dynamic>> blocks){
+ final out=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>');
+ var id=0;
+ for(final b in blocks.where((b)=>b['kind']=='quote')){
+   id++;
+   out.write('<w:footnote w:id="$id"><w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve"> ${xmlText(b['citation'])}</w:t></w:r></w:p></w:footnote>');
+ }
+ return '$out</w:footnotes>';
+}
+
+Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false,bool footnotes=false}){
+  var footnoteId=0;
   final refs=manuscriptReferences(blocks);
   final xml=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>');
   xml.write(docParagraph(str(project['name']),heading:true));
@@ -109,19 +121,20 @@ Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> b
   for(var i=0;i<blocks.length;i++){
     final b=blocks[i],kind=b['kind'],section=sections[i];
     if(kind=='quote'){
-      xml.write(docParagraph('«${b['text']}»'));
-      xml.write(docParagraph('[${refs.indexOf(str(b['citation']).trim())+1}] ${b['citation']}'));
+      if(footnotes){xml.write(manuscriptFootnoteReference('«${b['text']}»',++footnoteId));}
+      else{xml.write(docParagraph('«${b['text']}»'));xml.write(docParagraph('[${refs.indexOf(str(b['citation']).trim())+1}] ${b['citation']}'));}
     }else if(section!=null){xml.write(manuscriptWordHeading(numberHeadings?'${section.number}  ${section.title}':section.title,section.level,bookmark:'${i+1}'));}
     else{xml.write(docParagraph(str(b['text'])));}
   }
   if(refs.isNotEmpty){xml.write(docParagraph('المواضع والمراجع',heading:true));for(var i=0;i<refs.length;i++){xml.write(docParagraph('[${i+1}] ${refs[i]}'));}}
   xml.write('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>');
   return zipStored({
-    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${footnotes?'<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>':''}</Types>',
     '_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     'word/document.xml':xml.toString(),
     'word/styles.xml':manuscriptWordStyles(),
-    'word/_rels/document.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    if(footnotes)'word/footnotes.xml':manuscriptFootnotes(blocks),
+    'word/_rels/document.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${footnotes?'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>':''}</Relationships>',
   });
 }
 extension Manuscripts on _LibraryScreenState {
@@ -229,11 +242,12 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   }
   Future<void> export()async{
     if(blocks.isEmpty||!validDraft(blocks)){notify('أكمل المقاطع الفارغة قبل التصدير');return;}
-    String type='docx',error='';bool busy=false,includeOutline=true,numbered=numberHeadings;
+    String type='docx',error='';bool busy=false,includeOutline=true,numbered=numberHeadings,footnotes=false;
     await showDialog<void>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('تصدير مسودة البحث'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'docx',child:Text('Word — DOCX')),DropdownMenuItem(value:'html',child:Text('HTML — للطباعة أو الحفظ PDF من المتصفح')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:busy?null:(v){if(v!=null)change(()=>type=v);}),
       CheckboxListTile(value:includeOutline,onChanged:busy?null:(v)=>change(()=>includeOutline=v==true),title:const Text('إضافة فهرس المحتويات')),
       CheckboxListTile(value:numbered,onChanged:busy?null:(v)=>change(()=>numbered=v==true),title:const Text('ترقيم العناوين هرميًا')),
+      if(type=='docx')CheckboxListTile(value:footnotes,onChanged:busy?null:(v)=>change(()=>footnotes=v==true),title:const Text('حواشٍ سفلية مرقمة في Word')),
       const Text('يتضمن الملف المسودة الحالية وترتيب الفصول والاقتباسات ومراجعها. لن يُستبدل ملف موجود.'),
       if(error.isNotEmpty)SelectableText(error),
     ]),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(d),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
@@ -244,7 +258,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
         final dest=File(location.path);
         if(!dest.path.toLowerCase().endsWith('.$type'))throw const FormatException('امتداد الملف غير مطابق');
         if(await dest.exists())throw StateError('الملف موجود، اختر اسمًا جديدًا');
-        final data=type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
+        final data=type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,footnotes:footnotes):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
         await dest.create(exclusive:true);await dest.writeAsBytes(data,flush:true);
         if(ctx.mounted)Navigator.pop(d);notify('تم تصدير البحث: ${dest.path}');
       }catch(e){if(ctx.mounted)change(()=>error=str(e));}

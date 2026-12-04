@@ -174,6 +174,36 @@ Map<String,String> studioDecodeFieldHit(String line,String requestedField){
  if((fields[1]=='foot'&&body.isNotEmpty)||(fields[1]=='body'&&foot.isNotEmpty))throw const FormatException('Unexpected unmatched field');
  return {'id':fields[0],'matched_field':fields[1],'body':body,'foot':foot};
 }
+// Rank loaded stored fields; no change to Lucene matching.
+Set<String> studioProximityWords(String text)=>norm(text).split(RegExp(r'[^a-zA-Z0-9\u0660-\u0669\u0621-\u063A\u0641-\u064A]+')).where((w)=>w.isNotEmpty).toSet();
+int? studioProximitySpan(String text,Set<String> words){
+ if(words.isEmpty||words.length>32)return null;
+ final tokens=norm(text).split(RegExp(r'[^a-zA-Z0-9\u0660-\u0669\u0621-\u063A\u0641-\u064A]+')).where((w)=>w.isNotEmpty).take(20000).toList();
+ final counts=<String,int>{};int left=0;int? best;
+ for(var right=0;right<tokens.length;right++){
+   final word=tokens[right];if(words.contains(word))counts[word]=(counts[word]??0)+1;
+   while(counts.length==words.length&&left<=right){
+     final span=right-left+1;if(best==null||span<best)best=span;
+     final old=tokens[left++];if(counts.containsKey(old)){final n=counts[old]!-1;if(n==0){counts.remove(old);}else{counts[old]=n;}}
+   }
+ }
+ return best;
+}
+List<Map<String,String>> studioRankProximity(List<Map<String,String>> rows,String query){
+ final words=studioProximityWords(query);
+ if(words.isEmpty||words.length>32)return rows;
+ final ranked=<({Map<String,String> row,int? span,int rank})>[];
+ for(var i=0;i<rows.length;i++){
+   int? best;
+   for(final part in studioSearchStoredParts(rows[i])){
+     final span=studioProximitySpan(part.text,words);if(span!=null&&(best==null||span<best))best=span;
+   }
+   ranked.add((row:rows[i],span:best,rank:i));
+ }
+ ranked.sort((a,b){final c=(a.span??0x7fffffff).compareTo(b.span??0x7fffffff);return c!=0?c:a.rank.compareTo(b.rank);});
+ return ranked.map((r)=>r.row).toList();
+}
+
 extension AdvancedSearch on _LibraryScreenState {
   Future<Map<String,dynamic>> fieldResearch(StudioLinkedScope? plan,Set<int>? ids,String field,String mode,String term,String exclude,int limit,{StudioSearchCancellation? cancellation})async{
     cancellation?.check();

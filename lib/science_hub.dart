@@ -7,6 +7,15 @@ const scienceCategories=<String,List<String>>{
  'hadith':['كتب السنة','شروح الحديث','التخريج والأطراف','العلل والسؤلات الحديثية','علوم الحديث'],
  'language':['كتب اللغة','الغريب والمعاجم','النحو والصرف','البلاغة'],
 };
+const sciencePresets=<String,Map<String,List<String>>>{
+ 'quran':{'التفسير فقط':['التفسير'],'علوم القرآن':['علوم القرآن وأصول التفسير'],'القراءات':['التجويد والقراءات']},
+ 'hadith':{'المتون':['كتب السنة'],'الشروح':['شروح الحديث'],'التخريج':['التخريج والأطراف','العلل والسؤلات الحديثية'],'علوم الحديث':['علوم الحديث']},
+ 'language':{'المعاجم والغريب':['الغريب والمعاجم'],'اللغة':['كتب اللغة'],'النحو والصرف':['النحو والصرف'],'البلاغة':['البلاغة']},
+};
+Set<int> sciencePresetIds(String kind,String label,List<Map<String,Object?>> categories){
+ final names=sciencePresets[kind]?[label]??const <String>[];
+ return {for(final c in categories)if(c['category_id'] is int&&names.contains(c['category_name']))c['category_id'] as int};
+}
 const scienceNames={'quran':'القرآن والتفسير','hadith':'الحديث وعلومه','language':'اللغة والمعاجم'};
 Set<int> scienceCategoryIds(String kind,List<Map<String,Object?>> categories){
  final names=scienceCategories[kind]??const <String>[];
@@ -59,6 +68,7 @@ extension ScienceHub on _LibraryScreenState{
        Wrap(spacing:12,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
          SegmentedButton<String>(segments:const [ButtonSegment(value:'phrase',label:Text('عبارة مرتبة')),ButtonSegment(value:'all',label:Text('كل الكلمات')),ButtonSegment(value:'any',label:Text('أي كلمة'))],selected:{mode},showSelectedIcon:false,onSelectionChanged:(v)=>change(()=>mode=v.first)),
          StudioCategoryMenu(label:'${choices.length} أقسام محددة',options:studioOptions.where((o)=>matching.contains(o.id)).toList(),initial:choices,onApply:(v){if(ctx.mounted)change((){choices..clear()..addAll(v);});}),
+         for(final preset in sciencePresets[kind]!.keys)ActionChip(label:Text(preset),onPressed:()=>change((){choices..clear()..addAll(sciencePresetIds(kind,preset,categories));})),
          if(kind=='quran')OutlinedButton(onPressed:()=>showVerseIndex(parent:ctx),child:const Text('فهرس الآيات الأصلي')),
          if(kind=='hadith')OutlinedButton(onPressed:()=>showIsnadIndex(parent:ctx),child:const Text('فهرس الأسانيد الأصلي')),
          FilterChip(label:const Text('المفضلة فقط'),selected:favoritesFilter,onSelected:(v)=>change(()=>favoritesFilter=v)),
