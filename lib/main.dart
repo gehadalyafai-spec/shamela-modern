@@ -418,24 +418,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  TextSpan marked(String text,String query,TextStyle style){
    if(query.trim().isEmpty)return TextSpan(text:text,style:style);
-   String fold(String s)=>norm(s).replaceAll('ة','ه').replaceAll('ؤ','و').replaceAll('ی','ي');
-   final terms=fold(query).split(RegExp(r'[\s،.؛:!?؟«»()]+')).where((v)=>v.isNotEmpty).toSet();
-   if(terms.isEmpty)return TextSpan(text:text,style:style);
+   final ranges=studioArabicHighlightRanges(text,query);
+   if(ranges.isEmpty)return TextSpan(text:text,style:style);
    final spans=<TextSpan>[];int last=0;
-   for(final m in RegExp(r'[\u0621-\u065F\u0670-\u06EDa-zA-Z0-9]+').allMatches(text)){
-     if(!terms.contains(fold(m.group(0)!)))continue;
+   for(final m in ranges){
      if(m.start>last)spans.add(TextSpan(text:text.substring(last,m.start)));
-     spans.add(TextSpan(text:m.group(0),style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e),fontWeight:FontWeight.w600)));
+     spans.add(TextSpan(text:text.substring(m.start,m.end),style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e),fontWeight:FontWeight.w600)));
      last=m.end;
    }
    if(last<text.length)spans.add(TextSpan(text:text.substring(last)));
    return TextSpan(style:style,children:spans);
  }
  String excerpt(String text,String term){
-   final words=norm(term).trim().split(RegExp(r'\s+'));
+   final words=studioArabicHighlightFold(term).trim().split(RegExp(r'\s+'));
    final first=words.isEmpty?'':words.first;
    int source=0;int hit=-1;
-   if(first.isNotEmpty){for(final m in RegExp(r'\S+').allMatches(text)){if(norm(m.group(0)!).contains(first)){hit=m.start;break;}}}
+   if(first.isNotEmpty){for(final m in RegExp(r'\S+').allMatches(text)){if(studioArabicHighlightFold(m.group(0)!).contains(first)){hit=m.start;break;}}}
    if(hit>100)source=hit-100;
    final end=studioSafeEnd(text,(source+420).clamp(0,text.length).toInt());
    if(source>0&&source<text.length&&text.codeUnitAt(source)>=0xDC00&&text.codeUnitAt(source)<=0xDFFF)source--;
@@ -622,7 +620,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(snap.hasError)return SingleChildScrollView(child:SelectableText('تعذرت قراءة الحواشي:\n${snap.error}'));
      if(!snap.hasData)return const Center(child:CircularProgressIndicator());
      final foot=snap.data!;
-     return SingleChildScrollView(child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontSize:22,height:1.8,fontFamily:readerFont)));
+     return SingleChildScrollView(child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontSize:22,height:1.8,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks)));
    })),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))])));
  }
  Future<void> savePage()async{

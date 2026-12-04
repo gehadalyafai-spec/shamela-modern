@@ -210,6 +210,20 @@ void main(){
     expect(()=>studioDecodeLivePage(line,'30100-4'),throwsFormatException);
     expect(studioDecodeLivePage('1-1\tOK\t\t','1-1').body,'');
   });
+  test('Arabic reading preview folds letter shapes but preserves unknown and sacred ligatures',(){
+    const original='\uFE8D\uFEDF\uFEF2 \uFEFB \uFB8E \uE001 \uFDFA \uFFFD \u202E';
+    expect(studioArabicReadingPreview(original),'الي لا ک \uE001 \uFDFA \uFFFD \u202E');
+    expect(studioArabicReadingPreview('نَصٌّ عربي'),'نَصٌّ عربي');
+    expect(studioArabicReadingPreview(studioArabicReadingPreview(original)),studioArabicReadingPreview(original));
+  });
+  test('Arabic highlighting maps shaped text to exact original UTF-16 offsets',(){
+    const source='😀 \uFEFB ثم \uFE8D\uFEDF\uFEF2';
+    final ranges=studioArabicHighlightRanges(source,'لا الي');
+    expect(ranges.map((r)=>source.substring(r.start,r.end)).toList(),['\uFEFB','\uFE8D\uFEDF\uFEF2']);
+    expect(ranges.first.start,3);
+    expect(studioArabicHighlightRanges('نَصٌّ','نص').single.end,'نَصٌّ'.length);
+    expect(studioArabicHighlightRanges('نص \uE001','كتاب'),isEmpty);
+  });
   test('symbol inspection preserves original text and detects private-use characters',(){
     expect(studioSymbolReport('نص\uE001\uE001'),contains('U+E001 × 2'));
     expect(studioSafeEnd('a😀b',2),1);

@@ -26,6 +26,65 @@ bool studioMissingBody(String message)=>message.contains('SHAMELA_NO_BODY')||mes
 typedef StudioDisplayPage=({String text,bool footOnly});
 const studioFootLabel='المحتوى من حقل foot للوثيقة المرتبطة بالموضع؛ المتن غير متاح.';
 const studioArabicFallbacks=['Arabic Typesetting','Traditional Arabic','Arial','Tahoma','Segoe UI Symbol'];
+
+// Unicode compatibility mappings limited to single Arabic letters and lam-alef.
+// Preserve religious and ornamental ligatures, private-use glyphs, marks and controls.
+const _studioArabicForms=<int,String>{
+ 0xFB50:'ٱ',0xFB51:'ٱ',0xFB52:'ٻ',0xFB53:'ٻ',0xFB54:'ٻ',0xFB55:'ٻ',
+ 0xFB56:'پ',0xFB57:'پ',0xFB58:'پ',0xFB59:'پ',0xFB5A:'ڀ',0xFB5B:'ڀ',
+ 0xFB5C:'ڀ',0xFB5D:'ڀ',0xFB5E:'ٺ',0xFB5F:'ٺ',0xFB60:'ٺ',0xFB61:'ٺ',
+ 0xFB62:'ٿ',0xFB63:'ٿ',0xFB64:'ٿ',0xFB65:'ٿ',0xFB66:'ٹ',0xFB67:'ٹ',
+ 0xFB68:'ٹ',0xFB69:'ٹ',0xFB6A:'ڤ',0xFB6B:'ڤ',0xFB6C:'ڤ',0xFB6D:'ڤ',
+ 0xFB6E:'ڦ',0xFB6F:'ڦ',0xFB70:'ڦ',0xFB71:'ڦ',0xFB72:'ڄ',0xFB73:'ڄ',
+ 0xFB74:'ڄ',0xFB75:'ڄ',0xFB76:'ڃ',0xFB77:'ڃ',0xFB78:'ڃ',0xFB79:'ڃ',
+ 0xFB7A:'چ',0xFB7B:'چ',0xFB7C:'چ',0xFB7D:'چ',0xFB7E:'ڇ',0xFB7F:'ڇ',
+ 0xFB80:'ڇ',0xFB81:'ڇ',0xFB82:'ڍ',0xFB83:'ڍ',0xFB84:'ڌ',0xFB85:'ڌ',
+ 0xFB86:'ڎ',0xFB87:'ڎ',0xFB88:'ڈ',0xFB89:'ڈ',0xFB8A:'ژ',0xFB8B:'ژ',
+ 0xFB8C:'ڑ',0xFB8D:'ڑ',0xFB8E:'ک',0xFB8F:'ک',0xFB90:'ک',0xFB91:'ک',
+ 0xFB92:'گ',0xFB93:'گ',0xFB94:'گ',0xFB95:'گ',0xFB96:'ڳ',0xFB97:'ڳ',
+ 0xFB98:'ڳ',0xFB99:'ڳ',0xFB9A:'ڱ',0xFB9B:'ڱ',0xFB9C:'ڱ',0xFB9D:'ڱ',
+ 0xFB9E:'ں',0xFB9F:'ں',0xFBA0:'ڻ',0xFBA1:'ڻ',0xFBA2:'ڻ',0xFBA3:'ڻ',
+ 0xFBA4:'ۀ',0xFBA5:'ۀ',0xFBA6:'ہ',0xFBA7:'ہ',0xFBA8:'ہ',0xFBA9:'ہ',
+ 0xFBAA:'ھ',0xFBAB:'ھ',0xFBAC:'ھ',0xFBAD:'ھ',0xFBAE:'ے',0xFBAF:'ے',
+ 0xFBB0:'ۓ',0xFBB1:'ۓ',0xFBD3:'ڭ',0xFBD4:'ڭ',0xFBD5:'ڭ',0xFBD6:'ڭ',
+ 0xFBD7:'ۇ',0xFBD8:'ۇ',0xFBD9:'ۆ',0xFBDA:'ۆ',0xFBDB:'ۈ',0xFBDC:'ۈ',
+ 0xFBDE:'ۋ',0xFBDF:'ۋ',0xFBE0:'ۅ',0xFBE1:'ۅ',0xFBE2:'ۉ',0xFBE3:'ۉ',
+ 0xFBE4:'ې',0xFBE5:'ې',0xFBE6:'ې',0xFBE7:'ې',0xFBE8:'ى',0xFBE9:'ى',
+ 0xFBFC:'ی',0xFBFD:'ی',0xFBFE:'ی',0xFBFF:'ی',0xFE80:'ء',0xFE81:'آ',
+ 0xFE82:'آ',0xFE83:'أ',0xFE84:'أ',0xFE85:'ؤ',0xFE86:'ؤ',0xFE87:'إ',
+ 0xFE88:'إ',0xFE89:'ئ',0xFE8A:'ئ',0xFE8B:'ئ',0xFE8C:'ئ',0xFE8D:'ا',
+ 0xFE8E:'ا',0xFE8F:'ب',0xFE90:'ب',0xFE91:'ب',0xFE92:'ب',0xFE93:'ة',
+ 0xFE94:'ة',0xFE95:'ت',0xFE96:'ت',0xFE97:'ت',0xFE98:'ت',0xFE99:'ث',
+ 0xFE9A:'ث',0xFE9B:'ث',0xFE9C:'ث',0xFE9D:'ج',0xFE9E:'ج',0xFE9F:'ج',
+ 0xFEA0:'ج',0xFEA1:'ح',0xFEA2:'ح',0xFEA3:'ح',0xFEA4:'ح',0xFEA5:'خ',
+ 0xFEA6:'خ',0xFEA7:'خ',0xFEA8:'خ',0xFEA9:'د',0xFEAA:'د',0xFEAB:'ذ',
+ 0xFEAC:'ذ',0xFEAD:'ر',0xFEAE:'ر',0xFEAF:'ز',0xFEB0:'ز',0xFEB1:'س',
+ 0xFEB2:'س',0xFEB3:'س',0xFEB4:'س',0xFEB5:'ش',0xFEB6:'ش',0xFEB7:'ش',
+ 0xFEB8:'ش',0xFEB9:'ص',0xFEBA:'ص',0xFEBB:'ص',0xFEBC:'ص',0xFEBD:'ض',
+ 0xFEBE:'ض',0xFEBF:'ض',0xFEC0:'ض',0xFEC1:'ط',0xFEC2:'ط',0xFEC3:'ط',
+ 0xFEC4:'ط',0xFEC5:'ظ',0xFEC6:'ظ',0xFEC7:'ظ',0xFEC8:'ظ',0xFEC9:'ع',
+ 0xFECA:'ع',0xFECB:'ع',0xFECC:'ع',0xFECD:'غ',0xFECE:'غ',0xFECF:'غ',
+ 0xFED0:'غ',0xFED1:'ف',0xFED2:'ف',0xFED3:'ف',0xFED4:'ف',0xFED5:'ق',
+ 0xFED6:'ق',0xFED7:'ق',0xFED8:'ق',0xFED9:'ك',0xFEDA:'ك',0xFEDB:'ك',
+ 0xFEDC:'ك',0xFEDD:'ل',0xFEDE:'ل',0xFEDF:'ل',0xFEE0:'ل',0xFEE1:'م',
+ 0xFEE2:'م',0xFEE3:'م',0xFEE4:'م',0xFEE5:'ن',0xFEE6:'ن',0xFEE7:'ن',
+ 0xFEE8:'ن',0xFEE9:'ه',0xFEEA:'ه',0xFEEB:'ه',0xFEEC:'ه',0xFEED:'و',
+ 0xFEEE:'و',0xFEEF:'ى',0xFEF0:'ى',0xFEF1:'ي',0xFEF2:'ي',0xFEF3:'ي',
+ 0xFEF4:'ي',0xFEF5:'لآ',0xFEF6:'لآ',0xFEF7:'لأ',0xFEF8:'لأ',0xFEF9:'لإ',
+ 0xFEFA:'لإ',0xFEFB:'لا',0xFEFC:'لا',
+};
+String studioArabicReadingPreview(String text){
+ if(!text.runes.any(_studioArabicForms.containsKey))return text;
+ return text.runes.map((cp)=>_studioArabicForms[cp]??String.fromCharCode(cp)).join();
+}
+String studioArabicHighlightFold(String text)=>norm(studioArabicReadingPreview(text)).replaceAll('ة','ه').replaceAll('ؤ','و').replaceAll('ی','ي').toLowerCase();
+final _studioHighlightWords=RegExp(r'[\u0621-\u065F\u0670-\u06ED\uFB50-\uFDFF\uFE70-\uFEFCa-zA-Z0-9]+');
+List<({int start,int end})> studioArabicHighlightRanges(String text,String query){
+ final terms=_studioHighlightWords.allMatches(query).map((m)=>studioArabicHighlightFold(m.group(0)!)).where((s)=>s.isNotEmpty).toSet();
+ if(terms.isEmpty)return [];
+ return [for(final m in _studioHighlightWords.allMatches(text))if(terms.contains(studioArabicHighlightFold(m.group(0)!)))(start:m.start,end:m.end)];
+}
+
 int studioSafeEnd(String text,int end){
  if(end>0&&end<text.length&&text.codeUnitAt(end)>=0xDC00&&text.codeUnitAt(end)<=0xDFFF)return end-1;
  return end;
@@ -665,8 +724,21 @@ extension StudioDesign on _LibraryScreenState{
    ]));
  }
  Future<void> showStudioSymbols(String text)async{
-   final report=studioSymbolReport(text);
-   await showDialog<void>(context:studioContext,builder:(dialog)=>AlertDialog(title:const Text('فحص رموز النص الأصلية'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Text('رموز الاستخدام الخاص والعربية التقديمية وعلامات اتجاه محددة وحرف الاستبدال. لا تُحذف أو تُحوّل تلقائيًا.'),const SizedBox(height:10),SelectableText(report,textDirection:TextDirection.ltr)])),actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:report)),child:const Text('نسخ التقرير')),TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]));
+   final report=studioSymbolReport(text),preview=studioArabicReadingPreview(text);
+   final changed=preview!=text;
+   bool normalized=false;
+   await showDialog<void>(context:studioContext,builder:(dialog)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+     title:const Text('فحص رموز النص الأصلية'),
+     content:SizedBox(width:740,height:520,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       const Text('تُعرض الرموز كما وردت. المعاينة البديلة توحّد أشكال الحروف العربية المعروفة فقط، ولا تعيد تفسير الرموز المجهولة أو تعدّل المصدر.'),
+       const SizedBox(height:8),
+       SizedBox(height:100,child:SingleChildScrollView(child:SelectableText(report,textDirection:TextDirection.ltr))),
+       const Divider(),
+       SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('معاينة الحروف الموحّدة'),subtitle:Text(changed?'معاينة منفصلة؛ الاقتباس المعتمد من النص الأصلي.':'لا توجد أشكال قابلة للتوحيد في النص.'),value:normalized,onChanged:changed?(v)=>change(()=>normalized=v):null),
+       Expanded(child:SingleChildScrollView(child:SelectableText(normalized?preview:text,textDirection:TextDirection.rtl,style:TextStyle(fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:22,height:1.8)))),
+     ])),
+     actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:report)),child:const Text('نسخ التقرير')),TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:text)),child:const Text('نسخ النص الأصلي')),TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))],
+   )));
  }
  Widget studioSearchPreview(Map<String,String>? hit,bool titles,String term,BuildContext dialog,bool busy){
    if(hit==null)return Center(child:Text('ستظهر معاينة المصدر هنا',style:TextStyle(color:muted)));
