@@ -39,6 +39,7 @@ void main(){
     final sections=manuscriptOutline(blocks);
     expect(sections.map((s)=>s.number),['1','1.1','1.1.1','1.2','2']);
     expect(sections.map((s)=>s.index),[0,1,2,4,5]);
+    expect(manuscriptOutline([{'kind':'heading','text':'مطلب','level':3}]).single.number,'0.0.1');
   });
   test('manuscript stats and reference navigation do not change snapshots',(){
     final blocks=<Map<String,dynamic>>[{'kind':'heading','text':'باب العلم'},{'kind':'quote','text':'نص واحد','citation':'مرجع'},{'kind':'text','text':'كلام الباحث'},{'kind':'quote','text':'نص آخر','citation':'مرجع'}];

@@ -25,7 +25,6 @@ List<ManuscriptSection> manuscriptOutline(List<Map<String,dynamic>> blocks){
  for(var i=0;i<blocks.length;i++){
    final b=blocks[i];if(b['kind']!='heading')continue;
    final level=manuscriptHeadingLevel(b);
-   for(var j=0;j<level-1;j++){if(counts[j]==0)counts[j]=1;}
    counts[level-1]++;
    for(var j=level;j<3;j++){counts[j]=0;}
    result.add((index:i,level:level,number:counts.take(level).join('.'),title:str(b['text'])));
@@ -62,7 +61,8 @@ String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> bloc
   String e(Object? value)=>const HtmlEscape().convert(str(value));
   final refs=manuscriptReferences(blocks);
   final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2,h3,h4{color:#234b40}nav a{color:#234b40;text-decoration:none}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @media print{body{margin:0;max-width:none}blockquote{break-inside:avoid}}</style></head><body><h1>${e(project['name'])}</h1>');
-  final outline=manuscriptOutline(blocks),sections={for(final s in manuscriptOutline(blocks))s.index:s};
+  final outline=manuscriptOutline(blocks);
+  final sections={for(final s in outline)s.index:s};
   if(includeOutline&&outline.isNotEmpty){
     out.write('<nav aria-label="فهرس المحتويات"><h2>فهرس المحتويات</h2>');
     for(final s in outline){out.write('<p style="margin-inline-start:${(s.level-1)*20}px"><a href="#section-${s.index}">${s.number}  ${e(s.title)}</a></p>');}
@@ -98,7 +98,8 @@ Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> b
   final refs=manuscriptReferences(blocks);
   final xml=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>');
   xml.write(docParagraph(str(project['name']),heading:true));
-  final outline=manuscriptOutline(blocks),sections={for(final s in manuscriptOutline(blocks))s.index:s};
+  final outline=manuscriptOutline(blocks);
+  final sections={for(final s in outline)s.index:s};
   if(includeOutline&&outline.isNotEmpty){
     xml.write(docParagraph('فهرس المحتويات',heading:true));
     for(final s in outline){
@@ -339,6 +340,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       ]),
       const SizedBox(height:10),
       Builder(builder:(_){final stats=manuscriptStats(blocks);return Text('${stats.headings} عنوان · ${stats.paragraphs} فقرة · ${stats.quotes} اقتباس · ${stats.references} مرجع · ${stats.words} كلمة تقريبًا',style:Theme.of(context).textTheme.bodySmall);}),
+      if(manuscriptOutline(blocks).any((s)=>s.number.split('.').contains('0')))const Text('تنبيه: يوجد عنوان فرعي دون عنوان أعلى؛ يدل الصفر في الترقيم على المستوى المفقود.'),
       Text(dirty?'تغييرات غير محفوظة — اضغط حفظ':'المسودة محفوظة محليًا. الاقتباسات نسخ ثابتة لا تتغير عند تعديل الفوائد الأصلية.'),
       const SizedBox(height:10),
       Expanded(child:LayoutBuilder(builder:(ctx,box){if(box.maxWidth<780)return editor();return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:220,child:outline()),const SizedBox(width:10),Expanded(child:editor()),if(showReferences&&box.maxWidth>=1150)...[const SizedBox(width:10),SizedBox(width:275,child:referencePane())]]);})),
