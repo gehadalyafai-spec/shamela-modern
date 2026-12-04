@@ -95,6 +95,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final projects=<Map<String,dynamic>>[];
  final searchHistory=<String>[];
  final pageCache=<String,ReaderPage>{};
+ late final StudioAliasResolver studioAliases=StudioAliasResolver(bookFile);
  final pendingPages=StudioPending<String,String>();
  StudioLiveReader? liveReader;
  final footOnlyCache=<String,String>{};
@@ -159,7 +160,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
  void notice(String text){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(text)));}
  int? get bookId=>selected?['book_id'] as int?;
  int? get currentPageId=>pages.isEmpty?null:pages[pos]['id'] as int?;
- String citation(Map<String,Object?> b, Map<String,Object?>? page)=>'${b['book_name']} — ${b['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}';
+ String citation(Map<String,Object?> b, Map<String,Object?>? page){
+   final alias=studioAliasNote(b,page);
+   return '${b['book_name']} — ${b['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}${alias.isEmpty?'':' [$alias]'}';
+ }
 
  @override void initState(){super.initState(); init();}
  Future<void> init() async {
@@ -342,6 +346,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          Icon(Icons.auto_stories_outlined,size:56,color:muted),const SizedBox(height:12),Text('مساحة القراءة',style:TextStyle(color:ink,fontSize:24,fontWeight:FontWeight.w600)),const SizedBox(height:8),Text('افتح كتابًا من المكتبة لبدء القراءة',style:TextStyle(color:muted)),const SizedBox(height:16),FilledButton(onPressed:()=>browseCollection(null),child:const Text('استكشف المكتبة')),
        ])):SingleChildScrollView(key:ValueKey('${book['book_id']}-$pos'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:22),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(6),boxShadow:[BoxShadow(color:Colors.black.withAlpha(night?18:9),blurRadius:16,offset:const Offset(0,4))]),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?18:box.maxWidth<550?18:36,vertical:readerFillWidth?20:30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:muted,fontSize:11))]),
+         if(studioAliasNote(book,page).isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(studioAliasNote(book,page),style:TextStyle(color:muted,fontSize:12))),
          const SizedBox(height:8),Divider(color:line),const SizedBox(height:16),
          SelectableText.rich(formattedReaderText(),textAlign:TextAlign.start,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){if(selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=body.length){selectedQuote=body.substring(selection.start,selection.end);}}),
          const SizedBox(height:22),Divider(color:line),Text('الموضع ${pos+1} من الفهرس',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
@@ -590,13 +595,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
  Future<void> showFootnotes()async{
    final id=bookId,pg=currentPageId;if(id==null||pg==null)return;
    if(!researchReady){notice(researchError.isEmpty?'مساعد البحث غير جاهز':researchError);return;}
-   final future=research('page','page','$id-$pg','',1);
-   await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('حواشي الصفحة'),content:SizedBox(width:690,height:420,child:FutureBuilder<Map<String,dynamic>>(future:future,builder:(context,snap){
+   final future=readStoredFoot('$id-$pg');
+   await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('حواشي الصفحة'),content:SizedBox(width:690,height:420,child:FutureBuilder<String>(future:future,builder:(context,snap){
      if(snap.hasError)return SingleChildScrollView(child:SelectableText('تعذرت قراءة الحواشي:\n${snap.error}'));
      if(!snap.hasData)return const Center(child:CircularProgressIndicator());
-     final hits=(snap.data!['rows'] as List).cast<Map<String,String>>();
-     if(hits.length!=1||hits.first['id']!='$id-$pg')return const Text('تعذر مطابقة الصفحة في الفهرس');
-     final foot=readableText(hits.first['foot']??'');
+     final foot=snap.data!;
      return SingleChildScrollView(child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontSize:22,height:1.8,fontFamily:readerFont)));
    })),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))])));
  }

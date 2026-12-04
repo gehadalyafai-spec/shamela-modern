@@ -24,7 +24,7 @@ String studioExactStoredFoot(Map<String,dynamic> result,String key){
 }
 bool studioMissingBody(String message)=>message.contains('SHAMELA_NO_BODY')||message.contains('java.io.IOException: Missing body');
 typedef StudioDisplayPage=({String text,bool footOnly});
-const studioFootLabel='المحتوى من حقل foot للموضع نفسه؛ المتن غير متاح.';
+const studioFootLabel='المحتوى من حقل foot للوثيقة المرتبطة بالموضع؛ المتن غير متاح.';
 const studioArabicFallbacks=['Arabic Typesetting','Traditional Arabic','Arial','Tahoma','Segoe UI Symbol'];
 int studioSafeEnd(String text,int end){
  if(end>0&&end<text.length&&text.codeUnitAt(end)>=0xDC00&&text.codeUnitAt(end)<=0xDFFF)return end-1;
@@ -713,7 +713,7 @@ extension StudioDesign on _LibraryScreenState{
      Text(ref,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:12),
      Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:active,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        Row(children:[Icon(Icons.info_outline,color:accent,size:20),const SizedBox(width:8),Expanded(child:Text('المحتوى المخزن في حقل الحواشي (foot)',style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:15)))]),
-       const SizedBox(height:7),Text('حقل المتن غير موجود في هذا الموضع. نعرض هنا النص المتاح من الوثيقة نفسها، دون اعتباره متن الكتاب أو دمجه معه. قارن بالنسخة الأصلية للتحقق من دلالته.',style:TextStyle(color:ink,fontSize:12,height:1.6)),
+       const SizedBox(height:7),Text('حقل المتن غير موجود في هذا الموضع. نعرض هنا النص المتاح من الوثيقة المرتبطة بهذا الموضع، دون اعتباره متن الكتاب أو دمجه معه. قارن بالنسخة الأصلية للتحقق من دلالته.',style:TextStyle(color:ink,fontSize:12,height:1.6)),
      ])),
      const SizedBox(height:20),
      SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:TextAlign.start),
@@ -791,7 +791,7 @@ extension StudioDesign on _LibraryScreenState{
        for(final option in [('toc','الفهرس'),('foot','الحواشي'),('saved','الفوائد')])ChoiceChip(label:Text(option.$2),selected:readerInspectorTab==option.$1,onSelected:(_)=>refreshState(()=>readerInspectorTab=option.$1)),
      ])),
      Divider(color:line),
-     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:List.of(tocRows),pages:List.of(pages),current:pg,load:()=>research('title','titles','$id','',5000),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),id:'$id-$pg',load:()=>research('page','page','$id-$pg','',1),font:readerFont)):ListView(children:[
+     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:List.of(tocRows),pages:List.of(pages),current:pg,load:()=>research('title','titles','$id','',5000),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),load:()=>readStoredFoot('$id-$pg'),font:readerFont)):ListView(children:[
        Padding(padding:const EdgeInsets.all(12),child:OutlinedButton.icon(onPressed:loading||body.isEmpty?null:savePage,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('حفظ فائدة من الصفحة'))),
        if(!saved.any((v)=>v['book']==id))const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد فوائد محفوظة لهذا الكتاب.')),
        for(final v in saved.where((v)=>v['book']==id))ListTile(title:Text(str(v['title']).isEmpty?str(v['text']):str(v['title']),maxLines:3,overflow:TextOverflow.ellipsis),subtitle:Text(str(v['citation']),maxLines:2,overflow:TextOverflow.ellipsis),onTap:(){final ix=pages.indexWhere((p)=>p['id']==v['pageId']);if(ix>=0)loadPage(ix);}),
@@ -849,20 +849,18 @@ class _StudioOutlineState extends State<_StudioOutline>{
  });
 }
 class _StudioFootnotes extends StatefulWidget{
- const _StudioFootnotes({super.key,required this.id,required this.load,required this.font});
- final String id,font;
- final Future<Map<String,dynamic>> Function() load;
+ const _StudioFootnotes({super.key,required this.load,required this.font});
+ final String font;
+ final Future<String> Function() load;
  @override State<_StudioFootnotes> createState()=>_StudioFootnotesState();
 }
 class _StudioFootnotesState extends State<_StudioFootnotes>{
- late Future<Map<String,dynamic>> future;
+ late Future<String> future;
  @override void initState(){super.initState();future=widget.load();}
- @override Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(future:future,builder:(ctx,snap){
+ @override Widget build(BuildContext context)=>FutureBuilder<String>(future:future,builder:(ctx,snap){
    if(snap.hasError)return Padding(padding:const EdgeInsets.all(12),child:SelectableText('تعذر قراءة الحواشي: ${snap.error}'));
    if(!snap.hasData)return const Center(child:CircularProgressIndicator());
-   final hits=(snap.data!['rows'] as List).cast<Map<String,String>>();
-   if(hits.length!=1||hits.first['id']!=widget.id)return const Center(child:Text('تعذر مطابقة الصفحة'));
-   final foot=readableText(hits.first['foot']??'');
+   final foot=snap.data!;
    return SingleChildScrollView(padding:const EdgeInsets.all(14),child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontFamily:widget.font,fontSize:21,height:1.8)));
  });
 }

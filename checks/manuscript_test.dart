@@ -25,6 +25,15 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('alias chain follows exact stored mappings and rejects cycles and malformed keys',(){
+    final links={'23700-1':'1564-1','1564-1':'628-2'};
+    expect(studioResolveAlias('23700-1',(key)=>links[key]),'628-2');
+    expect(studioResolveAlias('83-39',(key)=>links[key]),'83-39');
+    expect(()=>studioResolveAlias('1-1',(_)=>'1-1'),throwsA(isA<StudioAliasException>()));
+    expect(()=>studioResolveAlias('1-1',(_)=>'0-3'),throwsA(isA<StudioAliasException>()));
+    expect(studioPageKey('23700-1').book,23700);
+  });
+
   test('exact-page absence and duplicates are distinct from missing body',(){
     expect(studioExactPageProblem(const StudioExactPageCountException('23700-1',0).toString()),'missing');
     expect(studioExactPageProblem(const StudioExactPageCountException('23700-1',2).toString()),'duplicate');

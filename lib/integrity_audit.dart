@@ -1,5 +1,69 @@
 part of 'main.dart';
 
+// The official book database can point a page at another book/page via alias.
+// Keep the requested page identity distinct from the final stored document.
+class StudioAliasException implements Exception {
+ const StudioAliasException(this.message);
+ final String message;
+ @override String toString()=> 'تعذر تتبع رابط الصفحة: $message';
+}
+({int book,int page}) studioPageKey(String key){
+ if(!RegExp(r'^[1-9]\d*-[1-9]\d*$').hasMatch(key))throw StudioAliasException('معرف غير صالح: $key');
+ final parts=key.split('-');
+ final book=int.tryParse(parts[0]),page=int.tryParse(parts[1]);
+ if(book==null||page==null||book<=0||page<=0)throw StudioAliasException('معرف غير صالح: $key');
+ return (book:book,page:page);
+}
+String studioResolveAlias(String key,String? Function(String) next){
+ final visited=<String>{};
+ var current=key;
+ for(var hop=0;hop<=32;hop++){
+   studioPageKey(current);
+   if(!visited.add(current))throw StudioAliasException('رابط دائري عند $current');
+   final target=next(current);
+   if(target==null)return current;
+   current=target;
+ }
+ throw StudioAliasException('تجاوز الحد الآمن لسلسلة الروابط: $key');
+}
+typedef StudioAliasBook=({Set<int> pages,Map<int,String> links});
+class StudioAliasResolver{
+ StudioAliasResolver(this.bookPath);
+ final String Function(int) bookPath;
+ final _books=<int,StudioAliasBook>{};
+ StudioAliasBook _load(int id){
+   final cached=_books.remove(id);
+   if(cached!=null){_books[id]=cached;return cached;}
+   final file=bookPath(id);
+   if(!File(file).existsSync())throw StudioAliasException('ملف الكتاب $id غير موجود');
+   final db=sqlite3.open(file,mode:OpenMode.readOnly);
+   try{
+     final pages=<int>{for(final row in db.select('SELECT id FROM page'))if(row['id'] is int)row['id'] as int};
+     final links=<int,String>{};
+     if(db.select("SELECT name FROM sqlite_master WHERE type='table' AND name='alias'").isNotEmpty){
+       for(final row in db.select('SELECT this_id, book_id, page_id FROM alias')){
+         final from=row['this_id'],book=row['book_id'],page=row['page_id'];
+         if(from is! int||book is! int||page is! int||from<=0||book<=0||page<=0||!pages.contains(from)||links.containsKey(from))throw StudioAliasException('سجل alias غير صالح في الكتاب $id');
+         links[from]='$book-$page';
+       }
+     }
+     final result=(pages:pages,links:links);
+     _books[id]=result;
+     if(_books.length>48)_books.remove(_books.keys.first);
+     return result;
+   }finally{db.dispose();}
+ }
+ String resolve(String key)=>studioResolveAlias(key,(current){
+   final p=studioPageKey(current),b=_load(p.book);
+   if(!b.pages.contains(p.page))throw StudioAliasException('الموضع $current غير مسجل في جدول page');
+   return b.links[p.page];
+ });
+ String? directLink(String key){
+   final p=studioPageKey(key),b=_load(p.book);
+   return b.links[p.page];
+ }
+}
+
 /// Classifies raw stored fields, without treating footnotes as verified body text.
 String auditPageKind(String body,String foot){
  if(body.trim().isNotEmpty)return 'body';
@@ -25,6 +89,7 @@ class AuditBookResult{
  final Object? category;
  int pages=0,checked=0,body=0,footOnly=0,empty=0,errors=0,privateUse=0,replacement=0,invalidIds=0,missing=0,duplicate=0;
  final emptyIds=<String>[],missingIds=<String>[],duplicateIds=<String>[];
+ int aliasLinks=0,aliasResolved=0,aliasErrors=0;
  int get attempted=>checked+missing+duplicate+errors;
  String status='pending',detail='';
  final samples=<String>[];
@@ -59,10 +124,10 @@ class AuditBookResult{
    'duplicate_ids'=>'معرفات مكررة',
    'no_documents'=>'لا توجد وثائق مطابقة',
    'partial_documents'=>'تغطية الفهرس جزئية',
-   _=>empty>0||footOnly>0?'المعرفات موجودة مع ملاحظات على الحقول':'جميع المعرفات موجودة',
+   _=>empty>0||footOnly>0?'المواضع قابلة للاسترجاع مع ملاحظات على الحقول':'جميع المواضع قابلة للاسترجاع',
  };
  bool get flagged=>status!='ok'||footOnly+empty+errors+privateUse+replacement+invalidIds+missing+duplicate>0;
- Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
+ Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'alias_links':aliasLinks,'alias_resolved':aliasResolved,'alias_errors':aliasErrors,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
 }
 
 extension StudioIntegrity on _LibraryScreenState{
@@ -114,6 +179,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
        await worker!.warm();
      }
      final known=widget.categories.map((c)=>c['category_id']).toSet();
+   final aliases=StudioAliasResolver(widget.bookPath);
      for(final b in chosen){
        if(stop||!mounted)break;
        final id=b['book_id'];
@@ -138,12 +204,19 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
              for(final pg in ids){
                if(stop||!mounted){r.status='partial';break;}
                final key='$id-$pg';
+               var source=key;
                try{
-                 final value=await worker!.read(key);
+                 if(aliases.directLink(key)!=null)r.aliasLinks++;
+                 source=aliases.resolve(key);
+                 final value=await worker!.read(source);
                  r.accept(key,value.body,value.foot);
+                 if(source!=key){r.aliasResolved++;r.sample('$key -> $source');}
                  checked++;
+               }on StudioAliasException catch(ex){
+                 r.errors++;r.aliasErrors++;r.sample('$key $ex');
                }on StudioExactPageCountException catch(ex){
-                 r.recordCountFailure(ex);
+                 r.recordCountFailure(StudioExactPageCountException(key,ex.count));
+                 if(source!=key)r.sample('$key -> $source: $ex');
                }catch(ex){
                  r.errors++;r.sample('$key $ex');
                  // Transport failure closes StudioLiveReader. Stop rather than
@@ -163,7 +236,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){message='تعذر بدء الفحص: $ex';}
    finally{worker?.close();worker=null;if(mounted)setState((){busy=false;active='';});}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v2','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v3','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
  Future<void> export()async{
    if(busy||exporting||results.isEmpty)return;
    setState(()=>exporting=true);
@@ -182,7 +255,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    int sum(int Function(AuditBookResult) get)=>results.fold(0,(n,r)=>n+get(r));
    return PopScope(canPop:!busy&&!exporting,child:Dialog.fullscreen(child:Scaffold(appBar:AppBar(title:const Text('مركز سلامة المكتبة'),leading:IconButton(tooltip:'إغلاق',onPressed:busy||exporting?null:()=>Navigator.pop(context),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Text('تدقيق المحتوى المحلي',style:theme.textTheme.headlineSmall),
-     const Text('الفحص البنيوي يراجع ملفات الكتب ومعرفات الصفحات والأقسام. الفحص العميق يقرأ الحقول المخزنة لكل موضع في النطاق المحدد. لا يعدّل أي مصدر، ولا يثبت التطابق مع الطبعة المطبوعة.'),
+     const Text('الفحص البنيوي يراجع ملفات الكتب ومعرفات الصفحات والأقسام. الفحص العميق يتبع روابط alias الرسمية ثم يقرأ الحقول المخزنة لكل موضع في النطاق المحدد. لا يعدّل أي مصدر، ولا يثبت التطابق مع الطبعة المطبوعة.'),
      const SizedBox(height:10),
      Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
        ChoiceChip(label:const Text('فحص بنيوي'),selected:!deep,onSelected:busy||exporting?null:(_)=>setState(()=>deep=false)),
@@ -200,14 +273,14 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      if(message.isNotEmpty)SelectableText(message),
      const SizedBox(height:8),
      Wrap(spacing:8,runSpacing:8,children:[
-       for(final item in [('ملفات مفقودة',results.where((r)=>r.status=='missing_file').length),('صفحات بلا متن ولها foot',sum((r)=>r.footOnly)),('الحقلان فارغان',sum((r)=>r.empty)),('رموز خاصة',sum((r)=>r.privateUse)),('رمز استبدال',sum((r)=>r.replacement)),('وثائق مفقودة',sum((r)=>r.missing)),('معرفات مكررة',sum((r)=>r.duplicate)),('أخطاء طلبات',sum((r)=>r.errors)),('أقسام غير معروفة',results.where((r)=>r.detail.contains('unknown_category')).length)])
+       for(final item in [('ملفات مفقودة',results.where((r)=>r.status=='missing_file').length),('صفحات بلا متن ولها foot',sum((r)=>r.footOnly)),('الحقلان فارغان',sum((r)=>r.empty)),('رموز خاصة',sum((r)=>r.privateUse)),('رمز استبدال',sum((r)=>r.replacement)),('روابط صفحات',sum((r)=>r.aliasLinks)),('روابط مسترجعة',sum((r)=>r.aliasResolved)),('روابط غير صالحة',sum((r)=>r.aliasErrors)),('مواضع غير مسترجعة',sum((r)=>r.missing)),('معرفات مكررة',sum((r)=>r.duplicate)),('أخطاء طلبات',sum((r)=>r.errors)),('أقسام غير معروفة',results.where((r)=>r.detail.contains('unknown_category')).length)])
          Chip(label:Text('${item.$1}: ${item.$2}')),
      ]),
      const Divider(),
      Wrap(spacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[FilterChip(label:const Text('الملاحظات فقط'),selected:issuesOnly,onSelected:(v)=>setState(()=>issuesOnly=v)),SizedBox(width:260,child:TextField(decoration:const InputDecoration(hintText:'ابحث في التقرير',prefixIcon:Icon(Icons.search)),onChanged:(v)=>setState(()=>query=v)))]),
      Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد نتائج معروضة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final r=shown[i];
-       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | مفقودة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),for(final sample in r.samples)SelectableText(sample,textDirection:TextDirection.ltr),TextButton(onPressed:busy||exporting||r.id==0?null:(){Navigator.pop(context);widget.openBook(r.id);},child:const Text('فتح الكتاب'))]);
+       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | روابط ${r.aliasResolved}/${r.aliasLinks} | غير مسترجعة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),for(final sample in r.samples)SelectableText(sample,textDirection:TextDirection.ltr),TextButton(onPressed:busy||exporting||r.id==0?null:(){Navigator.pop(context);widget.openBook(r.id);},child:const Text('فتح الكتاب'))]);
      })),
    ])))));
  }

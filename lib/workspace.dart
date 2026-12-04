@@ -29,10 +29,11 @@ extension ResearchWorkspace on _LibraryScreenState {
   }
   Future<String> loadUncachedPage(String key)async{
     pageLoads++;
+    final source=studioAliases.resolve(key);
     final worker=liveReader;
     if(worker!=null){
       ({String body,String foot})? stored;
-      try{stored=await worker.read(key);liveReads++;}
+      try{stored=await worker.read(source);liveReads++;}
       on StudioExactPageCountException{rethrow;}
       catch(ex){liveReaderStatus='المسار الاحتياطي: $ex';worker.close();if(identical(liveReader,worker))liveReader=null;}
       if(stored!=null){
@@ -46,7 +47,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       }
     }
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز');
-    final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),key]);
+    final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),source]);
     try{
       final out=proc.stdout.transform(utf8.decoder).join();
       final err=proc.stderr.transform(utf8.decoder).join();
@@ -62,8 +63,9 @@ extension ResearchWorkspace on _LibraryScreenState {
   // Never merge it into the original body, page cache, or citation snapshots.
   Future<String> readStoredFoot(String key)async{
     if(footOnlyCache.containsKey(key))return footOnlyCache[key]!;
-    final result=await research('page','page',key,'',1);
-    return studioExactStoredFoot(result,key);
+    final source=studioAliases.resolve(key);
+    final result=await research('page','page',source,'',1);
+    return studioExactStoredFoot(result,source);
   }
   Future<StudioDisplayPage> readDisplayPage(String key)async{
     try{return (text:await readPageText(key),footOnly:false);}
@@ -79,6 +81,16 @@ extension ResearchWorkspace on _LibraryScreenState {
       try{await readPageText(key);}catch(_){}
     }
   }
+  String studioAliasNote(Map<String,Object?> book,Map<String,Object?>? page){
+    if(page==null)return '';
+    final key='${book['book_id']}-${page['id']}';
+    try{
+      final source=studioAliases.resolve(key);
+      if(source==key)return '';
+      final origin=byId[studioPageKey(source).book];
+      return 'رابط الشاملة: $key → $source${origin==null?'':' — ${str(origin['book_name'])}'}';
+    }catch(_){return '';}
+  }
   Future<void> inspectReaderPage()async{
     final book=selected,pg=currentPageId;
     if(book==null||pg==null||bridge==null||java==null||jars==null)return;
@@ -93,8 +105,18 @@ extension ResearchWorkspace on _LibraryScreenState {
         for(final page in pages.where((p)=>sample.contains(p['id'])))metadata.writeln('SQLite id=${page['id']} part=${page['part']} printed=${page['page']}');
       }finally{db.dispose();}
     }catch(e){metadata.writeln('SQLite inspection error: $e');}
+    final sources=<String>{};
+    for(final page in sample){
+      final key='$id-$page';
+      try{
+        final source=studioAliases.resolve(key);
+        sources.add(source);
+        if(source!=key)metadata.writeln('Alias: $key -> $source');
+      }catch(ex){metadata.writeln('Alias resolution failed for $key: $ex');}
+    }
     Future<String> inspect()async{
-      final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),'--inspect',for(final page in sample)'$id-$page']);
+      if(sources.isEmpty)return metadata.toString();
+      final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),'--inspect',...sources]);
       try{
         final values=await Future.wait<Object>([proc.stdout.transform(utf8.decoder).join(),proc.stderr.transform(utf8.decoder).join(),proc.exitCode]).timeout(const Duration(seconds:60));
         return '$metadata\nLucene exact-ID stored field inventory:\n${values[0]}\nExit: ${values[2]}\n${values[1]}';
