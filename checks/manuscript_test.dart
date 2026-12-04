@@ -27,6 +27,27 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('bounded LRU retains empty values and promotes recent reads',(){
+    final cache=StudioMemoryCache<String,String>(2);
+    cache.put('a','');cache.put('b','body');
+    expect(cache.get('a'),'');
+    cache.put('c','foot');
+    expect(cache.get('b'),isNull);
+    expect(cache.get('a'),'');
+    cache.put('a','new');
+    expect(cache.length,2);
+    expect(cache.get('a'),'new');
+    cache.clear();expect(cache.length,0);
+  });
+  test('pending read exposes existing future without starting another load',()async{
+    final pending=StudioPending<String,String>(),gate=Completer<String>();
+    final original=pending.run('1-2',()=>gate.future);
+    expect(identical(pending.existing('1-2'),original),isTrue);
+    expect(pending.existing('1-3'),isNull);
+    gate.complete('exact');
+    expect(await original,'exact');
+    expect(pending.existing('1-2'),isNull);
+  });
   test('field search protocol preserves foot text and never relabels it body',(){
     final foot=base64Encode(utf8.encode('حاشية'));
     final body=base64Encode(utf8.encode('متن'));

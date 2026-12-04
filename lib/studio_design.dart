@@ -5,6 +5,7 @@ String studioLibraryRoot(String? override,String fallback)=>override==null||over
 class StudioPending<K,V>{
  final _pending=<K,Future<V>>{};
  bool contains(K key)=>_pending.containsKey(key);
+ Future<V>? existing(K key)=>_pending[key];
  int get length=>_pending.length;
  Future<V> run(K key,Future<V> Function() load){
    final current=_pending[key];if(current!=null)return current;
@@ -12,6 +13,24 @@ class StudioPending<K,V>{
    _pending[key]=future;return future;
  }
 }
+// Bounded LRU, including cached empty strings. No failures are cached.
+class StudioMemoryCache<K,V extends Object>{
+ StudioMemoryCache(this.capacity):assert(capacity>0);
+ final int capacity;
+ final _values=<K,V>{};
+ int get length=>_values.length;
+ V? get(K key){
+   final value=_values.remove(key);
+   if(value!=null)_values[key]=value;
+   return value;
+ }
+ void put(K key,V value){
+   _values.remove(key);_values[key]=value;
+   while(_values.length>capacity){_values.remove(_values.keys.first);}
+ }
+ void clear()=>_values.clear();
+}
+typedef StudioBookMetadata=({List<Map<String,Object?>> pages,List<Map<String,Object?>> headings});
 String studioExactStoredFoot(Map<String,dynamic> result,String key){
  if(!RegExp(r'^\d+-\d+$').hasMatch(key))throw const FormatException('Invalid page ID');
  final rows=result['rows'];

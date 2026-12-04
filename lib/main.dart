@@ -99,6 +99,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final pendingPages=StudioPending<String,String>();
  StudioLiveReader? liveReader;
  final footOnlyCache=<String,String>{};
+ final footCache=StudioMemoryCache<String,String>(100);
+ final pendingFoot=StudioPending<String,String>();
+ final bookMetadata=StudioMemoryCache<int,StudioBookMetadata>(8);
+ int bookMetadataHits=0,footCacheHits=0;
+ int? lastPageMs;
  String liveReaderStatus='لم يُجهز';
  int liveReads=0;
  int pageCacheHits=0,pageLoads=0,sharedPageReads=0;
@@ -227,11 +232,37 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final t=++ticket;
   showLibrary=false;
   setState((){selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
-  try {final id=b['book_id'] as int;final folder=(id%1000).toString().padLeft(3,'0');final file=path('database\\book\\$folder\\$id.db');final exists=await File(file).exists();if(!mounted||t!=ticket)return;setState(()=>localFileStatus[id]=exists);if(!exists)throw Exception('ملف هذا الكتاب غير موجود محليًا. حدّث الكتب أو نزّل الكتاب من برنامج الشاملة الرسمي ثم أعد تشغيل البرنامج.');final db=sqlite3.open(file,mode:OpenMode.readOnly);List<Map<String,Object?>> rows;List<Map<String,Object?>> headings=[];try{rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();try{headings=db.select('SELECT id,page,parent FROM title ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();}catch(_){} }finally{db.dispose();}if(!mounted||t!=ticket)return;setState((){pages=rows;tocRows=headings;});if(rows.isEmpty)throw Exception('لا توجد صفحات محلية');final wanted=targetPage??pageRefs[id];final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');await loadPage(ix>=0?ix:0);}catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
+  try{
+    final file=bookFile(id),exists=await File(file).exists();
+    if(!mounted||t!=ticket)return;
+    setState(()=>localFileStatus[id]=exists);
+    if(!exists)throw Exception('ملف هذا الكتاب غير موجود محليًا. حدّث الكتب أو نزّل الكتاب من برنامج الشاملة الرسمي ثم أعد تشغيل البرنامج.');
+    var metadata=bookMetadata.get(id);
+    if(metadata!=null){bookMetadataHits++;}
+    else{
+      final db=sqlite3.open(file,mode:OpenMode.readOnly);
+      try{
+        final rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.unmodifiable(r)).toList();
+        List<Map<String,Object?>> headings=[];
+        try{headings=db.select('SELECT id,page,parent FROM title ORDER BY id').map((r)=>Map<String,Object?>.unmodifiable(r)).toList();}catch(_){}
+        metadata=(pages:List<Map<String,Object?>>.unmodifiable(rows),headings:List<Map<String,Object?>>.unmodifiable(headings));
+      }finally{db.dispose();}
+      if(metadata.pages.length+metadata.headings.length<=20000&&metadata.pages.isNotEmpty)bookMetadata.put(id,metadata);
+    }
+    if(!mounted||t!=ticket)return;
+    final rows=metadata.pages,headings=metadata.headings;
+    setState((){pages=rows;tocRows=headings;});
+    if(rows.isEmpty)throw Exception('لا توجد صفحات محلية');
+    final wanted=targetPage??pageRefs[id];
+    final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);
+    if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');
+    await loadPage(ix>=0?ix:0);
+  }catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
  }
  Future<void> loadPage(int index) async {
   if(index<0||index>=pages.length||selected==null)return;
   final t=++ticket,id='${selected!['book_id']}-${pages[index]['id']}';
+  final timer=Stopwatch()..start();
   setState((){selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
   try{
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
@@ -248,9 +279,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       }catch(ex){alternateError='$ex';}
     }
     if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
-  }finally{if(mounted&&t==ticket)setState(()=>loading=false);}
+  }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();footCache.clear();bookMetadata.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;

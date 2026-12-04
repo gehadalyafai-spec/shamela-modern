@@ -38,8 +38,10 @@ extension ResearchWorkspace on _LibraryScreenState {
       catch(ex){liveReaderStatus='المسار الاحتياطي: $ex';worker.close();if(identical(liveReader,worker))liveReader=null;}
       if(stored!=null){
         final parsed=parseReaderPage(stored.body);
+        final foot=parseReaderPage(stored.foot).text;
+        if(mounted)footCache.put(key,foot);
         if(parsed.text.trim().isEmpty){
-          if(mounted){footOnlyCache[key]=parseReaderPage(stored.foot).text;if(footOnlyCache.length>60)footOnlyCache.remove(footOnlyCache.keys.first);}
+          if(mounted){footOnlyCache[key]=foot;if(footOnlyCache.length>60)footOnlyCache.remove(footOnlyCache.keys.first);}
           throw StateError('SHAMELA_NO_BODY $key');
         }
         if(mounted){pageCache[key]=parsed;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);}
@@ -62,10 +64,23 @@ extension ResearchWorkspace on _LibraryScreenState {
   // Only the same uniquely matched stored document may provide alternate text.
   // Never merge it into the original body, page cache, or citation snapshots.
   Future<String> readStoredFoot(String key)async{
-    if(footOnlyCache.containsKey(key))return footOnlyCache[key]!;
-    final source=studioAliases.resolve(key);
-    final result=await research('page','page',source,'',1);
-    return studioExactStoredFoot(result,source);
+    final cached=footCache.get(key);
+    if(cached!=null){footCacheHits++;return cached;}
+    if(footOnlyCache.containsKey(key)){footCacheHits++;return footOnlyCache[key]!;}
+    return pendingFoot.run(key,()async{
+      final inFlight=pendingPages.existing(key);
+      if(inFlight!=null){
+        try{await inFlight;}catch(_){}
+        final fromPage=footCache.get(key);
+        if(fromPage!=null){footCacheHits++;return fromPage;}
+        if(footOnlyCache.containsKey(key)){footCacheHits++;return footOnlyCache[key]!;}
+      }
+      final source=studioAliases.resolve(key);
+      final result=await research('page','page',source,'',1);
+      final foot=studioExactStoredFoot(result,source);
+      if(mounted)footCache.put(key,foot);
+      return foot;
+    });
   }
   Future<StudioDisplayPage> readDisplayPage(String key)async{
     try{return (text:await readPageText(key),footOnly:false);}
