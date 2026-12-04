@@ -354,7 +354,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         alternate=await readStoredFoot(id);
       }catch(ex){alternateError='$ex';}
     }
-    if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
+    if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});persist();}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
  @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
@@ -536,7 +536,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    })),
    IconButton(tooltip:'فتح كتاب آخر',onPressed:showCommandPalette,icon:const Icon(Icons.add,size:19)),
    IconButton(tooltip:'إدارة التبويبات',onPressed:showTabManager,icon:const Icon(Icons.view_list_outlined,size:19)),
-   IconButton(tooltip:'جلسات القراءة المحفوظة',onPressed:showReadingSessions,icon:const Icon(Icons.workspaces_outline,size:19)),
+   IconButton(tooltip:'جلسات القراءة المحفوظة',onPressed:showReadingSessions,icon:const Icon(Icons.dashboard_outlined,size:19)),
  ]));
  Future<Map<String,dynamic>> research(String index,String mode,String scope,String query,int limit,{StudioSearchCancellation? cancellation}) async {
    cancellation?.check();

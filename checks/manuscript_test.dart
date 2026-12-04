@@ -34,6 +34,13 @@ void main(){
     expect(out.single.active,2);expect(out.single.tabs,[(book:2,page:77),(book:1,page:null)]);
     expect(studioParseSessions(out.map((s)=>s.toJson()).toList(),{1,2,3}).single.toJson(),out.single.toJson());
   });
+  test('session capture gives exact tab positions precedence over global reading history',(){
+    final targets=<int,int>{1:80,2:40},history=<int,int>{1:100,2:200,3:300};
+    final captured=studioCaptureSessionTabs([2,1,3,2,9],{1,2,3},targets,history,active:1,requested:81,current:80);
+    expect(captured,[(book:2,page:40),(book:1,page:81),(book:3,page:300)]);
+    expect(targets[1],80);expect(history[2],200);
+    expect(studioCaptureSessionTabs([3],{3},{},{3:-1}).single.page,isNull);
+  });
   test('tab targets reject invalid or unrelated book references',(){
     expect(studioReadTabTargets({'1':44,'2':0,'3':9,'4':'8'}, {1,2,4}),{1:44});
   });

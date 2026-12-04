@@ -677,7 +677,7 @@ extension StudioDesign on _LibraryScreenState{
      (label:'المحفوظات',icon:Icons.bookmarks_outlined,run:showSaved,chosen:false),
      (label:'إشارات الصفحات',icon:Icons.bookmark_outline,run:showPageMarks,chosen:false),
      (label:'مجموعاتي',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections,chosen:false),
-     (label:'جلسات القراءة',icon:Icons.workspaces_outline,run:showReadingSessions,chosen:false),
+     (label:'جلسات القراءة',icon:Icons.dashboard_outlined,run:showReadingSessions,chosen:false),
    ];
    return Container(decoration:BoxDecoration(color:surface.withAlpha(242),border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(children:[
      Padding(padding:EdgeInsets.fromLTRB(compact?4:12,14,compact?4:12,12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[

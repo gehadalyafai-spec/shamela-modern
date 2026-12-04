@@ -18,6 +18,16 @@ Map<int,int> studioReadTabTargets(Object? raw,Set<int> allowed){
  }
  return out;
 }
+List<StudioSessionTab> studioCaptureSessionTabs(List<int> tabs,Set<int> known,Map<int,int> targets,Map<int,int> history,{int? active,int? requested,int? current}){
+ final result=<StudioSessionTab>[],seen=<int>{};
+ for(final id in tabs){
+   if(!known.contains(id)||!seen.add(id))continue;
+   final page=id==active?(requested??current??targets[id]??history[id]):(targets[id]??history[id]);
+   result.add((book:id,page:page!=null&&page>0?page:null));
+   if(result.length>=studioSessionTabLimit)break;
+ }
+ return result;
+}
 List<StudioReadingSession> studioParseSessions(Object? raw,Set<int> known){
  final out=<StudioReadingSession>[],seen=<String>{};
  if(raw is! List)return out;
@@ -56,7 +66,7 @@ List<StudioReadingSession> studioMergeSessions(List<StudioReadingSession> curren
  return out;
 }
 extension StudioReadingSessions on _LibraryScreenState{
- List<StudioSessionTab> _snapshotTabs()=>[for(final id in tabs.where(byId.containsKey))(book:id,page:id==bookId?(readerRequestedPage??currentPageId??studioTabTargets[id]??pageRefs[id]):(studioTabTargets[id]??pageRefs[id]))];
+ List<StudioSessionTab> _snapshotTabs()=>studioCaptureSessionTabs(tabs,byId.keys.toSet(),studioTabTargets,pageRefs,active:bookId,requested:readerRequestedPage,current:currentPageId);
  bool _saveSessions(List<StudioReadingSession> next){
    if(!mounted)return false;
    try{writeProfile(overrides:{'readingSessions':next.map((s)=>s.toJson()).toList()});refreshState((){readingSessions..clear()..addAll(next);});return true;}
@@ -111,7 +121,7 @@ extension StudioReadingSessions on _LibraryScreenState{
        Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد جلسات مطابقة. احفظ التبويبات الحالية للرجوع إليها.')):ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>const SizedBox(height:8),itemBuilder:(_,i){
          final s=shown[i];
          return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-           ListTile(leading:Icon(Icons.workspaces_outline,color:accent),title:Text(s.name),subtitle:Text('${s.tabs.length} كتاب · ${s.tabs.where((t)=>t.page!=null).length} موضع محفوظ\n${s.updated.replaceFirst('T',' ').split('.').first}'),trailing:FilledButton(onPressed:()=>Navigator.pop(d,s),child:const Text('فتح'))),
+           ListTile(leading:Icon(Icons.dashboard_outlined,color:accent),title:Text(s.name),subtitle:Text('${s.tabs.length} كتاب · ${s.tabs.where((t)=>t.page!=null).length} موضع محفوظ\n${s.updated.replaceFirst('T',' ').split('.').first}'),trailing:FilledButton(onPressed:()=>Navigator.pop(d,s),child:const Text('فتح'))),
            if(s.note.isNotEmpty)Text(s.note),
            ExpansionTile(title:const Text('الكتب والمواضع'),children:[for(final tab in s.tabs)ListTile(dense:true,title:Text(str(byId[tab.book]?['book_name'])),subtitle:Text('معرف الكتاب: ${tab.book} · ${tab.page==null?'موضع غير محدد':'معرف الصفحة: ${tab.page}'}'),leading:Icon(tab.book==s.active?Icons.auto_stories:Icons.menu_book_outlined))]),
            Wrap(spacing:8,children:[TextButton.icon(onPressed:tabs.isEmpty?null:()async{final entries=_snapshotTabs();if(entries.isEmpty)return;await _saveSessionDialog(entries,bookId??entries.first.book,replace:s);if(ctx.mounted)change((){});},icon:const Icon(Icons.sync),label:const Text('استبدال بالجلسة الحالية')),TextButton.icon(onPressed:()async{
@@ -124,5 +134,5 @@ extension StudioReadingSessions on _LibraryScreenState{
    })));
    if(mounted&&chosen!=null)await _restoreSession(chosen);
  }
- Widget studioSessionsHome()=>readingSessions.isEmpty?studioTile('احفظ جلسة قراءة','احتفظ بالكتب المفتوحة ومواضعها للعودة إليها',Icons.workspaces_outline,showReadingSessions):Wrap(spacing:8,runSpacing:8,children:[for(final s in readingSessions.take(6))ActionChip(avatar:Icon(Icons.workspaces_outline,color:accent,size:18),label:Text('${s.name} · ${s.tabs.length}'),onPressed:()=>_restoreSession(s))]);
+ Widget studioSessionsHome()=>readingSessions.isEmpty?studioTile('احفظ جلسة قراءة','احتفظ بالكتب المفتوحة ومواضعها للعودة إليها',Icons.dashboard_outlined,showReadingSessions):Wrap(spacing:8,runSpacing:8,children:[for(final s in readingSessions.take(6))ActionChip(avatar:Icon(Icons.dashboard_outlined,color:accent,size:18),label:Text('${s.name} · ${s.tabs.length}'),onPressed:()=>_restoreSession(s))]);
 }

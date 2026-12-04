@@ -105,7 +105,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'مجموعات الكتب الشخصية',hint:'تنظيم الكتب والبحث في مجموعة محددة',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections),
-     (label:'جلسات القراءة المحفوظة',hint:'Ctrl+Alt+W · حفظ التبويبات ومواضعها',icon:Icons.workspaces_outline,run:showReadingSessions),
+     (label:'جلسات القراءة المحفوظة',hint:'Ctrl+Alt+W · حفظ التبويبات ومواضعها',icon:Icons.dashboard_outlined,run:showReadingSessions),
      (label:'تخصيص الصفحة الرئيسية',hint:'إظهار وإخفاء أقسام الرئيسية',icon:Icons.dashboard_customize_outlined,run:showHomeSettings),
      (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),
      (label:'فهرس الأسانيد',hint:'السند والحديث',icon:Icons.account_tree_outlined,run:showIsnadIndex),

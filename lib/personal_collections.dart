@@ -122,7 +122,7 @@ extension StudioPersonalCollections on _LibraryScreenState{
          Wrap(spacing:8,runSpacing:8,children:[
            OutlinedButton.icon(onPressed:()=>change((){activeId=null;query='';}),icon:const Icon(Icons.arrow_forward),label:const Text('كل المجموعات')),
            FilledButton.icon(onPressed:item.books.isEmpty?null:()=>Navigator.pop(d,(kind:'search',ids:Set<int>.of(item.books))),icon:const Icon(Icons.manage_search),label:const Text('البحث في المجموعة')),
-           OutlinedButton.icon(onPressed:item.books.isEmpty?null:()async{await saveCollectionSession(item);if(ctx.mounted)change((){});},icon:const Icon(Icons.workspaces_outline),label:const Text('حفظ كجلسة قراءة')),
+           OutlinedButton.icon(onPressed:item.books.isEmpty?null:()async{await saveCollectionSession(item);if(ctx.mounted)change((){});},icon:const Icon(Icons.dashboard_outlined),label:const Text('حفظ كجلسة قراءة')),
            OutlinedButton.icon(onPressed:()async{await _addCollectionBooks(item.id);if(ctx.mounted)change((){});},icon:const Icon(Icons.playlist_add),label:const Text('إدارة الكتب')),
            TextButton.icon(onPressed:()async{await _editCollection(item);if(ctx.mounted)change((){});},icon:const Icon(Icons.edit_outlined),label:const Text('تعديل')),
            TextButton.icon(onPressed:()async{
