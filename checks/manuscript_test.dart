@@ -27,6 +27,34 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('search recipes preserve exact scope and deduplicate unordered IDs',(){
+    final recipe=StudioSearchRecipe(term:'العلم',mode:'all',field:'both',titles:false,exclude:'الجهل',books:{9,2},linked:true);
+    final restored=StudioSearchRecipe.parse(recipe.toJson())!;
+    expect(restored.books,{2,9});expect(restored.exclude,'الجهل');expect(restored.linked,isTrue);expect(restored.field,'both');
+    expect(studioMergeRecipes([recipe],[{...recipe.toJson(),'books':[2,9]}]).length,1);
+    expect(StudioSearchRecipe.parse({...recipe.toJson(),'books':[]}),isNull);
+    expect(StudioSearchRecipe.parse({...recipe.toJson(),'books':['2']}),isNull);
+  });
+  test('invalid recipes cannot silently widen scope',(){
+    final raw={'term':'نص','mode':'phrase','field':'body','titles':false,'exclude':'','linked':false};
+    expect(StudioSearchRecipe.parse(raw),isNull);
+    expect(StudioSearchRecipe.parse({...raw,'books':null})!.books,isNull);
+    expect(StudioSearchRecipe.parse({...raw,'books':[1],'mode':'invalid'}),isNull);
+    expect(StudioSearchRecipe.parse({...raw,'books':[1],'titles':true,'field':'foot'}),isNull);
+  });
+  test('saved recipe merge retains current entries and caps storage',(){
+    final raw=[for(var i=0;i<35;i++){'term':'نص $i','mode':'phrase','field':'body','titles':false,'exclude':'','linked':false,'books':null}];
+    final merged=studioMergeRecipes([],raw);
+    expect(merged.length,30);
+    expect(studioMergeRecipes(merged,[raw.last]).first.identity,merged.first.identity);
+  });
+  test('field facets and selection export preserve visible result order',(){
+    final rows=<Map<String,String>>[{'id':'1-1'},{'id':'1-2','matched_field':'foot'},{'id':'2-1','matched_field':'both'}];
+    expect(studioFilterSearchFields(rows,'body').map((r)=>r['id']),['1-1']);
+    expect(studioFilterSearchFields(rows,'both').map((r)=>r['id']),['2-1']);
+    expect(studioSelectedSearchRows(studioFilterSearchFields(rows,'foot'),{'1-1','1-2'}).map((r)=>r['id']),['1-2']);
+    expect(studioSelectedSearchRows(rows,{'2-1','1-1'}).map((r)=>r['id']),['1-1','2-1']);
+  });
   test('continuous reading windows preserve exact requested ordinal and bounded batches',(){
     final window=StudioReadingWindow(total:100,start:7);
     expect(window.start,7);expect(window.end,25);

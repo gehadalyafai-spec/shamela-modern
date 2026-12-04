@@ -25,6 +25,36 @@ class StudioLinkedScope{
    positions+=added;skipped+=skippedPositions;
  }
 }
+// Recipes preserve exact scopes; invalid scopes must not become all-library.
+class StudioSearchRecipe{
+ StudioSearchRecipe({required this.term,required this.mode,required this.field,required this.titles,required this.exclude,required Set<int>? books,required this.linked})
+   :books=books==null?null:Set<int>.unmodifiable(books);
+ final String term,mode,field,exclude;
+ final bool titles,linked;
+ final Set<int>? books;
+ Map<String,Object?> toJson()=>{'term':term,'mode':mode,'field':field,'titles':titles,'exclude':exclude,'books':books==null?null:(books!.toList()..sort()),'linked':linked};
+ String get identity=>jsonEncode(toJson());
+ static StudioSearchRecipe? parse(Object? raw){
+   if(raw is! Map||!raw.containsKey('books'))return null;
+   final term=raw['term'],mode=raw['mode'],field=raw['field'],exclude=raw['exclude'],ids=raw['books'],titles=raw['titles'],linked=raw['linked'];
+   if(term is! String||term.trim().isEmpty||term.length>4000||mode is! String||!['phrase','all','any'].contains(mode)||field is! String||!['body','foot','both'].contains(field)||exclude is! String||exclude.length>4000||titles is! bool||linked is! bool)return null;
+   if(ids!=null&&(ids is! List||ids.isEmpty||ids.length>20000||!ids.every((id)=>id is int&&id>0)))return null;
+   if(titles&&field!='body')return null;
+   return StudioSearchRecipe(term:term,mode:mode,field:field,titles:titles,exclude:exclude,books:ids==null?null:(ids as List).cast<int>().toSet(),linked:linked);
+ }
+}
+List<StudioSearchRecipe> studioMergeRecipes(List<StudioSearchRecipe> current,Object? incoming){
+ final merged=<StudioSearchRecipe>[],seen=<String>{};
+ void add(StudioSearchRecipe recipe){if(merged.length<30&&seen.add(recipe.identity))merged.add(recipe);}
+ for(final recipe in current){add(recipe);}
+ if(incoming is List){for(final raw in incoming.take(1000)){final recipe=StudioSearchRecipe.parse(raw);if(recipe!=null)add(recipe);}}
+ return merged;
+}
+List<Map<String,String>> studioFilterSearchFields(List<Map<String,String>> rows,String field){
+ if(field=='all')return rows;
+ return rows.where((r)=>(r['matched_field']??'body')==field).toList();
+}
+List<Map<String,String>> studioSelectedSearchRows(List<Map<String,String>> shown,Set<String> selected)=>shown.where((r)=>selected.contains(r['id'])).toList();
 String studioSearchFieldLabel(String field)=>switch(field){
  'foot'=>'الحواشي (foot)',
  'both'=>'المتن والحواشي',
@@ -272,11 +302,12 @@ extension AdvancedSearch on _LibraryScreenState {
             final refs=Map<int,int>.of(pageRefs);
             for(final entry in (data['pageRefs'] as Map).entries){final key=int.tryParse(str(entry.key));if(key!=null&&entry.value is int)refs.putIfAbsent(key,()=>entry.value as int);}
             final history={...searchHistory,...(data['searchHistory'] as List).whereType<String>()}.take(20).toList();
+            final recipes=studioMergeRecipes(searchRecipes,data['searchRecipes']);
             final last={...recent,...(data['recent'] as List).whereType<int>()}.where(byId.containsKey).take(12).toList();
-            final payload=jsonEncode({'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences});
+            final payload=jsonEncode({'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList(),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences});
             // Commit to SQLite first; do not alter UI state if writing fails.
             profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[payload]);
-            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);});
+            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);searchRecipes..clear()..addAll(recipes);});
             change((){loaded=null;message='تم الدمج بنجاح. أضيفت $added فائدة دون حذف المحفوظات الموجودة.';});
           }catch(e){change(()=>message='تعذر الدمج: $e');}
         },child:const Text('دمج البيانات')),
