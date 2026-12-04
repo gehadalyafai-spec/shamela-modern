@@ -24,10 +24,12 @@ StudioReadingColors studioReadingColors(String theme,StudioReadingColors fallbac
 };
 String studioReaderThemeLabel(String theme)=>switch(theme){'cream'=>'ورق كريمي','white'=>'أبيض نقي','sepia'=>'ورق معتّق','night'=>'ليل هادئ','contrast'=>'تباين مرتفع',_=>'حسب مظهر البرنامج'};
 int? studioOrdinalIndex(String input,int count){
- final value=int.tryParse(arabicDigits(input));
+ final digits=arabicDigits(input);
+ if(!RegExp(r'^[0-9]+$').hasMatch(digits))return null;
+ final value=int.tryParse(digits);
  return value==null||value<1||value>count?null:value-1;
 }
-double studioReaderMargin(double preferred,double width,bool fill)=>preferred.clamp(0.0,(width-100).clamp(0.0,fill?24.0:64.0)/2).toDouble();
+double studioReaderMargin(double preferred,double width,bool fill)=>preferred.clamp(0.0,((width-100)/2).clamp(0.0,fill?40.0:64.0)).toDouble();
 
 
 // The text and offsets come from one pass through the original page markup.

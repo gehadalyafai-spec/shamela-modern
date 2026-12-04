@@ -50,12 +50,13 @@ void main(){
     expect(studioOrdinalIndex(' ١٢ ',20),11);
     expect(studioOrdinalIndex('۱۲',20),11);
     expect(studioOrdinalIndex('20',20),19);
-    for(final invalid in ['0','-1','21','1.5','ص 12','']){expect(studioOrdinalIndex(invalid,20),isNull);}
+    for(final invalid in ['0','-1','21','1.5','ص 12','','0x10','+12']){expect(studioOrdinalIndex(invalid,20),isNull);}
     expect(studioOrdinalIndex('1',0),isNull);
   });
   test('reader margins are responsive without altering requested setting',(){
-    expect(studioReaderMargin(36,800,false),32);
-    expect(studioReaderMargin(36,800,true),12);
+    expect(studioReaderMargin(36,800,false),36);
+    expect(studioReaderMargin(36,800,true),36);
+    expect(studioReaderMargin(64,800,true),40);
     expect(studioReaderMargin(36,120,false),10);
     expect(studioReaderMargin(36,60,true),0);
   });

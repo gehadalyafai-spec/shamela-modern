@@ -949,7 +949,7 @@ extension StudioDesign on _LibraryScreenState{
      bool validSource()=>mounted&&!loading&&ticket==generation&&bookId==sourceBook&&currentPageId==sourcePage&&body==text;
      return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:[
        ...items,
-       ContextMenuButtonItem(label:'نسخ مع المصدر',onPressed:(){editable.hideToolbar();if(validSource()&&sourcePage!=null){Clipboard.setData(ClipboardData(text:'$quote\n\n$ref\nمعرف الموضع: $sourceBook-$sourcePage'));notice('نُسخ النص المحدد مع مصدره');}}),
+       ContextMenuButtonItem(label:'نسخ مع المصدر',onPressed:()async{editable.hideToolbar();if(validSource()&&sourcePage!=null){try{await Clipboard.setData(ClipboardData(text:'$quote\n\n$ref\nمعرف الموضع: $sourceBook-$sourcePage'));notice('نُسخ النص المحدد مع مصدره');}catch(ex){notice('تعذر النسخ: $ex');}}}),
        ContextMenuButtonItem(label:'حفظ فائدة',onPressed:(){editable.hideToolbar();if(validSource()){selectedQuote=quote;saveSelection();}}),
        ContextMenuButtonItem(label:'بحث علمي',onPressed:(){editable.hideToolbar();if(validSource()){selectedQuote=quote;researchSelection();}}),
      ]);
