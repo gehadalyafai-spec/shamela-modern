@@ -118,6 +118,32 @@ List<Map<String,String>> studioFilterSearchFields(List<Map<String,String>> rows,
  return rows.where((r)=>(r['matched_field']??'body')==field).toList();
 }
 List<Map<String,String>> studioSelectedSearchRows(List<Map<String,String>> shown,Set<String> selected)=>shown.where((r)=>selected.contains(r['id'])).toList();
+typedef StudioHitGroup=({String key,String label,List<Map<String,String>> rows});
+typedef StudioHitEntry=({StudioHitGroup? group,Map<String,String>? row});
+List<StudioHitGroup> studioGroupSearchHits(List<Map<String,String>> rows,Map<int,Map<String,Object?>> books,String mode){
+ if(mode!='book'&&mode!='author')return [];
+ final groups=<String,List<Map<String,String>>>{},labels=<String,String>{};
+ for(final row in rows){
+   final id=studioResultBookId(row['id']??''),book=books[id];
+   final author=str(book?['author_name']).trim(),authorId=book?['author_id'];
+   final key=mode=='book'?'book:$id':authorId is int&&authorId>0?'author:$authorId':author.isEmpty?'unknown:$id':'name:$author';
+   final label=mode=='book'?(book==null?'كتاب غير معروف ($id)':str(book['book_name'])):author.isEmpty?'مؤلف غير محدد · ${str(book?['book_name']??id)}':author;
+   labels.putIfAbsent(key,()=>label);groups.putIfAbsent(key,()=>[]).add(row);
+ }
+ return [for(final e in groups.entries)(key:e.key,label:labels[e.key]!,rows:e.value)];
+}
+List<StudioHitEntry> studioSearchPresentation(List<Map<String,String>> rows,List<StudioHitGroup> groups,Set<String> collapsed){
+ if(groups.isEmpty)return [for(final row in rows)(group:null,row:row)];
+ return [for(final g in groups)...[(group:g,row:null),if(!collapsed.contains(g.key))for(final row in g.rows)(group:null,row:row)]];
+}
+Set<String> studioToggleHitSelection(Set<String> selected,List<Map<String,String>> rows){
+ final ids=rows.map((r)=>r['id']).whereType<String>().toSet();
+ return selected.containsAll(ids)?(Set<String>.of(selected)..removeAll(ids)):{...selected,...ids};
+}
+String studioSearchExportText(Map<String,String> row,{required bool titles,required bool full,String Function(String)? excerptOf}){
+ if(!full)return excerptOf?.call(studioSearchHitText(row))??studioSearchHitText(row);
+ return [for(final part in studioSearchStoredParts(row))'${titles?'عنوان مفهرس':studioSearchFieldLabel(part.field)}:\n${part.text.isEmpty?'[الحقل مفهرس لكن نصه المخزن غير متاح]':part.text}'].join('\n\n');
+}
 String studioSearchFieldLabel(String field)=>switch(field){
  'foot'=>'الحواشي (foot)',
  'both'=>'المتن والحواشي',

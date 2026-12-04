@@ -28,6 +28,32 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('search grouping keeps books separate and preserves order inside groups',(){
+    final rows=<Map<String,String>>[{'id':'2-4'},{'id':'1-3'},{'id':'2-8'},{'id':'3-1'}];
+    final books=<int,Map<String,Object?>>{1:{'book_name':'أ','author_id':9,'author_name':'مؤلف'},2:{'book_name':'ب','author_id':9,'author_name':'مؤلف'},3:{'book_name':'ج','author_id':10,'author_name':'مؤلف'}};
+    final groups=studioGroupSearchHits(rows,books,'book');
+    expect(groups.map((g)=>g.key),['book:2','book:1','book:3']);expect(groups.first.rows.map((r)=>r['id']),['2-4','2-8']);
+    final authors=studioGroupSearchHits(rows,books,'author');
+    expect(authors.length,2);expect(authors.first.rows.map((r)=>r['id']),['2-4','1-3','2-8']);
+  });
+  test('collapsing groups affects presentation but not selection or filtered results',(){
+    final rows=<Map<String,String>>[{'id':'1-1'},{'id':'2-1'},{'id':'1-2'}];
+    final groups=studioGroupSearchHits(rows,{},'book');
+    final entries=studioSearchPresentation(rows,groups,{'book:1'});
+    expect(entries.where((e)=>e.group!=null).length,2);
+    expect(entries.map((e)=>e.row).whereType<Map<String,String>>().map((r)=>r['id']),['2-1']);
+    expect(studioToggleHitSelection({'2-1'},groups.first.rows),{'1-1','1-2','2-1'});
+    expect(studioToggleHitSelection({'1-1','1-2','2-1'},groups.first.rows),{'2-1'});
+    expect(rows.length,3);
+  });
+  test('full search export separates only matched stored fields',(){
+    final foot=<String,String>{'id':'1-2','body':'متن غير مطابق','foot':'حاشية','matched_field':'foot'};
+    final text=studioSearchExportText(foot,titles:false,full:true);
+    expect(text,contains('حاشية'));expect(text,isNot(contains('متن غير مطابق')));
+    final both=studioSearchExportText({...foot,'matched_field':'both','body':''},titles:false,full:true);
+    expect(both,contains('الحقل مفهرس لكن نصه المخزن غير متاح'));
+    expect(studioSearchExportText(foot,titles:false,full:false,excerptOf:(s)=>'مقتطف'), 'مقتطف');
+  });
   test('reading programs use manual completion only within known source snapshot',(){
     final raw=[{'id':'p','name':'قراءة','created':'2026-12-01T00:00:00','books':[1,2,2,99],'completed':[1,3,99]}];
     final p=studioParsePrograms(raw,{1,2,3}).single;
