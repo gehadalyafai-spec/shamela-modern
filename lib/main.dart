@@ -256,7 +256,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   if(!tabs.contains(id)&&tabs.length>=60){notice('أغلق أحد التبويبات قبل فتح كتاب جديد (60 تبويبًا).');return;}
   final t=++ticket;
   showLibrary=false;
-  setState((){readerRequestedPage=targetPage;selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  setState((){readerRequestedPage=targetPage;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
   try{
     final file=bookFile(id),exists=await File(file).exists();
     if(!mounted||t!=ticket)return;
@@ -435,7 +435,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(removed.isEmpty)return;
    for(final id in removed){
      closedStudioTabs.removeWhere((entry)=>entry.book==id);
-     closedStudioTabs.insert(0,(book:id,page:pageRefs[id]));
+     closedStudioTabs.insert(0,(book:id,page:id==active?(readerRequestedPage??currentPageId??pageRefs[id]):pageRefs[id]));
    }
    if(closedStudioTabs.length>20)closedStudioTabs.removeRange(20,closedStudioTabs.length);
    setting(()=>tabs.removeWhere(ids.contains));

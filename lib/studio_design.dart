@@ -954,7 +954,7 @@ extension StudioDesign on _LibraryScreenState{
 
 int studioOutlineWeight(Map<String,dynamic> result){
  final rows=result['rows'];if(rows is! List)return 128;
- return rows.fold<int>(128,(sum,row)=>sum+(row is Map?studioTextWeight(str(row['body']))+studioTextWeight(str(row['id'])):64));
+ return rows.fold<int>(128,(sum,row)=>sum+(row is Map?studioTextWeight(str(row['body']))+studioTextWeight(str(row['foot']))+studioTextWeight(str(row['id'])):64));
 }
 typedef StudioOutlineEntry=({int id,int? parent,int? index,int depth,String label,bool expandable});
 List<StudioOutlineEntry> studioOutlineEntries(List<Map<String,Object?>> rows,List<Map<String,Object?>> pages,Map<int,String> labels){
@@ -1039,8 +1039,8 @@ class _StudioFootnotesState extends State<_StudioFootnotes>{
  String query='';
  @override void initState(){super.initState();future=widget.load();}
  @override Widget build(BuildContext context)=>FutureBuilder<String>(future:future,builder:(ctx,snap){
-   if(snap.hasError)return Column(children:[Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:SelectableText('تعذر قراءة الحواشي: ${snap.error}'))),TextButton.icon(onPressed:()=>setState(()=>future=widget.load()),icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة'))]);
-   if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+   if(snap.hasError)return Column(children:[Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:SelectableText('تعذر قراءة الحواشي: ${snap.error}'))),TextButton.icon(onPressed:()=>setState((){future=widget.load();}),icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة'))]);
+   if(snap.connectionState==ConnectionState.waiting||!snap.hasData)return const Center(child:CircularProgressIndicator());
    final foot=snap.data!,ranges=studioArabicHighlightRanges(foot,query);
    final spans=<TextSpan>[];int cursor=0;
    for(final r in ranges){if(r.start>cursor)spans.add(TextSpan(text:foot.substring(cursor,r.start)));spans.add(TextSpan(text:foot.substring(r.start,r.end),style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e))));cursor=r.end;}
