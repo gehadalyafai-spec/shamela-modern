@@ -884,6 +884,7 @@ extension StudioDesign on _LibraryScreenState{
    final available=!loading&&body.isNotEmpty;
    final book=selected!;
    return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),child:Wrap(spacing:7,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[
+     FilledButton.tonalIcon(onPressed:loading||pages.isEmpty?null:showContinuousReader,icon:const Icon(Icons.view_agenda_outlined,size:18),label:const Text('قراءة متصلة')),
      OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:()=>openReaderPanel('toc'),icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
      OutlinedButton.icon(onPressed:!loading&&pages.isNotEmpty&&researchReady?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
      OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),

@@ -31,6 +31,8 @@ copy /Y "lib\science_hub.dart" "desktop\lib\science_hub.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\reader_enhancements.dart" "desktop\lib\reader_enhancements.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\continuous_reader.dart" "desktop\lib\continuous_reader.dart" >nul
+if errorlevel 1 goto failed
 copy /Y "lib\scientific_indexes.dart" "desktop\lib\scientific_indexes.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\integrity_audit.dart" "desktop\lib\integrity_audit.dart" >nul
@@ -103,7 +105,7 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.15.0-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.17.0-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed

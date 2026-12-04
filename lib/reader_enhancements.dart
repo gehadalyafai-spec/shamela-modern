@@ -57,15 +57,18 @@ extension ReaderEnhancements on _LibraryScreenState{
    final style=TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks);
    final text=body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body;
    final cached=pageCache['$bookId-$currentPageId'];
-   if(!formatHeadings||cached==null||cached.text!=body||cached.headings.isEmpty)return marked(text,highlight,style);
+   return formattedPageText(text,cached,highlight,style);
+ }
+ TextSpan formattedPageText(String text,ReaderPage? cached,String term,TextStyle style){
+   if(!formatHeadings||cached==null||cached.text!=text||cached.headings.isEmpty)return marked(text,term,style);
    final spans=<TextSpan>[];
    int cursor=0;
    for(final h in cached.headings){
-     if(h.start>cursor)spans.add(marked(text.substring(cursor,h.start),highlight,style));
-     spans.add(marked(text.substring(h.start,h.end),highlight,style.copyWith(color:accent,fontWeight:FontWeight.bold,fontSize:size+2)));
+     if(h.start>cursor)spans.add(marked(text.substring(cursor,h.start),term,style));
+     spans.add(marked(text.substring(h.start,h.end),term,style.copyWith(color:accent,fontWeight:FontWeight.bold,fontSize:(style.fontSize??size)+2)));
      cursor=h.end;
    }
-   if(cursor<text.length)spans.add(marked(text.substring(cursor),highlight,style));
+   if(cursor<text.length)spans.add(marked(text.substring(cursor),term,style));
    return TextSpan(style:style,children:spans);
  }
  Future<String> probeScientificIndexes()async{

@@ -75,6 +75,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),
      (label:'فهرس الأسانيد',hint:'السند والحديث',icon:Icons.account_tree_outlined,run:showIsnadIndex),
      (label:'فحص الفهارس العلمية',hint:'Lucene aya esnad',icon:Icons.storage_outlined,run:showIndexProbe),
+     if(readingActive)(label:'القراءة المتصلة',hint:'تمرير صفحات الكتاب',icon:Icons.view_agenda_outlined,run:showContinuousReader),
      if(readingActive)(label:'فهرس الكتاب المفتوح',hint:'الأبواب',icon:Icons.list_alt,run:showToc),
      if(readingActive)(label:'الانتقال للصفحة المطبوعة',hint:'Ctrl+Shift+G',icon:Icons.numbers,run:jumpPrinted),
    ];
@@ -139,7 +140,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.16.12',
+     'Shamela Studio 0.17.0',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

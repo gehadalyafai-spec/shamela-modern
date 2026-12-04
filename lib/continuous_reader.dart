@@ -1,0 +1,286 @@
+part of 'main.dart';
+
+// Bounded windows start at the requested position, not a guessed printed page.
+class StudioReadingWindow{
+ StudioReadingWindow({required this.total,required int start,this.capacity=18,this.batchSize=3})
+   :assert(total>0),assert(capacity>0),assert(batchSize>0),
+    start=start.clamp(0,total-1).toInt();
+ final int total,start,capacity,batchSize;
+ int get end=>(start+capacity).clamp(0,total).toInt(); // exclusive
+ int? get previous=>start==0?null:(start-capacity).clamp(0,total-1).toInt();
+ int? get next=>end<total?end:null;
+ List<int> batch(int loaded){
+   final first=(start+loaded.clamp(0,end-start)).toInt();
+   final last=(first+batchSize).clamp(first,end).toInt();
+   return [for(var i=first;i<last;i++)i];
+ }
+}
+List<int> studioPrintedPositions(List<Map<String,Object?>> rows,String part,String page){
+ final p=arabicDigits(part.trim()),n=arabicDigits(page.trim());
+ if(n.isEmpty)return [];
+ return [for(var i=0;i<rows.length;i++)
+   if(arabicDigits(str(rows[i]['page']).trim())==n&&(p.isEmpty||arabicDigits(str(rows[i]['part']).trim())==p))i];
+}
+int? studioVisibleReadingPosition(List<({int index,double top,double bottom,bool readable})> rows,double anchor){
+ int? best;double? distance;
+ for(final row in rows){
+   if(!row.readable||row.bottom<=row.top)continue;
+   final d=anchor<row.top?row.top-anchor:anchor>row.bottom?anchor-row.bottom:0.0;
+   if(distance==null||d<distance){distance=d;best=row.index;}
+ }
+ return best;
+}
+class _StudioContinuousEntry{
+ const _StudioContinuousEntry({this.page,this.error=''});
+ final StudioDisplayPage? page;
+ final String error;
+ bool get readable=>page!=null;
+}
+extension StudioContinuousMode on _LibraryScreenState{
+ Future<void> showContinuousReader()async{
+   final book=selected;
+   if(book==null||pages.isEmpty||loading)return;
+   final id=book['book_id'] as int,rows=List<Map<String,Object?>>.unmodifiable(pages);
+   int last=pos;
+   await showDialog<void>(context:studioContext,barrierDismissible:false,builder:(dialog)=>Directionality(
+     textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_StudioContinuousReader(
+       owner:this,book:book,rows:rows,initial:pos,onPosition:(index)=>last=index,
+     )),
+   ));
+   if(mounted&&bookId==id&&last!=pos&&last>=0&&last<rows.length){
+     final page=rows[last]['id'];
+     final index=pages.indexWhere((row)=>row['id']==page);
+     if(index>=0)await loadPage(index);
+   }
+ }
+}
+class _StudioContinuousReader extends StatefulWidget{
+ const _StudioContinuousReader({required this.owner,required this.book,required this.rows,required this.initial,required this.onPosition});
+ final _LibraryScreenState owner;
+ final Map<String,Object?> book;
+ final List<Map<String,Object?>> rows;
+ final int initial;
+ final ValueChanged<int> onPosition;
+ @override State<_StudioContinuousReader> createState()=>_StudioContinuousReaderState();
+}
+class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
+ final _scroll=ScrollController();
+ final _viewport=GlobalKey();
+ final _keys=<int,GlobalKey>{};
+ final _entries=<int,_StudioContinuousEntry>{};
+ final _retrying=<int>{};
+ late StudioReadingWindow _window;
+ late int _active;
+ late double _size;
+ late bool _wide;
+ late String _term;
+ int _generation=0;
+ bool _loading=false,_framePending=false;
+ _LibraryScreenState get owner=>widget.owner;
+ int get _book=>widget.book['book_id'] as int;
+ String _key(int index)=>'$_book-${widget.rows[index]['id']}';
+ bool _valid(int generation)=>mounted&&generation==_generation;
+ @override void initState(){
+   super.initState();
+   _window=StudioReadingWindow(total:widget.rows.length,start:widget.initial);
+   _active=widget.initial;_size=owner.size;_wide=owner.readerFillWidth;_term=owner.highlight;
+   _scroll.addListener(_scheduleTrack);
+   WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(_append());});
+ }
+ @override void dispose(){_generation++;_scroll.dispose();super.dispose();}
+ Future<_StudioContinuousEntry> _read(int index)async{
+   try{return _StudioContinuousEntry(page:await owner.readDisplayPage(_key(index)));}
+   catch(ex){return _StudioContinuousEntry(error:'$ex');}
+ }
+ Future<void> _append()async{
+   if(!mounted||_loading)return;
+   final batch=_window.batch(_entries.length);
+   if(batch.isEmpty)return;
+   final generation=_generation;
+   setState(()=>_loading=true);
+   for(final index in batch){
+     final entry=await _read(index);
+     if(!_valid(generation))return;
+     setState(()=>_entries[index]=entry);
+     _scheduleTrack();
+   }
+   if(_valid(generation))setState(()=>_loading=false);
+ }
+ Future<void> _retry(int index)async{
+   if(_retrying.contains(index))return;
+   final generation=_generation;
+   setState(()=>_retrying.add(index));
+   final entry=await _read(index);
+   if(!_valid(generation))return;
+   setState((){_entries[index]=entry;_retrying.remove(index);});
+   _scheduleTrack();
+ }
+ void _openWindow(int start){
+   _generation++;
+   if(_scroll.hasClients)_scroll.jumpTo(0);
+   setState((){
+     _window=StudioReadingWindow(total:widget.rows.length,start:start);
+     _entries.clear();_keys.clear();_retrying.clear();_active=_window.start;_loading=false;
+   });
+   unawaited(_append());
+ }
+ void _scheduleTrack(){
+   if(!mounted||_framePending)return;
+   _framePending=true;
+   WidgetsBinding.instance.addPostFrameCallback((_){
+     _framePending=false;
+     if(!mounted||!_scroll.hasClients)return;
+     final viewport=_viewport.currentContext?.findRenderObject();
+     if(viewport is! RenderBox||!viewport.hasSize)return;
+     final origin=viewport.localToGlobal(Offset.zero).dy;
+     final anchor=origin+(viewport.size.height*0.18);
+     final visible=<({int index,double top,double bottom,bool readable})>[];
+     for(final entry in _keys.entries){
+       final render=entry.value.currentContext?.findRenderObject();
+       if(render is! RenderBox||!render.hasSize)continue;
+       final top=render.localToGlobal(Offset.zero).dy,bottom=top+render.size.height;
+       if(bottom>origin&&top<origin+viewport.size.height){
+         visible.add((index:entry.key,top:top,bottom:bottom,readable:_entries[entry.key]?.readable??false));
+       }
+     }
+     final found=studioVisibleReadingPosition(visible,anchor);
+     if(found!=null){widget.onPosition(found);if(found!=_active)setState(()=>_active=found);}
+     if(!_loading&&_scroll.position.extentAfter<650&&_entries.length<_window.end-_window.start&&_entries.values.any((e)=>e.readable)){
+       unawaited(_append());
+     }
+   });
+ }
+ Future<void> _jump()async{
+   String ordinal='${_active+1}',part='',printed='';
+   bool byPrinted=false;
+   String? validation;
+   final target=await showDialog<int>(context:context,builder:(dialog)=>StatefulBuilder(builder:(ctx,change){
+     final matches=byPrinted?studioPrintedPositions(widget.rows,part,printed):<int>[];
+     return AlertDialog(title:const Text('الانتقال إلى موضع'),content:SizedBox(width:520,height:360,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('الترتيب')),ButtonSegment(value:true,label:Text('الجزء والصفحة'))],selected:{byPrinted},onSelectionChanged:(v)=>change((){byPrinted=v.first;validation=null;})),
+       const SizedBox(height:14),
+       if(!byPrinted)TextFormField(initialValue:ordinal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'ترتيب الصفحة من 1 إلى ${widget.rows.length}',errorText:validation),onChanged:(v)=>ordinal=v)
+       else...[
+         Row(children:[Expanded(child:TextFormField(initialValue:part,decoration:const InputDecoration(labelText:'الجزء (اختياري)'),onChanged:(v)=>change(()=>part=v))),const SizedBox(width:10),Expanded(child:TextFormField(initialValue:printed,decoration:const InputDecoration(labelText:'الصفحة المطبوعة'),onChanged:(v)=>change(()=>printed=v)))]),
+         const SizedBox(height:10),Text('${matches.length} موضع مطابق'),
+         Expanded(child:ListView.builder(itemCount:matches.length,itemBuilder:(_,i){final index=matches[i],row=widget.rows[index];return ListTile(title:Text('ج ${row['part']??'—'} · ص ${row['page']??'—'}'),subtitle:Text('الموضع ${index+1}'),onTap:()=>Navigator.pop(dialog,index));})),
+       ],
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء')),if(!byPrinted)FilledButton(onPressed:(){final n=int.tryParse(arabicDigits(ordinal.trim()));if(n==null||n<1||n>widget.rows.length){change(()=>validation='أدخل رقمًا ضمن النطاق');return;}Navigator.pop(dialog,n-1);},child:const Text('انتقال'))]);
+   }));
+   if(mounted&&target!=null)_openWindow(target);
+ }
+ Future<void> _foot(int index)async{
+   final future=owner.readStoredFoot(_key(index));
+   await showDialog<void>(context:context,builder:(dialog)=>AlertDialog(title:Text('حواشي الموضع ${index+1}'),content:SizedBox(width:650,height:410,child:FutureBuilder<String>(future:future,builder:(ctx,snap){
+     if(snap.hasError)return SingleChildScrollView(child:SelectableText('تعذر استرجاع الحواشي: ${snap.error}'));
+     if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+     final text=snap.data!;
+     return SingleChildScrollView(child:SelectableText(text.isEmpty?'لا توجد حاشية مخزنة.':text,style:TextStyle(fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:_size,height:owner.spacing)));
+   })),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]));
+ }
+ void _scrollTo(int index){
+   final ctx=_keys[index]?.currentContext;
+   if(ctx!=null)unawaited(Scrollable.ensureVisible(ctx,duration:const Duration(milliseconds:160),alignment:0.05));
+ }
+ @override Widget build(BuildContext context){
+   final row=widget.rows[_active];
+   final matches=[for(final entry in _entries.entries)if(entry.value.page!=null&&studioArabicHighlightRanges(entry.value.page!.text,_term).isNotEmpty)entry.key];
+   final next=_window.next,previous=_window.previous;
+   final canAppend=_entries.length<_window.end-_window.start;
+   return Scaffold(backgroundColor:owner.canvas,appBar:AppBar(backgroundColor:owner.surface,leading:IconButton(tooltip:'العودة إلى القارئ',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.arrow_back)),title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     Text(str(widget.book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),
+     Text('القراءة المتصلة · ${str(widget.book['author_name'])}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,color:owner.muted)),
+   ]),actions:[IconButton(tooltip:'تصغير الخط',onPressed:()=>setState(()=>_size=(_size-2).clamp(16,44).toDouble()),icon:const Icon(Icons.text_decrease)),IconButton(tooltip:'تكبير الخط',onPressed:()=>setState(()=>_size=(_size+2).clamp(16,44).toDouble()),icon:const Icon(Icons.text_increase)),IconButton(tooltip:_wide?'عرض ورقي':'عرض كامل',onPressed:()=>setState(()=>_wide=!_wide),icon:const Icon(Icons.swap_horiz)),IconButton(tooltip:'انتقال إلى موضع',onPressed:_jump,icon:const Icon(Icons.numbers))]),
+   body:SafeArea(child:Column(children:[
+     Container(color:owner.surface,padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:Wrap(spacing:14,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+       Text('الموضع ${_active+1} / ${widget.rows.length} · ج ${row['part']??'—'} · ص ${row['page']??'—'}',style:TextStyle(color:owner.accent,fontWeight:FontWeight.w700)),
+       SizedBox(width:250,child:TextFormField(initialValue:_term,decoration:const InputDecoration(isDense:true,prefixIcon:Icon(Icons.search,size:18),hintText:'تمييز كلمات في الصفحات المحملة'),onChanged:(v)=>setState(()=>_term=v))),
+       if(_term.trim().isNotEmpty)Text('${matches.length} صفحة مطابقة ضمن المحمّل',style:TextStyle(color:owner.muted,fontSize:12)),
+       if(matches.isNotEmpty)TextButton.icon(onPressed:()=>_scrollTo(matches.firstWhere((i)=>i>_active,orElse:()=>matches.first)),icon:const Icon(Icons.arrow_downward,size:17),label:const Text('المطابقة التالية')),
+       TextButton.icon(onPressed:_jump,icon:const Icon(Icons.numbers,size:17),label:const Text('انتقال')),
+     ])),
+     LinearProgressIndicator(value:(_active+1)/widget.rows.length,minHeight:3),
+     Expanded(child:LayoutBuilder(builder:(ctx,box)=>Container(key:_viewport,child:Scrollbar(controller:_scroll,thumbVisibility:true,child:SingleChildScrollView(controller:_scroll,padding:EdgeInsets.symmetric(horizontal:_wide?10:24,vertical:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:_wide?double.infinity:owner.readerMeasure),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       if(previous!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(onPressed:()=>_openWindow(previous),icon:const Icon(Icons.arrow_upward),label:const Text('الرجوع إلى نطاق الصفحات السابق'))),
+       for(final entry in _entries.entries)Padding(padding:const EdgeInsets.only(bottom:14),child:Container(key:_keys.putIfAbsent(entry.key,()=>GlobalKey()),child:_card(entry.key,entry.value))),
+       if(_loading)const Padding(padding:EdgeInsets.all(18),child:Center(child:CircularProgressIndicator())),
+       if(!_loading&&canAppend)OutlinedButton.icon(onPressed:_append,icon:const Icon(Icons.expand_more),label:const Text('تحميل صفحات أخرى')),
+       if(!_loading&&!canAppend&&next!=null)FilledButton.icon(onPressed:()=>_openWindow(next),icon:const Icon(Icons.arrow_downward),label:const Text('متابعة إلى نطاق الصفحات التالي')),
+       if(!_loading&&!canAppend&&next==null)Padding(padding:const EdgeInsets.all(16),child:Text('نهاية الكتاب',textAlign:TextAlign.center,style:TextStyle(color:owner.muted))),
+     ])))))))),
+     Container(color:owner.surface,padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:Row(children:[
+       Expanded(child:Text('النطاق ${_window.start+1}–${_window.end} · المحمّل ${_entries.length}',style:TextStyle(color:owner.muted,fontSize:12))),
+       if(previous!=null)IconButton(tooltip:'النطاق السابق',onPressed:()=>_openWindow(previous),icon:const Icon(Icons.keyboard_arrow_up)),
+       if(next!=null)IconButton(tooltip:'النطاق التالي',onPressed:()=>_openWindow(next),icon:const Icon(Icons.keyboard_arrow_down)),
+       TextButton(onPressed:()=>Navigator.pop(context),child:const Text('العودة إلى القراءة العادية')),
+     ])),
+   ])));
+ }
+ Widget _card(int index,_StudioContinuousEntry entry){
+   final row=widget.rows[index],page=entry.page;
+   final ref=owner.citation(widget.book,row);
+   final style=TextStyle(fontSize:_size,height:owner.spacing,color:owner.ink,fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks);
+   final cached=owner.pageCache[_key(index)];
+   return _StudioContinuousCard(key:ValueKey('$_generation-$index'),index:index,row:row,reference:ref,page:page,error:entry.error,retrying:_retrying.contains(index),
+     paper:owner.readerPaper,line:owner.line,accent:owner.accent,muted:owner.muted,
+     alias:owner.studioAliasNote(widget.book,row),
+     textSpan:page==null?null:owner.formattedPageText(page.text,page.footOnly?null:cached,_term,style),
+     onRetry:()=>_retry(index),onFoot:()=>_foot(index),
+     onSave:page==null||page.footOnly?null:(text)=>owner.saveCaptured(widget.book,row['id'] as int,text,ref,context),
+   );
+ }
+}
+class _StudioContinuousCard extends StatefulWidget{
+ const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave});
+ final int index;
+ final Map<String,Object?> row;
+ final String reference,error,alias;
+ final StudioDisplayPage? page;
+ final bool retrying;
+ final Color paper,line,accent,muted;
+ final TextSpan? textSpan;
+ final VoidCallback onRetry,onFoot;
+ final ValueChanged<String>? onSave;
+ @override State<_StudioContinuousCard> createState()=>_StudioContinuousCardState();
+}
+class _StudioContinuousCardState extends State<_StudioContinuousCard>{
+ String _selection='';
+ @override void didUpdateWidget(covariant _StudioContinuousCard oldWidget){
+   super.didUpdateWidget(oldWidget);
+   if(oldWidget.page!=widget.page)_selection='';
+ }
+ Future<void> _copy(String text)async{
+   await Clipboard.setData(ClipboardData(text:'$text\n\n${widget.page?.footOnly==true?'$studioFootLabel\n':''}${widget.reference}'));
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نُسخ النص مع مصدر الصفحة')));
+ }
+ @override Widget build(BuildContext context){
+   final w=widget,page=w.page;
+   return Container(decoration:BoxDecoration(color:w.paper,border:Border.all(color:w.line),borderRadius:BorderRadius.circular(9)),padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Wrap(spacing:12,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+       Text('ج ${w.row['part']??'—'} · ص ${w.row['page']??'—'}',style:TextStyle(color:w.accent,fontWeight:FontWeight.w700)),
+       Text('الموضع ${w.index+1} · معرف ${w.row['id']}',style:TextStyle(color:w.muted,fontSize:12)),
+       if(page!=null)TextButton.icon(onPressed:()=>_copy(page.text),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ مع المصدر')),
+       if(w.onSave!=null)TextButton.icon(onPressed:()=>w.onSave!(page!.text),icon:const Icon(Icons.bookmark_add_outlined,size:16),label:const Text('حفظ الصفحة')),
+       TextButton.icon(onPressed:w.onFoot,icon:const Icon(Icons.notes,size:16),label:const Text('الحواشي')),
+     ]),
+     if(w.alias.isNotEmpty)Text(w.alias,style:TextStyle(color:w.muted,fontSize:12)),
+     Divider(color:w.line),
+     if(page==null)...[
+       Text('تعذر استرجاع هذه الصفحة من المصدر المحدد.',style:TextStyle(color:Theme.of(context).colorScheme.error)),
+       SelectableText(w.error,style:const TextStyle(fontSize:12)),
+       Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:w.retrying?null:w.onRetry,icon:const Icon(Icons.refresh),label:Text(w.retrying?'جارٍ إعادة المحاولة':'إعادة المحاولة'))),
+     ]else...[
+       if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:10),child:Text(studioFootLabel,style:TextStyle(color:Theme.of(context).colorScheme.error,fontWeight:FontWeight.w600))),
+       SelectableText.rich(w.textSpan!,textAlign:TextAlign.start,onSelectionChanged:(selection,_){
+         final text=page.text;
+         final selected=selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=text.length?text.substring(selection.start,selection.end):'';
+         if(selected!=_selection)setState(()=>_selection=selected);
+       }),
+       if(_selection.isNotEmpty)Wrap(spacing:8,children:[
+         TextButton.icon(onPressed:()=>_copy(_selection),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ المحدد مع المصدر')),
+         if(w.onSave!=null)TextButton.icon(onPressed:()=>w.onSave!(_selection),icon:const Icon(Icons.bookmark_add_outlined,size:16),label:const Text('حفظ المحدد')),
+       ]),
+     ],
+   ]));
+ }
+}

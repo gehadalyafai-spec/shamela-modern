@@ -27,6 +27,30 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('continuous reading windows preserve exact requested ordinal and bounded batches',(){
+    final window=StudioReadingWindow(total:100,start:7);
+    expect(window.start,7);expect(window.end,25);
+    expect(window.batch(0),[7,8,9]);expect(window.batch(15),[22,23,24]);expect(window.batch(18),isEmpty);
+    expect(window.previous,0);expect(window.next,25);
+  });
+  test('continuous reading windows handle beginning and final partial range',(){
+    final first=StudioReadingWindow(total:2,start:-5);
+    expect(first.start,0);expect(first.batch(0),[0,1]);expect(first.previous,isNull);expect(first.next,isNull);
+    final last=StudioReadingWindow(total:20,start:99);
+    expect(last.start,19);expect(last.batch(0),[19]);expect(last.next,isNull);
+  });
+  test('printed jump preserves duplicate page numbers and Arabic digits',(){
+    final rows=<Map<String,Object?>>[{'id':9,'part':1,'page':5},{'id':10,'part':2,'page':5},{'id':11,'part':2,'page':6}];
+    expect(studioPrintedPositions(rows,'','٥'),[0,1]);
+    expect(studioPrintedPositions(rows,'۲','٥'),[1]);
+    expect(studioPrintedPositions(rows,'',''),isEmpty);
+  });
+  test('visible reading anchor ignores unavailable pages',(){
+    final rows=[(index:4,top:0.0,bottom:100.0,readable:true),(index:5,top:100.0,bottom:200.0,readable:false),(index:6,top:200.0,bottom:300.0,readable:true)];
+    expect(studioVisibleReadingPosition(rows,250),6);
+    expect(studioVisibleReadingPosition(rows,150),4);
+    expect(studioVisibleReadingPosition([],100),isNull);
+  });
   test('reader queue prioritizes foreground without interrupting active reads',()async{
     final queue=StudioReadQueue<String,String>(),gate=Completer<String>(),started=Completer<void>();
     final order=<String>[];

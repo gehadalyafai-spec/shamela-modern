@@ -18,6 +18,7 @@ part 'manuscript.dart';
 part 'navigation_tools.dart';
 part 'science_hub.dart';
 part 'reader_enhancements.dart';
+part 'continuous_reader.dart';
 part 'scientific_indexes.dart';
 part 'studio_design.dart';
 part 'integrity_audit.dart';
