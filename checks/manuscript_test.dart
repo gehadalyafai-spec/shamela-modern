@@ -863,6 +863,21 @@ void main(){
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('category bulk action toggles visible IDs only',(tester)async{
+    Set<int>? applied;
+    await tester.binding.setSurfaceSize(const Size(1024,720));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home:Directionality(textDirection:TextDirection.rtl,child:Scaffold(body:Center(child:StudioCategoryMenu(
+      label:'الأقسام',options:const [(id:1,label:'التفسير',count:4),(id:2,label:'الفقه',count:5),(id:3,label:'أصول الفقه',count:6)],
+      initial:const {1},onApply:(v)=>applied=v,
+    ))))));
+    await tester.tap(find.text('الأقسام'));await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('studio-category-filter')),'الفقه');await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('studio-category-visible')));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('studio-category-visible')));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('studio-category-apply')));await tester.pumpAndSettle();
+    expect(applied,{1});expect(tester.takeException(),isNull);
+  });
   testWidgets('category popover single selection and cancel',(tester)async{
     Set<int>? applied;
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:StudioCategoryMenu(

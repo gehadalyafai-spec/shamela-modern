@@ -217,7 +217,7 @@ extension LibraryAtlas on _LibraryScreenState{
            return GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(b,d.globalPosition),child:ListTile(selected:inspector&&chosen?['book_id']==id,leading:SizedBox(width:33,height:47,child:coverArt(b,compact:true)),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${str(b['author_name'])} · ${studioCategoryOf(b)}',maxLines:1,overflow:TextOverflow.ellipsis),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:'فتح الكتاب',onPressed:()=>openBook(b),icon:const Icon(Icons.arrow_back)),studioBookActions(b,small:true)]),onTap:(){if(inspector){refreshState(()=>studioPreviewId=id);}else{openBook(b);}}));
          });
          final compact=studioGalleryDensity=='compact',columns=studioGalleryColumns(space.maxWidth-24,compact:studioGalleryDensity=='compact');
-         return GridView.builder(key:const PageStorageKey('gallery-grid'),padding:const EdgeInsets.all(12),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:columns,mainAxisSpacing:12,crossAxisSpacing:12,mainAxisExtent:(compact?215.0:250.0)+(menuAppearance.scale-1).clamp(0.0,0.2)*100),itemCount:rows.length,itemBuilder:(_,i)=>_galleryBook(rows[i],inspector,chosen?['book_id']));
+         return GridView.builder(key:const PageStorageKey('gallery-grid'),padding:const EdgeInsets.all(12),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:columns,mainAxisSpacing:12,crossAxisSpacing:12,mainAxisExtent:(compact?215.0:250.0)+(menuAppearance.scale-1).clamp(0.0,0.2).toDouble()*100),itemCount:rows.length,itemBuilder:(_,i)=>_galleryBook(rows[i],inspector,chosen?['book_id']));
        });
        if(!inspector)return body;
        return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:body),VerticalDivider(width:1,color:line),SizedBox(width:310,child:studioBookInspector(chosen))]);
@@ -233,8 +233,8 @@ extension LibraryAtlas on _LibraryScreenState{
        PositionedDirectional(top:2,start:2,child:Material(color:surface,borderRadius:radius,child:studioBookActions(book,small:true))),
        PositionedDirectional(top:2,end:2,child:Material(color:surface,borderRadius:radius,child:IconButton(tooltip:favorites.contains(id)?'إزالة من المفضلة':'إضافة للمفضلة',onPressed:()=>studioFavorite(book),icon:Icon(favorites.contains(id)?Icons.star:Icons.star_border,size:19,color:accent)))),
      ])),
-     const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w700,fontSize:14)),
-     Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11)),
+     const SizedBox(height:8),Text(str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w700,fontSize:14*menuAppearance.scale)),
+     Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11*menuAppearance.scale)),
      Row(children:[Expanded(child:Text(studioCategoryOf(book),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:10))),IconButton(visualDensity:VisualDensity.compact,tooltip:'فتح الكتاب',onPressed:()=>openBook(book),icon:Icon(Icons.arrow_back,size:17,color:accent))]),
    ])))));
  }

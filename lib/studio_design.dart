@@ -481,7 +481,7 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
  }
  @override Widget build(BuildContext context){
    final theme=Theme.of(context),shown=widget.options.where((o)=>norm(o.label).contains(norm(filter.trim()))).toList();
-   return Material(elevation:12,color:theme.colorScheme.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   return Material(elevation:5,color:theme.colorScheme.surface,shape:theme.popupMenuTheme.shape??RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:theme.dividerColor)),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Row(children:[Expanded(child:Text(widget.heading,style:theme.textTheme.titleSmall)),IconButton(tooltip:'إلغاء',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close,size:18),visualDensity:VisualDensity.compact)]),
      TextField(key:const ValueKey('studio-category-filter'),autofocus:true,decoration:InputDecoration(hintText:widget.hint,prefixIcon:const Icon(Icons.search,size:18),isDense:true),onChanged:(v)=>setState(()=>filter=v)),
      const SizedBox(height:6),
