@@ -31,20 +31,20 @@ List<StudioCollection> studioParseCollections(Object? raw,Set<int> known){
 }
 List<StudioCollection> studioMergeCollections(List<StudioCollection> current,Object? incoming,Set<int> known){
  final result=studioParseCollections(current.map((c)=>c.toJson()).toList(),known);
- final ids=result.map((c)=>c.id).toSet();
  for(final item in studioParseCollections(incoming,known)){
-   final ix=result.indexWhere((c)=>c.id==item.id);
-   if(ix>=0&&result[ix].name==item.name){
+   var id=item.id;
+   int ix=result.indexWhere((c)=>c.id==id);
+   if(ix>=0&&result[ix].name!=item.name){
+     final stem=id.length>100?id.substring(0,100):id;
+     var n=1;
+     do{id='$stem-import-$n';ix=result.indexWhere((c)=>c.id==id);n++;}
+     while(ix>=0&&result[ix].name!=item.name);
+   }
+   if(ix>=0){
      final old=result[ix];result[ix]=old.copyWith(books:{...old.books,...item.books}.take(studioCollectionBookLimit).toSet());continue;
    }
    if(result.length>=studioCollectionLimit)continue;
-   var id=item.id;
-   if(ids.contains(id)){
-     final stem=id.length>100?id.substring(0,100):id;
-     var n=1;while(ids.contains('$stem-import-$n')){n++;}
-     id='$stem-import-$n';
-   }
-   ids.add(id);result.add(item.copyWith(id:id));
+   result.add(item.copyWith(id:id));
  }
  return result;
 }
@@ -97,10 +97,10 @@ extension StudioPersonalCollections on _LibraryScreenState{
    final chosen=Set<int>.of(item.books);String query='';
    final result=await showDialog<Set<int>>(context:studioContext,builder:(d)=>StatefulBuilder(builder:(ctx,change){
      final q=norm(query.trim());
-     final shown=(q.isEmpty?books.where((b)=>chosen.contains(b['book_id'])):books.where((b)=>norm("${b['book_name']} ${b['author_name']}").contains(q)||'#${b['book_id']}'==arabicDigits(query.trim()))).take(250).toList();
+     final shown=q.isEmpty?books.where((b)=>chosen.contains(b['book_id'])).toList():books.where((b)=>norm("${b['book_name']} ${b['author_name']}").contains(q)||'#${b['book_id']}'==arabicDigits(query.trim())).take(250).toList();
      return AlertDialog(title:Text('كتب مجموعة: ${item.name}'),content:SizedBox(width:720,height:480,child:Column(children:[
        TextField(autofocus:true,decoration:const InputDecoration(hintText:'اسم الكتاب أو المؤلف أو #المعرف',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>query=v)),
-       Padding(padding:const EdgeInsets.all(8),child:Text('${chosen.length}/$studioCollectionBookLimit مختار · أول 250 نتيجة مطابقة')),
+       Padding(padding:const EdgeInsets.all(8),child:Text('${chosen.length}/$studioCollectionBookLimit مختار · ${q.isEmpty?'كل الكتب المختارة':'أول 250 نتيجة مطابقة'}')),
        Expanded(child:shown.isEmpty?const Center(child:Text('ابحث عن كتاب لإضافته')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
          final b=shown[i],bid=b['book_id'] as int,checked=chosen.contains(bid);
          return CheckboxListTile(value:checked,onChanged:!checked&&chosen.length>=studioCollectionBookLimit?null:(v)=>change((){if(v==true){chosen.add(bid);}else{chosen.remove(bid);}}),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(str(b['author_name']),maxLines:1,overflow:TextOverflow.ellipsis));

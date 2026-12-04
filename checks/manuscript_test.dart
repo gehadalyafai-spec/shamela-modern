@@ -47,6 +47,8 @@ void main(){
     expect(merged.single.books,{1,2});expect(merged.single.note,'محلي');expect(old.books,{1});
     final conflicting=studioMergeCollections(merged,[{'id':'a','name':'فقه','note':'','color':'gold','books':[2]}],{1,2});
     expect(conflicting.length,2);expect(conflicting.map((c)=>c.id).toSet().length,2);
+    final repeated=studioMergeCollections(conflicting,[{'id':'a','name':'فقه','note':'','color':'gold','books':[1]}],{1,2});
+    expect(repeated.length,2);expect(repeated.last.books,{1,2});
   });
   test('collection parsing bounds number of groups and books',(){
     final ids=List.generate(600,(i)=>i+1);
