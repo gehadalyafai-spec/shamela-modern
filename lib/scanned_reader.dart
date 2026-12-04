@@ -34,7 +34,7 @@ extension ScannedBooks on _LibraryScreenState {
     ensureScanAnchors();
     final rows=profile!.select('SELECT text_id,pdf_page FROM scan_anchor WHERE book_id=? AND file_path=? AND file_bytes=? AND file_modified=? ORDER BY text_id LIMIT 1001',[id,source.path,source.bytes,source.modified]);
     if(rows.length>1000)throw StateError('تجاوز عدد الروابط الحد المدعوم');
-    return [for(final row in rows)if(row['text_id'] is int&&row['pdf_page'] is int&&row['text_id']>0&&row['pdf_page']>0)(textId:row['text_id'] as int,pdfPage:row['pdf_page'] as int)];
+    return [for(final row in rows)if(row['text_id'] is int&&row['pdf_page'] is int&&(row['text_id'] as int)>0&&(row['pdf_page'] as int)>0)(textId:row['text_id'] as int,pdfPage:row['pdf_page'] as int)];
   }
   void storeScanAnchor(int id,StudioScanIdentity source,int textId,int? pdfPage){
     ensureScanAnchors();
@@ -68,7 +68,7 @@ extension ScannedBooks on _LibraryScreenState {
   Future<void> showScannedBook(Map<String,Object?> book,{BuildContext? parent})async{
     final id=book['book_id'] as int;
     final binding=scanBinding(id);
-    final initialTextPage=bookId==id?currentPageId:pageRefs[id];
+    final initialTextPage=bookId==id?(readerRequestedPage??currentPageId):pageRefs[id];
     await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ScanWorkspace(
       book:book,initialTextPage:initialTextPage,initialFile:str(binding?['file_path']),initialPdfPage:binding?['pdf_page'] as int? ?? 1,
       registered:pdfFiles(book),loadPages:listBookPages,loadText:readDisplayPage,reference:citation,
@@ -221,6 +221,14 @@ class _ScanWorkspaceState extends State<_ScanWorkspace>{
    if(target==null){status('لا يوجد رابط نصي وحيد لهذه الصفحة');return;}
    if(await _verifyIdentity(source,generation)&&pdfPage==p)await read(target);
  }
+ Future<void> copyPositions()async{
+   final id=textId,source=identity,p=pdfPage,generation=pdfGeneration;
+   if(id==null||!pdfReady)return;
+   final ref=widget.reference(widget.book,rows[pos]),name=file.split(RegExp(r'[\\/]')).last;
+   final linked=source!=null&&await _verifyIdentity(source,generation)&&studioScanTarget(anchors,id,pdfCount)==p;
+   if(!mounted||generation!=pdfGeneration)return;
+   await Clipboard.setData(ClipboardData(text:'$ref\nمعرف النص: ${widget.book['book_id']}-$id\nملف المصورة: $name\nصفحة PDF: $p\n${linked?'ربط يدوي محفوظ':'موضعان معروضان، دون ربط مؤكد'}'));
+ }
  Future<void> showAnchors()async{
    final source=identity,generation=pdfGeneration;
    if(source==null||anchorBusy||!await _verifyIdentity(source,generation)||!mounted)return;
@@ -237,7 +245,7 @@ class _ScanWorkspaceState extends State<_ScanWorkspace>{
        }));})),
      ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
    }));
-   if(!mounted||chosen==null||!await _verifyIdentity(source,generation))return;
+   if(!mounted||chosen==null||!await _verifyIdentity(source,generation)||!mounted)return;
    final ix=rows.indexWhere((r)=>r['id']==chosen.textId);
    if(ix>=0&&chosen.pdfPage<=pdfCount){await Future.wait<void>([read(ix),movePdf(chosen.pdfPage)]);}
  }
@@ -310,7 +318,7 @@ class _ScanWorkspaceState extends State<_ScanWorkspace>{
        OutlinedButton.icon(onPressed:pdfReady&&textId!=null&&studioScanTarget(anchors,textId!,pdfCount)!=null?goToLinkedPdf:null,icon:const Icon(Icons.picture_as_pdf_outlined,size:17),label:const Text('المصورة المرتبطة')),
        OutlinedButton.icon(onPressed:pdfReady&&studioScanTextTarget(anchors,pdfPage,rows)!=null?goToLinkedText:null,icon:const Icon(Icons.menu_book_outlined,size:17),label:const Text('النص المرتبط')),
        TextButton.icon(onPressed:identity!=null&&pdfReady?showAnchors:null,icon:const Icon(Icons.list_alt,size:17),label:Text('الروابط (${anchors.length})')),
-       TextButton.icon(onPressed:pdfReady&&textId!=null?()=>Clipboard.setData(ClipboardData(text:'${widget.reference(widget.book,rows[pos])}\nمعرف النص: ${widget.book['book_id']}-$textId\nملف المصورة: ${file.split(RegExp(r"[\\\\/]")).last}\nصفحة PDF: $pdfPage\n${studioScanTarget(anchors,textId!,pdfCount)==pdfPage?'ربط يدوي محفوظ':'موضعان معروضان، دون ربط مؤكد'}')):null,icon:const Icon(Icons.copy,size:17),label:const Text('نسخ الموضعين')),
+       TextButton.icon(onPressed:pdfReady&&textId!=null?copyPositions:null,icon:const Icon(Icons.copy,size:17),label:const Text('نسخ الموضعين')),
      ]),
      if(anchorError.isNotEmpty)Text(anchorError,style:TextStyle(color:Theme.of(context).colorScheme.error)),
      const SizedBox(height:8),
