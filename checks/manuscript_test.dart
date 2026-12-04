@@ -42,7 +42,7 @@ void main(){
     final d=studioCompareText('أ ب ج','أ',maxWords:2);
     expect(d.limited,isTrue);expect(d.firstWords,3);expect(d.first,isEmpty);
     final empty=studioCompareText('','نص');
-    expect(empty.matched,0);expect(empty.second.single.end,3);
+    expect(empty.matched,0);expect(empty.second.single.end,'نص'.length);
   });
   test('comparison spans reconstruct original text including supplementary characters',(){
     const a='نص 😀 آخر',b='نص مختلف آخر';

@@ -378,6 +378,7 @@ class _CompareSlot{
  Map<String,Object?>? book;
  List<Map<String,Object?>> rows=[];
  int pos=0,token=0;
+ int? requestedPage;
  bool busy=false;
  String error='';
  StudioDisplayPage? page;
@@ -407,7 +408,7 @@ class _ComparisonWorkspaceState extends State<_ComparisonWorkspace>{
  void _syncScroll(int from){
    if(!_sync||_syncing)return;
    final a=_scrolls[from],b=_scrolls[1-from];
-   if(!a.hasClients||!b.hasClients||a.position.maxScrollExtent<=0)return;
+   if(!a.hasClients||!b.hasClients||!a.position.hasContentDimensions||!b.position.hasContentDimensions||a.position.maxScrollExtent<=0)return;
    _syncing=true;
    try{b.jumpTo((a.offset/a.position.maxScrollExtent*b.position.maxScrollExtent).clamp(0.0,b.position.maxScrollExtent).toDouble());}
    finally{_syncing=false;}
@@ -422,7 +423,7 @@ class _ComparisonWorkspaceState extends State<_ComparisonWorkspace>{
  }
  Future<void> _open(int side,Map<String,Object?> book,int? pageId)async{
    final s=_slots[side],t=++s.token;
-   setState((){s.book=book;s.rows=[];s.pos=0;s.page=null;s.error='';s.busy=true;_recompute();});
+   setState((){s.book=book;s.requestedPage=pageId;s.rows=[];s.pos=0;s.page=null;s.error='';s.busy=true;_recompute();});
    try{
      final rows=owner.listBookPages(book['book_id'] as int);
      if(rows.isEmpty)throw StateError('لا توجد صفحات محلية');
@@ -497,7 +498,7 @@ class _ComparisonWorkspaceState extends State<_ComparisonWorkspace>{
      ])),
      const Divider(height:1),
      Expanded(child:s.busy?const Center(child:CircularProgressIndicator()):s.error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(children:[
-       SelectableText(s.error),TextButton.icon(onPressed:()=>s.rows.isEmpty?_open(side,s.book!,null):_load(side,s.pos),icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة')),
+       SelectableText(s.error),TextButton.icon(onPressed:()=>s.rows.isEmpty?_open(side,s.book!,s.requestedPage):_load(side,s.pos),icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة')),
      ])):page==null?Center(child:OutlinedButton.icon(onPressed:()=>_choose(side),icon:const Icon(Icons.add),label:const Text('اختر مصدرًا'))):Scrollbar(controller:_scrolls[side],thumbVisibility:true,child:SingleChildScrollView(key:ValueKey('${s.book!['book_id']}-${s.pos}'),controller:_scrolls[side],padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:12),child:Text(studioFootLabel,style:TextStyle(color:Theme.of(context).colorScheme.error))),
        SelectableText.rich(studioDifferenceSpan(page.text,ranges,style,side==0?const Color(0xffffdfaa):const Color(0xffc9e7da))),
