@@ -75,14 +75,14 @@ extension StudioReadingPrograms on _LibraryScreenState{
    final p=StudioReadingProgram(id:id,name:name.trim(),created:DateTime.now().toIso8601String(),books:ids,completed:{});
    if(_commitPrograms([p,...readingPrograms]))notice('أُنشئ برنامج القراءة');
  }
- Future<void> showReadingPrograms()async{
-   String? active;String query='';bool pendingOnly=false;
+ Future<void> showReadingPrograms({String? initialId})async{
+   String? active=initialId;String query='';bool pendingOnly=false;
    final id=await showDialog<int>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final p=studioFirst(readingPrograms.where((x)=>x.id==active)),q=norm(query.trim());
      final programs=readingPrograms.where((x)=>norm(x.name).contains(q)).toList();
      final rows=p==null?<int>[]:p.books.where((b)=>(!pendingOnly||!p.completed.contains(b))&&norm("${byId[b]?['book_name']} ${byId[b]?['author_name']}").contains(q)).toList();
      return Dialog.fullscreen(child:Scaffold(backgroundColor:canvas,appBar:AppBar(leading:IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close),tooltip:'إغلاق'),title:Text(p?.name??'برامج القراءة'),actions:[TextButton.icon(onPressed:()async{
-       await showPersonalCollections();if(ctx.mounted)change((){});
+       final previous=ticket;await showPersonalCollections();if(ctx.mounted){if(ticket!=previous&&ModalRoute.of(ctx)?.isCurrent==true){Navigator.pop(d);}else{change((){});}}
      },icon:const Icon(Icons.collections_bookmark_outlined),label:const Text('المجموعات'))]),body:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        if(p!=null)...[
          Wrap(spacing:8,children:[TextButton.icon(onPressed:()=>change((){active=null;query='';}),icon:const Icon(Icons.arrow_forward),label:const Text('كل البرامج')),FilterChip(label:const Text('غير المكتمل فقط'),selected:pendingOnly,onSelected:(v)=>change(()=>pendingOnly=v)),
@@ -104,7 +104,7 @@ extension StudioReadingPrograms on _LibraryScreenState{
    })));
    if(mounted&&id!=null&&byId.containsKey(id))await openBook(byId[id]!);
  }
- Widget studioProgramsHome()=>readingPrograms.isEmpty?studioTile('أنشئ برنامج قراءة','من مجموعات الكتب الشخصية، مع متابعة الإنجاز يدويًا',Icons.checklist,showReadingPrograms):Wrap(spacing:8,runSpacing:8,children:[for(final p in readingPrograms.take(6))ActionChip(avatar:Icon(Icons.checklist,color:accent,size:18),label:Text('${p.name} · ${p.completed.length}/${p.books.length}'),onPressed:showReadingPrograms)]);
+ Widget studioProgramsHome()=>readingPrograms.isEmpty?studioTile('أنشئ برنامج قراءة','من مجموعات الكتب الشخصية، مع متابعة الإنجاز يدويًا',Icons.checklist,showReadingPrograms):Wrap(spacing:8,runSpacing:8,children:[for(final p in readingPrograms.take(6))ActionChip(avatar:Icon(Icons.checklist,color:accent,size:18),label:Text('${p.name} · ${p.completed.length}/${p.books.length}'),onPressed:()=>showReadingPrograms(initialId:p.id))]);
  Widget studioActivitySummary(){
    final days=studioRecentActivity(readingTrail,DateTime.now()),total=days.fold<int>(0,(a,b)=>a+b.positions);
    return Wrap(spacing:8,runSpacing:8,children:[for(final item in [(label:'مواضع من السجل خلال 7 أيام',count:total),(label:'فوائد محفوظة',count:saved.length),(label:'مشروعات',count:projects.length),(label:'إشارات صفحات',count:pageMarks.length)])Chip(label:Text('${item.label}: ${item.count}'))]);
@@ -125,7 +125,11 @@ extension StudioReadingPrograms on _LibraryScreenState{
      final rows=selected.where(byId.containsKey).where((b)=>norm(str(byId[b]?['book_name'])).contains(norm(query.trim()))).toList();
      return AlertDialog(title:const Text('مصادر المشروع المختارة'),content:SizedBox(width:690,height:470,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        const Text('أضف نسخة من معرفات كتب مجموعة شخصية. لا يتغير النطاق عند تعديل المجموعة لاحقًا.'),
-       Wrap(spacing:5,runSpacing:4,children:[for(final c in personalCollections)ActionChip(label:Text(c.name),onPressed:(){final merged={...selected,...c.books};if(merged.length>studioCollectionBookLimit){notice('النطاق يدعم حتى 500 كتاب');return;}change(()=>selected.addAll(c.books));})]),
+       if(personalCollections.isEmpty)const Text('أنشئ مجموعة كتب شخصية أولًا لإضافة مصادرها.'),
+       if(personalCollections.isNotEmpty)DropdownButtonFormField<String>(decoration:const InputDecoration(labelText:'إضافة كتب من مجموعة'),isExpanded:true,items:[for(final c in personalCollections)DropdownMenuItem(value:c.id,child:Text('${c.name} · ${c.books.length} كتاب',overflow:TextOverflow.ellipsis))],onChanged:(id){
+         final group=studioFirst(personalCollections.where((c)=>c.id==id));if(group==null)return;
+         final merged={...selected,...group.books};if(merged.length>studioCollectionBookLimit){notice('النطاق يدعم حتى 500 كتاب');return;}change(()=>selected.addAll(group.books));
+       }),
        TextField(decoration:const InputDecoration(hintText:'بحث في المصادر المختارة'),onChanged:(v)=>change(()=>query=v)),
        Text('${selected.length}/$studioCollectionBookLimit كتاب · ${rows.length} معروض'),
        Expanded(child:ListView.builder(itemCount:rows.length,itemBuilder:(_,i){final b=rows[i];return ListTile(title:Text(str(byId[b]?['book_name'])),trailing:IconButton(tooltip:'إزالة من النطاق',icon:const Icon(Icons.close),onPressed:()=>change(()=>selected.remove(b))));})),

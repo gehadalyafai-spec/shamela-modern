@@ -364,7 +364,7 @@ extension AdvancedSearch on _LibraryScreenState {
               final x=Map<String,dynamic>.from(raw as Map),old=str(raw['id']);
               x['sourceBooks']=studioProjectBooks(x['sourceBooks'],byId.keys.toSet()).toList();
               final existing=mergedProjects.where((p)=>p['id']==old).toList();
-              if(existing.isNotEmpty&&existing.first['name']==x['name']&&jsonEncode(existing.first['draft']??[])==jsonEncode(x['draft']??[])){existing.first['sourceBooks']=studioProjectBooks([...studioProjectBooks(existing.first['sourceBooks'],byId.keys.toSet()),...(x['sourceBooks'] as List)],byId.keys.toSet()).toList();mapping[old]=old;continue;}
+              if(existing.isNotEmpty&&existing.first['name']==x['name']&&jsonEncode(existing.first['draft']??[])==jsonEncode(x['draft']??[])){if(!existing.first.containsKey('sourceBooks')&&((x['sourceBooks'] as List).isNotEmpty)){existing.first['sourceBooks']=x['sourceBooks'];}mapping[old]=old;continue;}
               String id=old;
               while(mergedProjects.any((p)=>p['id']==id)){id='import-$stamp-${seq++}';}
               x['id']=id;mapping[old]=id;mergedProjects.add(x);
