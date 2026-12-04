@@ -67,7 +67,7 @@ extension LibraryAtlas on _LibraryScreenState{
          Text('اقرأ. ابحث. دوّن.',style:TextStyle(color:Colors.white,fontFamily:'Traditional Arabic',fontSize:box.maxWidth<520?34:49,height:1.15,fontWeight:FontWeight.bold)),
          const SizedBox(height:8),const Text('مساحة للعلم، من الكتاب الأول إلى بحثك الأخير.',style:TextStyle(color:Color(0xffd0e1d7),fontSize:14)),
          const SizedBox(height:18),
-         Material(color:Colors.white,borderRadius:BorderRadius.circular(10),child:InkWell(borderRadius:BorderRadius.circular(10),onTap:(){browseCollection(null);},child:const Padding(padding:EdgeInsets.symmetric(horizontal:14,vertical:14),child:Row(children:[Icon(Icons.search,color:Color(0xff35654e)),SizedBox(width:10),Expanded(child:Text('ابحث باسم كتاب أو مؤلف',style:TextStyle(color:Color(0xff3f5148)))),Icon(Icons.arrow_back,color:Color(0xff35654e))])))),
+         TextField(controller:searchController,style:const TextStyle(color:Color(0xff213e36)),cursorColor:const Color(0xff35654e),textInputAction:TextInputAction.search,decoration:InputDecoration(filled:true,fillColor:Colors.white,hintText:'ابحث باسم كتاب أو مؤلف',hintStyle:const TextStyle(color:Color(0xff5c6d62)),prefixIcon:const Icon(Icons.search,color:Color(0xff35654e)),suffixIcon:IconButton(tooltip:'بحث في الفهرس',onPressed:(){query=searchController.text;browse(null);},icon:const Icon(Icons.arrow_back,color:Color(0xff35654e)))),onChanged:(v)=>query=v,onSubmitted:(v){query=v;browse(null);}),
          const SizedBox(height:12),Wrap(spacing:8,runSpacing:8,children:[
            FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:const Color(0xffe5d6b6),foregroundColor:const Color(0xff213e36)),onPressed:()=>textSearch(),icon:const Icon(Icons.manage_search,size:18),label:const Text('البحث في النصوص')),
            OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:const BorderSide(color:Color(0xff6e8c7d))),onPressed:showLibraryAtlas,icon:const Icon(Icons.account_tree_outlined,size:18),label:const Text('أطلس العلوم')),
@@ -113,7 +113,7 @@ extension LibraryAtlas on _LibraryScreenState{
      LayoutBuilder(builder:(ctx,box){
        final columns=box.maxWidth>=670?2:1,width=(box.maxWidth-(columns-1)*10)/columns;
        return Wrap(spacing:10,runSpacing:10,children:[
-         for(final item in [(title:'مركز الباحث',detail:'الفوائد والمشروعات والمسودات',icon:Icons.edit_note,run:showResearchCenter),(title:'دليل المؤلفين',detail:'تصفح كتب المؤلف',icon:Icons.people_outline,run:showAuthorIndex),(title:'مقارنة المصادر',detail:'عرض الاختلافات بين النصوص',icon:Icons.compare_arrows,run:showComparison),(title:'الكتب المصورة',detail:'النسخ المحلية المصورة',icon:Icons.picture_as_pdf_outlined,run:showScanLibrary)])SizedBox(width:width,child:studioTile(item.title,item.detail,item.icon,item.run)),
+         for(final item in [(title:'مركز الباحث',detail:'الفوائد والمشروعات والمسودات',icon:Icons.edit_note,run:showResearchCenter),(title:'دليل المؤلفين',detail:'تصفح كتب المؤلف',icon:Icons.people_outline,run:showAuthorIndex),(title:'مقارنة المصادر',detail:'عرض الاختلافات بين النصوص',icon:Icons.compare_arrows,run:showComparison),(title:'الكتب المصورة',detail:'النسخ المحلية المصورة',icon:Icons.picture_as_pdf_outlined,run:showScanLibrary),(title:'القرآن والتفسير',detail:'البوابة العلمية وفهرس الآيات',icon:Icons.menu_book_outlined,run:()=>showScienceHub('quran')),(title:'الحديث والسنة',detail:'البوابة العلمية وفهرس الأسانيد',icon:Icons.hub_outlined,run:()=>showScienceHub('hadith'))])SizedBox(width:width,child:studioTile(item.title,item.detail,item.icon,item.run)),
        ]);
      }),
      if(profileError.isNotEmpty)Text(profileError,style:TextStyle(color:muted)),
@@ -151,10 +151,10 @@ extension LibraryAtlas on _LibraryScreenState{
      Divider(height:1,color:line),
      Expanded(child:LayoutBuilder(builder:(ctx,box){
        final inspector=studioBrowseInspector&&box.maxWidth>=940;
-       Widget body=rows.isEmpty?Center(child:Text('لا توجد كتب مطابقة',style:TextStyle(color:muted))):LayoutBuilder(builder:(ctx,space){
+       final body=rows.isEmpty?Center(child:Text('لا توجد كتب مطابقة',style:TextStyle(color:muted))):LayoutBuilder(builder:(ctx,space){
          if(studioBrowseLayout=='list')return ListView.separated(key:const PageStorageKey('gallery-list'),padding:const EdgeInsets.all(12),itemCount:rows.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
            final b=rows[i],id=b['book_id'] as int;
-           return ListTile(selected:inspector&&chosen?['book_id']==id,leading:SizedBox(width:33,height:47,child:coverArt(b,compact:true)),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${str(b['author_name'])} · ${studioCategoryOf(b)}',maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'فتح الكتاب',onPressed:()=>openBook(b),icon:const Icon(Icons.arrow_back)),onTap:()=>inspector?refreshState(()=>studioPreviewId=id):openBook(b));
+           return ListTile(selected:inspector&&chosen?['book_id']==id,leading:SizedBox(width:33,height:47,child:coverArt(b,compact:true)),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${str(b['author_name'])} · ${studioCategoryOf(b)}',maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'فتح الكتاب',onPressed:()=>openBook(b),icon:const Icon(Icons.arrow_back)),onTap:(){if(inspector){refreshState(()=>studioPreviewId=id);}else{openBook(b);}});
          });
          final columns=studioGalleryColumns(space.maxWidth-24);
          return GridView.builder(key:const PageStorageKey('gallery-grid'),padding:const EdgeInsets.all(12),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:columns,mainAxisSpacing:12,crossAxisSpacing:12,mainAxisExtent:250),itemCount:rows.length,itemBuilder:(_,i)=>_galleryBook(rows[i],inspector,chosen?['book_id']));
@@ -166,7 +166,7 @@ extension LibraryAtlas on _LibraryScreenState{
  }
  Widget _galleryBook(Map<String,Object?> book,bool inspector,Object? chosen){
    final id=book['book_id'] as int,selected=inspector&&id==chosen;
-   return GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(book,d.globalPosition),child:Material(color:selected?active:surface,borderRadius:BorderRadius.circular(12),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:()=>inspector?refreshState(()=>studioPreviewId=id):openBook(book),onDoubleTap:()=>openBook(book),child:Container(decoration:BoxDecoration(border:Border.all(color:selected?accent:line),borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   return GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(book,d.globalPosition),child:Material(color:selected?active:surface,borderRadius:BorderRadius.circular(12),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:(){if(inspector){refreshState(()=>studioPreviewId=id);}else{openBook(book);}},onDoubleTap:()=>openBook(book),child:Container(decoration:BoxDecoration(border:Border.all(color:selected?accent:line),borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Expanded(child:Stack(fit:StackFit.expand,children:[
        Container(decoration:BoxDecoration(color:canvas,borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.all(9),child:Center(child:SizedBox(width:96,child:coverArt(book)))),
        PositionedDirectional(top:2,end:2,child:Material(color:surface,borderRadius:BorderRadius.circular(8),child:IconButton(tooltip:favorites.contains(id)?'إزالة من المفضلة':'إضافة للمفضلة',onPressed:()=>studioFavorite(book),icon:Icon(favorites.contains(id)?Icons.star:Icons.star_border,size:19,color:accent)))),
