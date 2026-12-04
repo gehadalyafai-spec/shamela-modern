@@ -25,6 +25,24 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('alias failures retain complete traces beyond the sample limit',(){
+    final result=AuditBookResult(21514,'كتاب',36);
+    for(var i=0;i<12;i++){result.sample('example');}
+    final trace=<String>[];
+    try{
+      studioResolveAlias('21514-1',(key)=>key=='21514-1'?'950-1':throw const StudioAliasException('missing destination'),trace:trace);
+      fail('Expected an alias failure');
+    }on StudioAliasException catch(ex){
+      result.recordAliasFailure('21514-1',trace,ex);
+    }
+    trace.clear();
+    expect(result.aliasErrors,1);
+    expect(result.errors,1);
+    expect(result.samples.length,12);
+    expect(result.aliasFailures.single['trace'],['21514-1','950-1']);
+    expect((result.toJson()['alias_failures'] as List).length,1);
+  });
+
   test('alias chain follows exact stored mappings and rejects cycles and malformed keys',(){
     final links={'23700-1':'1564-1','1564-1':'628-2'};
     expect(studioResolveAlias('23700-1',(key)=>links[key]),'628-2');
