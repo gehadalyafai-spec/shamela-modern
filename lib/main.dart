@@ -65,6 +65,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  String studioPaletteId='heritage';
  bool studioMotion=true,studioDense=false,restoreSession=false;
  int startupStage=0;
+ final startupTimings=<String,int>{};
+ String profilePath='';
  bool initializing=false;
  int? studioPreviewId,readerRequestedPage;
  final studioCategoryFilter=<int>{};
@@ -142,7 +144,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
        for(final c in normalized.codeUnits){h=((h^c)*16777619)&0xffffffff;}
        suffix='-${h.toRadixString(16)}';
      }
-     profile=sqlite3.open('${folder.path}\\profile$suffix.db');
+     profilePath='${folder.path}\\profile$suffix.db';
+     profile=sqlite3.open(profilePath);
      profile!.execute('CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
      final rows=profile!.select('SELECT data FROM preferences WHERE id=1');
      if(rows.isEmpty)return;
@@ -197,17 +200,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
  @override void initState(){super.initState(); init();}
  Future<void> init() async {
   if(initializing||ready)return;
-  refreshState((){initializing=true;startup='';startupStage=0;});
+  final timer=Stopwatch()..start();
+  int previous=0;
+  void stage(int n,String name){final now=timer.elapsedMilliseconds;startupTimings[name]=now-previous;previous=now;refreshState(()=>startupStage=n);}
+  refreshState((){initializing=true;startup='';startupStage=0;startupTimings.clear();});
   try {
+   await Future<void>.delayed(Duration.zero);
+   if(!mounted)return;
    final db=sqlite3.open(path(r'database\master.db'),mode:OpenMode.readOnly);
    try {books=db.select('SELECT b.book_id, b.book_name, b.book_category, b.main_author, b.group_id, b.cover_ondisk, b.pdf_ondisk, a.author_name, a.death_text, a.death_number, b.book_type, b.printed, b.pdf_links, b.major_ondisk FROM book b LEFT JOIN author a ON a.author_id=b.main_author ORDER BY b.book_name').map((r)=>Map<String,Object?>.from(r)).toList();categories=db.select('SELECT category_id,category_name FROM category ORDER BY category_order').map((r)=>Map<String,Object?>.from(r)).toList();} finally {db.dispose();}
-   refreshState(()=>startupStage=1);
+   stage(1,'catalog');
+   if(!mounted)return;
    final directJava=File(path(r'app\win\64\jre\2\bin\java.exe')); final directJar=File(path(r'app\lucene\2\lucene-core-10.4.0.jar'));
    if(await directJava.exists())java=directJava.path;
    if(await directJar.exists())jars=directJar.parent.path;
    if(java==null || jars==null){await for(final item in Directory(path('app')).list(recursive:true,followLinks:false)){if(item is File){final name=item.uri.pathSegments.last.toLowerCase();if(name=='java.exe')java??=item.path;if(name=='lucene-core-10.4.0.jar')jars??=item.parent.path;}if(java!=null&&jars!=null)break;}}
    if(java==null||jars==null)throw Exception('لم يتم العثور على Java أو Lucene 10.4.0');
-   refreshState(()=>startupStage=2);
+   stage(2,'engine discovery');
+   if(!mounted)return;
    bridge=await Directory.systemTemp.createTemp('shamela_modern_');
    final pagePacked=await rootBundle.loadString('bridge/PageReader.class.gz.b64');
    final pageBytes=gzip.decode(base64Decode(pagePacked.trim()));
@@ -233,10 +243,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(bytes.length!=5156)throw const FormatException('Unexpected live reader length');
      await File('${bridge!.path}\\LivePageReader.class').writeAsBytes(bytes);
      liveReader=StudioLiveReader(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','LivePageReader',path(r'database\store\page')]);
-     await liveReader!.warm();
-     liveReaderStatus='متصل';
+     liveReaderStatus='جارٍ تهيئة الاتصال';
    }catch(ex){liveReader?.close();liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';}
-   refreshState(()=>startupStage=3);
+   stage(3,'helpers');
+   if(!mounted)return;
    for(final b in books){byId[b['book_id'] as int]=b;}
    initCovers();
    restoreProfile();
@@ -244,11 +254,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
    for(final b in books){final id=b['book_category'];if(id is int)totals[id]=(totals[id]??0)+1;}
    categories.removeWhere((c)=>c['category_name']=='#'&&(totals[c['category_id']]??0)==0);
    if(mounted){
-     setState((){counts=totals;ready=true;startupStage=4;});
+     stage(4,'profile and covers');
+     startupTimings['ready']=timer.elapsedMilliseconds;
+     setState((){counts=totals;ready=true;});
+     final worker=liveReader;if(worker!=null)unawaited(warmStudioReader(worker));
      if(restoreSession&&tabs.isNotEmpty){final lastId=studioFirst(recent.where(tabs.contains))??tabs.last;final last=byId[lastId];if(last!=null)await openBook(last);}
    }
   }catch(e){if(mounted)setState(()=>startup='$e');}
-  finally{if(mounted)refreshState(()=>initializing=false);}
+  finally{if(!ready){liveReader?.close();liveReader=null;final temp=bridge;bridge=null;if(temp!=null){try{await temp.delete(recursive:true);}catch(_){}}}if(mounted)refreshState(()=>initializing=false);}
+ }
+ Future<void> warmStudioReader(StudioLiveReader worker)async{
+   final timer=Stopwatch()..start();
+   try{
+     await worker.warm();
+     if(mounted&&identical(liveReader,worker))refreshState(()=>liveReaderStatus='متصل');
+   }catch(ex){
+     worker.close();
+     if(mounted&&identical(liveReader,worker))refreshState((){liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';});
+   }finally{if(mounted)startupTimings['live reader warm']=timer.elapsedMilliseconds;}
  }
  Future<void> openBook(Map<String,Object?> b,{int? targetPage,String? searchTerm}) async {
   if(!ready)return;

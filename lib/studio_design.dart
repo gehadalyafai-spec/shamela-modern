@@ -219,9 +219,10 @@ class StudioLiveReader{
  StreamIterator<String>? _lines;
  Future<void> _tail=Future<void>.value();
  bool _closed=false;
- Future<void> warm()async{
+ Future<void>? _warming;
+ Future<void> warm()=>_closed?Future<void>.error(StateError('Reader closed')):(_warming??=_start());
+ Future<void> _start()async{
    if(_closed)throw StateError('Reader closed');
-   if(_process!=null)return;
    final proc=await Process.start(executable,arguments);
    if(_closed){proc.kill();throw StateError('Reader closed');}
    _process=proc;

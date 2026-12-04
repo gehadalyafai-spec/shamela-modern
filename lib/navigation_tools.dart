@@ -93,6 +93,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'مركز سلامة المكتبة',hint:'تدقيق النصوص والصفحات والأقسام',icon:Icons.fact_check_outlined,run:showIntegrityAudit),
      (label:'فحص اكتمال المكتبة',hint:'الكتب المفقودة',icon:Icons.fact_check_outlined,run:showLibraryAudit),
      (label:'نسخة احتياطية',hint:'حفظ البيانات',icon:Icons.backup_outlined,run:backupResearch),
+     (label:'نسخة كاملة لقاعدة الباحث',hint:'حفظ كل الجداول والروابط في SQLite',icon:Icons.storage_outlined,run:backupFullProfile),
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
@@ -168,10 +169,11 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.18.4',
+     'Shamela Studio 0.18.5',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
+     for(final entry in startupTimings.entries)'زمن بدء التشغيل — ${entry.key}: ${entry.value} ms',
      'الكتب: ${books.length} • الأقسام: ${categories.length}',
      'الأغلفة المتاحة: ${coverIds.length}',
      'Java: ${java==null?'غير موجود':'موجود'} • Lucene: ${jars==null?'غير موجود':'موجود'}',
@@ -197,9 +199,13 @@ extension DesktopNavigation on _LibraryScreenState {
      if(scopedError.isNotEmpty)'خطأ البحث المتقدم: $scopedError',
      if(profileError.isNotEmpty)'خطأ التخزين: $profileError',
      if(error.isNotEmpty)'آخر خطأ في القارئ: $error',
+     'التقرير قد يحتوي على مسارات محلية وتفاصيل أخطاء؛ راجعه قبل مشاركته.',
      'هذه المؤشرات لا تثبت سلامة كل صفحات Lucene أو نجاح عرض PDF.',
    ].join('\n');
    await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تشخيص المكتبة'),content:SizedBox(width:650,height:420,child:SingleChildScrollView(child:SelectableText(report))),actions:[
+     TextButton.icon(onPressed:()async{
+       try{final dest=await fs.getSaveLocation(suggestedName:'Shamela-diagnostic-${DateTime.now().millisecondsSinceEpoch}.txt',acceptedTypeGroups:const [fs.XTypeGroup(label:'Text',extensions:['txt'])]);if(dest==null)return;final f=File(dest.path);await f.create(exclusive:true);await f.writeAsString(report,flush:true);notice('حُفظ تقرير التشخيص محليًا');}catch(ex){notice('تعذر حفظ التقرير: $ex');}
+     },icon:const Icon(Icons.save_alt),label:const Text('حفظ التقرير')),
      TextButton.icon(onPressed:()async{await Clipboard.setData(ClipboardData(text:report));if(d.mounted)Navigator.pop(d);notice('نُسخ تقرير التشخيص');},icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),
      TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق')),
    ])));

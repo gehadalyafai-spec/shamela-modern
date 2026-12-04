@@ -1,5 +1,55 @@
 part of 'main.dart';
 
+Future<int> studioCreateProfileSnapshot(Database source,String destination)async{
+ final target=File(destination);
+ if(!target.path.toLowerCase().endsWith('.db'))throw const FormatException('امتداد النسخة الكاملة يجب أن يكون db');
+ await target.create(exclusive:true);
+ try{
+   source.execute('VACUUM INTO ?',[target.absolute.path]);
+   final copy=sqlite3.open(target.absolute.path,mode:OpenMode.readOnly);
+   try{
+     final check=copy.select('PRAGMA quick_check');
+     if(check.length!=1||check.first.values.first!='ok')throw StateError('لم يجتز الملف فحص SQLite');
+   }finally{copy.dispose();}
+   return await target.length();
+ }catch(_){try{await target.delete();}catch(_){}rethrow;}
+}
+List<Map<String,Object?>> studioMergeReadingHistory(List<Map<String,Object?>> current,Object? incoming,Set<int> knownBooks){
+ final imported=studioReadingHistory(incoming,knownBooks:knownBooks);
+ final all=[...current,...imported];
+ all.sort((a,b)=>DateTime.parse(str(b['at'])).compareTo(DateTime.parse(str(a['at']))));
+ return studioReadingHistory(all,knownBooks:knownBooks);
+}
+extension StudioProfileMaintenance on _LibraryScreenState{
+ Future<void> backupFullProfile()async{
+   if(profile==null||!profileWritable){notice('التخزين الشخصي غير متاح');return;}
+   String message='';bool busy=false;
+   await showDialog<void>(context:studioContext,builder:(d)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+     title:const Text('نسخة كاملة من بيانات المستخدم'),content:SizedBox(width:600,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       const Text('تتضمن كل الجداول المحلية: المشروعات والفوائد والتفضيلات وسجل القراءة وروابط النسخ المصورة. لا تتضمن الكتب ولا ملفات PDF نفسها.'),
+       const SizedBox(height:10),const Text('النسخة غير مشفرة وقد تتضمن نصوصًا وملاحظات ومسارات ملفات شخصية؛ احفظها في مكان آمن. للاستعادة الكاملة يلزم إغلاق البرنامج أولًا.'),
+       if(profilePath.isNotEmpty)Padding(padding:const EdgeInsets.only(top:10),child:SelectableText('ملف البيانات الحالي: $profilePath')),
+       if(busy)const LinearProgressIndicator(),
+       if(message.isNotEmpty)SelectableText(message),
+     ])),actions:[
+       TextButton(onPressed:busy?null:()=>Navigator.pop(d),child:const Text('إغلاق')),
+       FilledButton.icon(onPressed:busy?null:()async{
+         change(()=>busy=true);
+         try{
+           final location=await fs.getSaveLocation(suggestedName:'Shamela-profile-${DateTime.now().millisecondsSinceEpoch}.db',acceptedTypeGroups:const [fs.XTypeGroup(label:'SQLite database',extensions:['db'])]);
+           if(location==null||!ctx.mounted||!mounted)return;
+           writeProfile();
+           final bytes=await studioCreateProfileSnapshot(profile!,location.path);
+           if(ctx.mounted)change(()=>message='تم إنشاء نسخة وفحصها ($bytes بايت): ${location.path}');
+         }catch(ex){if(ctx.mounted)change(()=>message='تعذر إنشاء النسخة: $ex');}
+         finally{if(ctx.mounted)change(()=>busy=false);}
+       },icon:const Icon(Icons.save_alt),label:const Text('حفظ نسخة كاملة')),
+     ],
+   )));
+ }
+}
+
+
 String arabicDigits(String v) {
   const a='٠١٢٣٤٥٦٧٨٩', p='۰۱۲۳۴۵۶۷۸۹';
   for(var i=0;i<10;i++){v=v.replaceAll(a[i],'$i').replaceAll(p[i],'$i');}
@@ -104,13 +154,13 @@ extension ResearchTools on _LibraryScreenState {
     final stamp=DateTime.now().millisecondsSinceEpoch;
     String filename='$dir\\Shamela-backup-$stamp.json',message='';bool busy=false;
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('نسخة احتياطية لبيانات الباحث'),content:SizedBox(width:580,child:Column(mainAxisSize:MainAxisSize.min,children:[
-      const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات ومواضع القراءة والإعدادات. لا تشمل قاعدة الكتب. يمكن استيرادها ودمجها من الصفحة الرئيسية دون حذف المحفوظات الحالية.'),
+      const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات وسجل القراءة ومواضع القراءة والإعدادات. لا تشمل قاعدة الكتب أو روابط المصورات؛ استخدم النسخة الكاملة لحفظ كل الجداول. يمكن استيرادها ودمجها من الصفحة الرئيسية دون حذف المحفوظات الحالية.'),
       TextFormField(initialValue:filename,enabled:!busy,decoration:const InputDecoration(labelText:'مسار النسخة الاحتياطية'),onChanged:(v)=>filename=v),
       if(message.isNotEmpty)SelectableText(message),
     ])),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(dialog),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
       change((){busy=true;message='';});
       try{final f=File(filename.trim());if(!f.path.toLowerCase().endsWith('.json'))throw Exception('امتداد الملف يجب أن يكون JSON');
-        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
+        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'readingTrail':readingTrail,'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
         await f.create(exclusive:true);await f.writeAsString(payload,flush:true);if(ctx.mounted)change(()=>message='تم حفظ النسخة: ${f.path}');
       }catch(e){if(ctx.mounted)change(()=>message='تعذر الحفظ: $e');}finally{if(ctx.mounted)change(()=>busy=false);}
     },child:const Text('حفظ النسخة'))]))));

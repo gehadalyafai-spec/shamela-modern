@@ -27,6 +27,37 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('full profile snapshot preserves all tables and refuses overwrite',()async{
+    final dir=await Directory.systemTemp.createTemp('shamela_profile_test');
+    final db=sql.sqlite3.openInMemory();
+    try{
+      db.execute('CREATE TABLE preferences (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+      db.execute('CREATE TABLE scan_anchor (text_id INTEGER, pdf_page INTEGER)');
+      db.execute("INSERT INTO preferences VALUES (1,'saved')");
+      db.execute('INSERT INTO scan_anchor VALUES (42,9)');
+      final file=File('${dir.path}${Platform.pathSeparator}snapshot.db');
+      expect(await studioCreateProfileSnapshot(db,file.path),greaterThan(0));
+      final copy=sql.sqlite3.open(file.path,mode:sql.OpenMode.readOnly);
+      try{expect(copy.select('SELECT data FROM preferences').single['data'],'saved');expect(copy.select('SELECT pdf_page FROM scan_anchor').single['pdf_page'],9);}finally{copy.dispose();}
+      final before=await file.readAsBytes();
+      await expectLater(studioCreateProfileSnapshot(db,file.path),throwsA(isA<FileSystemException>()));
+      expect(await file.readAsBytes(),before);
+    }finally{db.dispose();await dir.delete(recursive:true);}
+  });
+  test('history merge is chronological, deduplicated and ignores unknown books',(){
+    final old=<Map<String,Object?>>[{'book':1,'page':2,'reference':'قديم','at':'2026-11-01T12:00:00'}];
+    final incoming=[{'book':1,'page':2,'reference':'أحدث','at':'2026-12-01T12:00:00'},{'book':1,'page':3,'reference':'آخر','at':'2026-11-15T12:00:00'},{'book':99,'page':3,'reference':'غير موجود','at':'2026-12-02T12:00:00'}];
+    final result=studioMergeReadingHistory(old,incoming,{1});
+    expect(result.map((r)=>r['reference']),['أحدث','آخر']);
+    expect(old.single['reference'],'قديم');
+    expect(studioMergeReadingHistory(old,null,{1}),old);
+  });
+  test('closed live reader rejects warm and does not spawn process',()async{
+    final reader=StudioLiveReader('not-a-real-executable',[]);
+    reader.close();
+    await expectLater(reader.warm(),throwsStateError);
+    await expectLater(reader.read('1-1'),throwsStateError);
+  });
   test('manual scan anchors require exact text identity and valid PDF bounds',(){
     final anchors=<StudioScanAnchor>[(textId:42,pdfPage:9),(textId:50,pdfPage:11)];
     expect(studioScanTarget(anchors,42,15),9);

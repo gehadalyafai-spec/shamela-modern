@@ -91,6 +91,12 @@ extension ResearchWorkspace on _LibraryScreenState {
         if(fromAlternate!=null){footCacheHits++;return fromAlternate;}
       }
       final source=studioAliases.resolve(key);
+      final worker=liveReader;
+      if(worker!=null){
+        try{final stored=await worker.read(source);liveReads++;final foot=parseReaderPage(stored.foot).text;if(mounted)footCache.put(key,foot);return foot;}
+        on StudioExactPageCountException{rethrow;}
+        catch(ex){worker.close();if(identical(liveReader,worker)){liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';}}
+      }
       final result=await research('page','page',source,'',1);
       final foot=studioExactStoredFoot(result,source);
       if(mounted)footCache.put(key,foot);
