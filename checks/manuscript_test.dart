@@ -28,6 +28,32 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('home section visibility preserves defaults and intentionally empty layouts',(){
+    expect(studioHomeVisibility(null),studioHomeSections.keys.toSet());
+    expect(studioHomeVisibility([]),isEmpty);
+    expect(studioHomeVisibility(['reading','reading','bad',1]),{'reading'});
+  });
+  test('collections parse only valid known books and preserve stable IDs',(){
+    final raw=[{'id':'a','name':' الحديث ','note':'','color':'green','books':[1,1,2,9,'2']},{'id':'a','name':'duplicate','note':'','color':'blue','books':[2]},{'id':'b','name':'bad','note':'','color':'invalid','books':[]}];
+    final out=studioParseCollections(raw,{1,2});
+    expect(out.length,1);expect(out.single.name,'الحديث');expect(out.single.books,{1,2});
+    expect(()=>out.single.books.add(3),throwsUnsupportedError);
+    expect(studioParseCollections(out.map((c)=>c.toJson()).toList(),{1,2}).single.toJson(),out.single.toJson());
+  });
+  test('collection import merges matching IDs and preserves conflicting groups',(){
+    final old=StudioCollection(id:'a',name:'حديث',note:'محلي',color:'green',books:{1});
+    final incoming=[{'id':'a','name':'حديث','note':'مستورد','color':'blue','books':[2]}];
+    final merged=studioMergeCollections([old],incoming,{1,2});
+    expect(merged.single.books,{1,2});expect(merged.single.note,'محلي');expect(old.books,{1});
+    final conflicting=studioMergeCollections(merged,[{'id':'a','name':'فقه','note':'','color':'gold','books':[2]}],{1,2});
+    expect(conflicting.length,2);expect(conflicting.map((c)=>c.id).toSet().length,2);
+  });
+  test('collection parsing bounds number of groups and books',(){
+    final ids=List.generate(600,(i)=>i+1);
+    final rows=List.generate(100,(i)=>{'id':'c$i','name':'مجموعة $i','note':'','color':'green','books':ids});
+    final result=studioParseCollections(rows,ids.toSet());
+    expect(result.length,studioCollectionLimit);expect(result.first.books.length,studioCollectionBookLimit);
+  });
   test('menu shape presets survive preference round trips',(){
     final p=StudioPreferences.fromJson({'menuAppearance':{'family':'Studio Almarai','shape':'rounded','scale':1.1}});
     expect(p.menuAppearance.family,'Studio Almarai');expect(p.menuAppearance.radius,18);expect(p.menuAppearance.navRadius,22);

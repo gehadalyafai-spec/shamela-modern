@@ -132,7 +132,9 @@ extension LibraryAtlas on _LibraryScreenState{
        ]);
        return box.maxWidth>=700?Row(children:[Expanded(child:heading),const SizedBox(width:30),Container(width:1,height:156,color:const Color(0xff547468)),const SizedBox(width:24),SizedBox(width:180,child:stats)]):heading;
      })),
-     const SizedBox(height:20),
+     const SizedBox(height:12),
+     Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:showHomeSettings,icon:const Icon(Icons.dashboard_customize_outlined,size:18),label:const Text('تخصيص الرئيسية'))),
+     if(homeSections.contains('reading'))...[
      studioSection('مساحة القراءة',link:'سجل المواضع',action:showReadingTrail),
      const SizedBox(height:8),
      Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(12)),child:Row(children:[
@@ -145,10 +147,16 @@ extension LibraryAtlas on _LibraryScreenState{
        ])),
      ])),
      const SizedBox(height:20),
-     if(studioPinnedCategories.isNotEmpty)...[
+     ],
+     if(homeSections.contains('collections'))...[
+       studioSection('مجموعاتي الشخصية',link:'إدارة',action:showPersonalCollections),const SizedBox(height:8),
+       studioCollectionsHome(),const SizedBox(height:20),
+     ],
+     if(homeSections.contains('pins')&&studioPinnedCategories.isNotEmpty)...[
        studioSection('أقسامي المثبتة',link:'إدارة',action:showLibraryAtlas),const SizedBox(height:8),
        Wrap(spacing:8,runSpacing:8,children:[for(final o in studioOptions.where((o)=>studioPinnedCategories.contains(o.id)))ActionChip(avatar:Icon(Icons.push_pin_outlined,color:accent,size:16),label:Text(o.label),onPressed:()=>browseCollection(o.id))]),const SizedBox(height:20),
      ],
+     if(homeSections.contains('science'))...[
      studioSection('أبواب المعرفة',link:'كل الأقسام',action:showLibraryAtlas),const SizedBox(height:8),
      LayoutBuilder(builder:(ctx,box){
        final columns=box.maxWidth>=1050?4:box.maxWidth>=680?3:box.maxWidth>=390?2:1;
@@ -160,12 +168,17 @@ extension LibraryAtlas on _LibraryScreenState{
          ]))))),
        ]);
      }),
-     const SizedBox(height:20),studioSection(rec.isEmpty?'من رفوف المكتبة':'الكتب الأخيرة',link:'عرض الرفوف',action:showVisualLibrary),const SizedBox(height:9),
+     const SizedBox(height:20),
+     ],
+     if(homeSections.contains('recent'))...[
+     studioSection(rec.isEmpty?'من رفوف المكتبة':'الكتب الأخيرة',link:'عرض الرفوف',action:showVisualLibrary),const SizedBox(height:9),
      if(display.isNotEmpty)SizedBox(height:224,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:display.length,separatorBuilder:(_,__)=>const SizedBox(width:12),itemBuilder:(_,i)=>studioShelfBook(display[i]))),
-     if(favoritesList.isNotEmpty)...[
+     ],
+     if(homeSections.contains('favorites')&&favoritesList.isNotEmpty)...[
        const SizedBox(height:20),studioSection('المفضلة',link:'عرض الكل',action:(){browseCollection(null);refreshState(()=>favoritesOnly=true);}),const SizedBox(height:8),
        SizedBox(height:224,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:favoritesList.length,separatorBuilder:(_,__)=>const SizedBox(width:12),itemBuilder:(_,i)=>studioShelfBook(favoritesList[i]))),
      ],
+     if(homeSections.contains('tools'))...[
      const SizedBox(height:20),studioSection('أدوات العمل العلمي'),const SizedBox(height:8),
      LayoutBuilder(builder:(ctx,box){
        final columns=box.maxWidth>=670?2:1,width=(box.maxWidth-(columns-1)*10)/columns;
@@ -173,6 +186,7 @@ extension LibraryAtlas on _LibraryScreenState{
          for(final item in [(title:'مركز الباحث',detail:'الفوائد والمشروعات والمسودات',icon:Icons.edit_note,run:showResearchCenter),(title:'دليل المؤلفين',detail:'تصفح كتب المؤلف',icon:Icons.people_outline,run:showAuthorIndex),(title:'مقارنة المصادر',detail:'عرض الاختلافات بين النصوص',icon:Icons.compare_arrows,run:showComparison),(title:'الكتب المصورة',detail:'النسخ المحلية المصورة',icon:Icons.picture_as_pdf_outlined,run:showScanLibrary),(title:'القرآن والتفسير',detail:'البوابة العلمية وفهرس الآيات',icon:Icons.menu_book_outlined,run:()=>showScienceHub('quran')),(title:'الحديث والسنة',detail:'البوابة العلمية وفهرس الأسانيد',icon:Icons.hub_outlined,run:()=>showScienceHub('hadith'))])SizedBox(width:width,child:studioTile(item.title,item.detail,item.icon,item.run)),
        ]);
      }),
+     ],
      if(profileError.isNotEmpty)Text(profileError,style:TextStyle(color:muted)),
    ]));
  }

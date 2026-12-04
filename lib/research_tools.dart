@@ -155,13 +155,13 @@ extension ResearchTools on _LibraryScreenState {
     final stamp=DateTime.now().millisecondsSinceEpoch;
     String filename='$dir\\Shamela-backup-$stamp.json',message='';bool busy=false;
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('نسخة احتياطية لبيانات الباحث'),content:SizedBox(width:580,child:Column(mainAxisSize:MainAxisSize.min,children:[
-      const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات وسجل القراءة ومواضع القراءة والإعدادات. لا تشمل قاعدة الكتب أو روابط المصورات؛ استخدم النسخة الكاملة لحفظ كل الجداول. يمكن استيرادها ودمجها من الصفحة الرئيسية دون حذف المحفوظات الحالية.'),
+      const Text('تحتوي النسخة على المحفوظات والمشروعات والمفضلات وسجل القراءة ومواضع القراءة ومجموعات الكتب والإعدادات. لا تشمل قاعدة الكتب أو روابط المصورات؛ استخدم النسخة الكاملة لحفظ كل الجداول. يمكن استيرادها ودمجها من الصفحة الرئيسية دون حذف المحفوظات الحالية.'),
       TextFormField(initialValue:filename,enabled:!busy,decoration:const InputDecoration(labelText:'مسار النسخة الاحتياطية'),onChanged:(v)=>filename=v),
       if(message.isNotEmpty)SelectableText(message),
     ])),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(dialog),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
       change((){busy=true;message='';});
       try{final f=File(filename.trim());if(!f.path.toLowerCase().endsWith('.json'))throw Exception('امتداد الملف يجب أن يكون JSON');
-        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'readingTrail':readingTrail,'pageMarks':pageMarks,'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
+        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'readingTrail':readingTrail,'pageMarks':pageMarks,'personalCollections':personalCollections.map((x)=>x.toJson()).toList(),'homeSections':homeSections.toList(),'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
         await f.create(exclusive:true);await f.writeAsString(payload,flush:true);if(ctx.mounted)change(()=>message='تم حفظ النسخة: ${f.path}');
       }catch(e){if(ctx.mounted)change(()=>message='تعذر الحفظ: $e');}finally{if(ctx.mounted)change(()=>busy=false);}
     },child:const Text('حفظ النسخة'))]))));

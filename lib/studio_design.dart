@@ -676,6 +676,7 @@ extension StudioDesign on _LibraryScreenState{
      (label:'مركز الباحث',icon:Icons.edit_note,run:showResearchCenter,chosen:false),
      (label:'المحفوظات',icon:Icons.bookmarks_outlined,run:showSaved,chosen:false),
      (label:'إشارات الصفحات',icon:Icons.bookmark_outline,run:showPageMarks,chosen:false),
+     (label:'مجموعاتي',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections,chosen:false),
    ];
    return Container(decoration:BoxDecoration(color:surface.withAlpha(242),border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(children:[
      Padding(padding:EdgeInsets.fromLTRB(compact?4:12,14,compact?4:12,12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
@@ -747,6 +748,7 @@ extension StudioDesign on _LibraryScreenState{
      const PopupMenuItem(value:'open',child:StudioMenuLabel(Icons.book_outlined,'فتح القارئ')),
      const PopupMenuItem(value:'search',child:StudioMenuLabel(Icons.search,'البحث داخل الكتاب')),
      PopupMenuItem(value:'favorite',child:StudioMenuLabel(favorites.contains(id)?Icons.star:Icons.star_border,favorites.contains(id)?'إزالة من المفضلة':'إضافة إلى المفضلة')),
+     const PopupMenuItem(value:'collection',child:StudioMenuLabel(Icons.create_new_folder_outlined,'إضافة إلى مجموعة شخصية')),
      const PopupMenuItem(value:'pdf',child:StudioMenuLabel(Icons.picture_as_pdf_outlined,'النسخة المصورة')),
      const PopupMenuDivider(),
      const PopupMenuItem(value:'details',child:StudioMenuLabel(Icons.info_outline,'بيانات الكتاب')),
@@ -757,6 +759,7 @@ extension StudioDesign on _LibraryScreenState{
      case 'open':openBook(book);break;
      case 'search':textSearch(initialBooks:{id});break;
      case 'favorite':studioFavorite(book);break;
+     case 'collection':await assignBookCollections(id);break;
      case 'pdf':showScannedBook(book);break;
      case 'details':detailedBook(book);break;
      case 'copy':
@@ -834,6 +837,7 @@ extension StudioDesign on _LibraryScreenState{
      const SizedBox(height:18),Wrap(spacing:8,runSpacing:8,children:[
        FilledButton.icon(onPressed:()=>openBook(book),icon:const Icon(Icons.book_outlined,size:18),label:const Text('فتح القارئ')),
        OutlinedButton.icon(onPressed:()=>studioFavorite(book),icon:Icon(favorites.contains(id)?Icons.star:Icons.star_border,size:18),label:const Text('المفضلة')),
+       OutlinedButton.icon(onPressed:()=>assignBookCollections(id),icon:const Icon(Icons.create_new_folder_outlined,size:18),label:const Text('مجموعاتي')),
        OutlinedButton.icon(onPressed:()=>textSearch(initialBooks:{id}),icon:const Icon(Icons.search,size:18),label:const Text('بحث في الكتاب')),
      ]),
      const SizedBox(height:20),Divider(color:line),

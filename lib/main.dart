@@ -25,6 +25,7 @@ part 'scientific_indexes.dart';
 part 'studio_design.dart';
 part 'library_atlas.dart';
 part 'page_marks.dart';
+part 'personal_collections.dart';
 part 'integrity_audit.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
@@ -78,6 +79,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  StudioReaderAppearance readerAppearance=const StudioReaderAppearance();
  StudioMenuAppearance menuAppearance=const StudioMenuAppearance();
  final pageMarks=<Map<String,Object?>>[];
+ final personalCollections=<StudioCollection>[];
+ final homeSections=<String>{...studioHomeSections.keys};
  String studioPaletteId='heritage';
  bool studioMotion=true,studioDense=false,restoreSession=false;
  int startupStage=0;
@@ -182,6 +185,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
      final prefs=StudioPreferences.fromJson(state['studio']);
      readerAppearance=prefs.readerAppearance;menuAppearance=prefs.menuAppearance;
      pageMarks.addAll(studioPageMarks(state['pageMarks'],byId.keys.toSet()));
+     personalCollections.addAll(studioParseCollections(state['personalCollections'],byId.keys.toSet()));
+     homeSections..clear()..addAll(studioHomeVisibility(state['homeSections']));
      studioBrowseLayout=prefs.browseLayout;studioBrowseInspector=prefs.browseInspector;studioGalleryDensity=prefs.galleryDensity;studioCatalogMatch=prefs.catalogMatch;order=prefs.catalogOrder;
      studioPinnedCategories.addAll(prefs.pinnedCategories.where((id)=>categories.any((c)=>c['category_id']==id)));
      studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
@@ -191,7 +196,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  Map<String,Object?> profilePayload()=>{'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
    'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),
-   'readingTrail':readingTrail,'pageMarks':pageMarks,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
+   'readingTrail':readingTrail,'pageMarks':pageMarks,'personalCollections':personalCollections.map((x)=>x.toJson()).toList(),'homeSections':homeSections.toList(),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
  void writeProfile({Map<String,Object?> overrides=const {}}){
    if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
    profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({...profilePayload(),...overrides})]);

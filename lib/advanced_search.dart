@@ -387,10 +387,11 @@ extension AdvancedSearch on _LibraryScreenState {
             final recipes=studioMergeRecipes(searchRecipes,data['searchRecipes']);
             final trail=studioMergeReadingHistory(readingTrail,data['readingTrail'],byId.keys.toSet());
             final marks=studioPageMarks([...pageMarks,...(data['pageMarks'] is List?(data['pageMarks'] as List).take(2000):const [])],byId.keys.toSet());
+            final collections=studioMergeCollections(personalCollections,data['personalCollections'],byId.keys.toSet());
             final last={...recent,...(data['recent'] as List).whereType<int>()}.where(byId.containsKey).take(12).toList();
             // Commit to SQLite first; do not alter UI state if writing fails.
-            writeProfile(overrides:{'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList(),'readingTrail':trail,'pageMarks':marks});
-            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);searchRecipes..clear()..addAll(recipes);readingTrail..clear()..addAll(trail);pageMarks..clear()..addAll(marks);});
+            writeProfile(overrides:{'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList(),'readingTrail':trail,'pageMarks':marks,'personalCollections':collections.map((x)=>x.toJson()).toList()});
+            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);searchRecipes..clear()..addAll(recipes);readingTrail..clear()..addAll(trail);pageMarks..clear()..addAll(marks);personalCollections..clear()..addAll(collections);});
             change((){loaded=null;message='تم الدمج بنجاح. أضيفت $added فائدة دون حذف المحفوظات الموجودة.';});
           }catch(e){change(()=>message='تعذر الدمج: $e');}
         },child:const Text('دمج البيانات')),
