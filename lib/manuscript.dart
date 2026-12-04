@@ -4,7 +4,7 @@ part of 'main.dart';
 bool validDraft(Object? data){
   if(data==null)return true;
   if(data is! List||data.length>10000)return false;
-  return data.every((x)=>x is Map&&['heading','text','quote'].contains(x['kind'])&&x['text'] is String&&str(x['text']).trim().isNotEmpty&&(x['kind']!='quote'||(x['citation'] is String&&str(x['citation']).trim().isNotEmpty)));
+  return data.every((x)=>x is Map&&['heading','text','quote'].contains(x['kind'])&&x['text'] is String&&str(x['text']).trim().isNotEmpty&&(x['kind']!='heading'||x['level']==null||(x['level'] is int&&x['level']>=1&&x['level']<=3))&&(x['kind']!='quote'||(x['citation'] is String&&str(x['citation']).trim().isNotEmpty)));
 }
 List<Map<String,dynamic>> draftBlocks(Map<String,dynamic> project){
   final value=project['draft'];
@@ -14,25 +14,63 @@ List<Map<String,dynamic>> draftBlocks(Map<String,dynamic> project){
 List<String> manuscriptReferences(List<Map<String,dynamic>> blocks){
   return blocks.where((b)=>b['kind']=='quote').map((b)=>str(b['citation']).trim()).where((s)=>s.isNotEmpty).toSet().toList();
 }
-String manuscriptPlain(Map<String,dynamic> project,List<Map<String,dynamic>> blocks){
+// Old drafts without a level remain chapters. Numbering is computed, not stored.
+int manuscriptHeadingLevel(Map<String,dynamic> block){
+ final level=block['level'];
+ return level is int&&level>=1&&level<=3?level:1;
+}
+typedef ManuscriptSection=({int index,int level,String number,String title});
+List<ManuscriptSection> manuscriptOutline(List<Map<String,dynamic>> blocks){
+ final counts=[0,0,0],result=<ManuscriptSection>[];
+ for(var i=0;i<blocks.length;i++){
+   final b=blocks[i];if(b['kind']!='heading')continue;
+   final level=manuscriptHeadingLevel(b);
+   for(var j=0;j<level-1;j++){if(counts[j]==0)counts[j]=1;}
+   counts[level-1]++;
+   for(var j=level;j<3;j++){counts[j]=0;}
+   result.add((index:i,level:level,number:counts.take(level).join('.'),title:str(b['text'])));
+ }
+ return result;
+}
+typedef ManuscriptStats=({int headings,int paragraphs,int quotes,int words,int references});
+ManuscriptStats manuscriptStats(List<Map<String,dynamic>> blocks){
+ var headings=0,paragraphs=0,quotes=0,words=0;
+ for(final block in blocks){
+   switch(block['kind']){case 'heading':headings++;break;case 'text':paragraphs++;break;case 'quote':quotes++;break;}
+   words+=RegExp(r'\S+').allMatches(str(block['text'])).length;
+ }
+ return (headings:headings,paragraphs:paragraphs,quotes:quotes,words:words,references:manuscriptReferences(blocks).length);
+}
+List<int> manuscriptReferencePositions(List<Map<String,dynamic>> blocks,String reference)=>[for(var i=0;i<blocks.length;i++)if(blocks[i]['kind']=='quote'&&str(blocks[i]['citation']).trim()==reference.trim())i];
+String manuscriptPlain(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false}){
   final out=StringBuffer('${project['name']}\n\n');
-  final refs=manuscriptReferences(blocks);
-  for(final b in blocks){
+  final refs=manuscriptReferences(blocks),outline=manuscriptOutline(blocks);
+  final sections={for(final section in outline)section.index:section};
+  if(includeOutline&&outline.isNotEmpty){out.writeln('فهرس المحتويات');for(final s in outline){out.writeln('${'  '*(s.level-1)}${s.number}  ${s.title}');}out.writeln();}
+  for(var i=0;i<blocks.length;i++){
+    final b=blocks[i],section=sections[i];
     if(b['kind']=='quote'){
       final n=refs.indexOf(str(b['citation']).trim())+1;
       out.writeln('«${b['text']}»');out.writeln('[$n] ${b['citation']}');
-    }else{out.writeln(b['text']);}
+    }else{out.writeln(section!=null&&numberHeadings?'${section.number}  ${section.title}':b['text']);}
     out.writeln();
   }
   if(refs.isNotEmpty){out.writeln('المواضع والمراجع');for(var i=0;i<refs.length;i++){out.writeln('[${i+1}] ${refs[i]}');}}
   return out.toString();
 }
-String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> blocks){
+String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false}){
   String e(Object? value)=>const HtmlEscape().convert(str(value));
   final refs=manuscriptReferences(blocks);
-  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2{color:#234b40}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @media print{body{margin:0;max-width:none}blockquote{break-inside:avoid}}</style></head><body><h1>${e(project['name'])}</h1>');
-  for(final b in blocks){
-    if(b['kind']=='heading'){out.write('<h2>${e(b['text'])}</h2>');}
+  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2,h3,h4{color:#234b40}nav a{color:#234b40;text-decoration:none}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @media print{body{margin:0;max-width:none}blockquote{break-inside:avoid}}</style></head><body><h1>${e(project['name'])}</h1>');
+  final outline=manuscriptOutline(blocks),sections={for(final s in manuscriptOutline(blocks))s.index:s};
+  if(includeOutline&&outline.isNotEmpty){
+    out.write('<nav aria-label="فهرس المحتويات"><h2>فهرس المحتويات</h2>');
+    for(final s in outline){out.write('<p style="margin-inline-start:${(s.level-1)*20}px"><a href="#section-${s.index}">${s.number}  ${e(s.title)}</a></p>');}
+    out.write('</nav>');
+  }
+  for(var i=0;i<blocks.length;i++){
+    final b=blocks[i],section=sections[i];
+    if(section!=null){final tag='h${section.level+1}';out.write('<$tag id="section-$i">${e(numberHeadings?'${section.number}  ${section.title}':section.title)}</$tag>');}
     else if(b['kind']=='quote'){
       final n=refs.indexOf(str(b['citation']).trim())+1;
       out.write('<blockquote>${e(b['text'])}</blockquote><cite>[$n] ${e(b['citation'])}</cite>');
@@ -41,23 +79,48 @@ String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> bloc
   if(refs.isNotEmpty){out.write('<h2>المواضع والمراجع</h2><ol>');for(final ref in refs){out.write('<li>${e(ref)}</li>');}out.write('</ol>');}
   return '$out</body></html>';
 }
-Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks){
+String manuscriptWordHeading(String text,int level,{String? bookmark}){
+ final safe=level.clamp(1,3).toInt();
+ final mark=bookmark==null?'':'<w:bookmarkStart w:id="$bookmark" w:name="section_$bookmark"/>';
+ final end=bookmark==null?'':'<w:bookmarkEnd w:id="$bookmark"/>';
+ return '<w:p><w:pPr><w:pStyle w:val="Heading$safe"/><w:bidi/><w:jc w:val="right"/></w:pPr>$mark<w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText(text)}</w:t></w:r>$end</w:p>';
+}
+String manuscriptWordStyles(){
+ final out=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">');
+ out.write('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="26"/><w:szCs w:val="26"/><w:rtl/></w:rPr></w:style>');
+ for(var i=1;i<=3;i++){
+   final size=36-i*2;
+   out.write('<w:style w:type="paragraph" w:styleId="Heading$i"><w:name w:val="heading $i"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="120"/><w:bidi/><w:jc w:val="right"/><w:outlineLvl w:val="${i-1}"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:bCs/><w:sz w:val="$size"/><w:szCs w:val="$size"/><w:rtl/></w:rPr></w:style>');
+ }
+ return '$out</w:styles>';
+}
+Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false}){
   final refs=manuscriptReferences(blocks);
   final xml=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>');
   xml.write(docParagraph(str(project['name']),heading:true));
-  for(final b in blocks){
-    final kind=b['kind'];
+  final outline=manuscriptOutline(blocks),sections={for(final s in manuscriptOutline(blocks))s.index:s};
+  if(includeOutline&&outline.isNotEmpty){
+    xml.write(docParagraph('فهرس المحتويات',heading:true));
+    for(final s in outline){
+      xml.write('<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:hyperlink w:anchor="section_${s.index+1}"><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText('${s.number}  ${s.title}')}</w:t></w:r></w:hyperlink></w:p>');
+    }
+  }
+  for(var i=0;i<blocks.length;i++){
+    final b=blocks[i],kind=b['kind'],section=sections[i];
     if(kind=='quote'){
       xml.write(docParagraph('«${b['text']}»'));
       xml.write(docParagraph('[${refs.indexOf(str(b['citation']).trim())+1}] ${b['citation']}'));
-    }else{xml.write(docParagraph(str(b['text']),heading:kind=='heading'));}
+    }else if(section!=null){xml.write(manuscriptWordHeading(numberHeadings?'${section.number}  ${section.title}':section.title,section.level,bookmark:'${i+1}'));}
+    else{xml.write(docParagraph(str(b['text'])));}
   }
   if(refs.isNotEmpty){xml.write(docParagraph('المواضع والمراجع',heading:true));for(var i=0;i<refs.length;i++){xml.write(docParagraph('[${i+1}] ${refs[i]}'));}}
   xml.write('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>');
   return zipStored({
-    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
     '_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     'word/document.xml':xml.toString(),
+    'word/styles.xml':manuscriptWordStyles(),
+    'word/_rels/document.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
   });
 }
 extension Manuscripts on _LibraryScreenState {
@@ -107,7 +170,8 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   late List<Map<String,dynamic>> blocks;
   bool dirty=false,preview=false,closing=false;
   int selected=-1;
-  bool showReferences=true;
+  bool showReferences=true,headingsOnly=false,numberHeadings=false;
+  bool projectQuotesOnly=false;
   String referenceFilter='';
   @override void initState(){super.initState();blocks=widget.initial.map((x)=>Map<String,dynamic>.from(x)).toList();}
   void notify(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
@@ -134,14 +198,14 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       Navigator.pop(context);
     }
   }
-  Future<void> editBlock(String kind,{int? index})async{
+  Future<void> editBlock(String kind,{int? index,int level=1})async{
     String text=index==null?'':str(blocks[index]['text']);
     final value=await showDialog<String>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text(kind=='heading'?'عنوان فصل أو مبحث':'نص الباحث'),content:SizedBox(width:680,child:TextFormField(initialValue:text,autofocus:true,maxLines:kind=='heading'?2:12,decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'اكتب هنا'),onChanged:(v)=>text=v)),actions:[
       TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),
       FilledButton(onPressed:(){if(text.trim().isNotEmpty)Navigator.pop(d,text.trim());},child:const Text('اعتماد')),
     ])));
     if(value==null||!mounted)return;
-    update((){if(index==null){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':kind,'text':value});selected=at;}else{blocks[index]['text']=value;selected=index;}});
+    update((){if(index==null){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':kind,'text':value,if(kind=='heading')'level':level});selected=at;}else{blocks[index]['text']=value;selected=index;}});
   }
   Future<void> insertQuote()async{
     String q='';bool all=widget.quotes.isEmpty;
@@ -167,9 +231,11 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   }
   Future<void> export()async{
     if(blocks.isEmpty||!validDraft(blocks)){notify('أكمل المقاطع الفارغة قبل التصدير');return;}
-    String type='docx',error='';bool busy=false;
+    String type='docx',error='';bool busy=false,includeOutline=true,numbered=numberHeadings;
     await showDialog<void>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('تصدير مسودة البحث'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'docx',child:Text('Word — DOCX')),DropdownMenuItem(value:'html',child:Text('HTML — للطباعة أو الحفظ PDF من المتصفح')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:busy?null:(v){if(v!=null)change(()=>type=v);}),
+      CheckboxListTile(value:includeOutline,onChanged:busy?null:(v)=>change(()=>includeOutline=v==true),title:const Text('إضافة فهرس المحتويات')),
+      CheckboxListTile(value:numbered,onChanged:busy?null:(v)=>change(()=>numbered=v==true),title:const Text('ترقيم العناوين هرميًا')),
       const Text('يتضمن الملف المسودة الحالية وترتيب الفصول والاقتباسات ومراجعها. لن يُستبدل ملف موجود.'),
       if(error.isNotEmpty)SelectableText(error),
     ]),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(d),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
@@ -180,7 +246,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
         final dest=File(location.path);
         if(!dest.path.toLowerCase().endsWith('.$type'))throw const FormatException('امتداد الملف غير مطابق');
         if(await dest.exists())throw StateError('الملف موجود، اختر اسمًا جديدًا');
-        final data=type=='docx'?manuscriptDocx(widget.project,blocks):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks):manuscriptPlain(widget.project,blocks)}');
+        final data=type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
         await dest.create(exclusive:true);await dest.writeAsBytes(data,flush:true);
         if(ctx.mounted)Navigator.pop(d);notify('تم تصدير البحث: ${dest.path}');
       }catch(e){if(ctx.mounted)change(()=>error=str(e));}
@@ -188,47 +254,50 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     },child:const Text('اختيار مكان الحفظ'))]))));
   }
   Widget outline(){
-    final theme=Theme.of(context);
+    final theme=Theme.of(context),sections=manuscriptOutline(blocks);
+    final byIndex={for(final s in sections)s.index:s};
     return Container(decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('هيكل البحث',style:theme.textTheme.titleMedium),Text('${blocks.length} مقطع • اسحب لإعادة الترتيب',style:theme.textTheme.bodySmall)])),
+      Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('هيكل البحث',style:theme.textTheme.titleMedium),Text('${blocks.length} مقطع • اسحب لإعادة الترتيب',style:theme.textTheme.bodySmall),FilterChip(label:const Text('العناوين فقط'),selected:headingsOnly,onSelected:(v)=>setState(()=>headingsOnly=v))])),
       const Divider(height:1),
-      Expanded(child:blocks.isEmpty?const Padding(padding:EdgeInsets.all(14),child:Text('أضف فصلًا أو فقرة أو اقتباسًا.')):ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:blocks.length,onReorderItem:(oldIndex,newIndex){
+      Expanded(child:headingsOnly?ListView.builder(itemCount:sections.length,itemBuilder:(_,i){final s=sections[i];return ListTile(dense:true,selected:selected==s.index,contentPadding:EdgeInsetsDirectional.only(start:12.0+(s.level-1)*12,end:8),title:Text('${s.number}  ${s.title}',maxLines:2,overflow:TextOverflow.ellipsis),onTap:()=>selectBlock(s.index));}):blocks.isEmpty?const Padding(padding:EdgeInsets.all(14),child:Text('أضف فصلًا أو فقرة أو اقتباسًا.')):ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:blocks.length,onReorderItem:(oldIndex,newIndex){
         final chosen=selected>=0&&selected<blocks.length?blocks[selected]:null;
         update((){studioReorder(blocks,oldIndex,newIndex);if(chosen!=null)selected=blocks.indexOf(chosen);});
       },itemBuilder:(_,i){
         final b=blocks[i],kind=b['kind'];
-        return ListTile(key:ObjectKey(b),dense:true,selected:selected==i,leading:Icon(kind=='heading'?Icons.title:kind=='quote'?Icons.format_quote:Icons.notes,size:17),title:Text(str(b['text']),maxLines:2,overflow:TextOverflow.ellipsis),trailing:ReorderableDragStartListener(index:i,child:const Icon(Icons.drag_indicator,size:18)),onTap:()=>selectBlock(i));
+        return ListTile(key:ObjectKey(b),dense:true,selected:selected==i,leading:Icon(kind=='heading'?Icons.title:kind=='quote'?Icons.format_quote:Icons.notes,size:17),title:Text(byIndex[i]==null?str(b['text']):'${byIndex[i]!.number}  ${b['text']}',maxLines:2,overflow:TextOverflow.ellipsis),trailing:ReorderableDragStartListener(index:i,child:const Icon(Icons.drag_indicator,size:18)),onTap:()=>selectBlock(i));
       })),
       const Divider(height:1),Padding(padding:const EdgeInsets.all(12),child:Text('${manuscriptReferences(blocks).length} موضع مرجعي',style:theme.textTheme.bodySmall)),
     ]));
   }
   Widget referencePane(){
     final theme=Theme.of(context),refs=manuscriptReferences(blocks);
-    final rows=widget.allQuotes.where((b)=>str(b['text']).trim().isNotEmpty&&str(b['citation']).trim().isNotEmpty&&norm('${b['title']} ${b['text']} ${b['citation']}').contains(norm(referenceFilter.trim()))).toList();
+    final rows=(projectQuotesOnly?widget.quotes:widget.allQuotes).where((b)=>str(b['text']).trim().isNotEmpty&&str(b['citation']).trim().isNotEmpty&&norm('${b['title']} ${b['text']} ${b['citation']}').contains(norm(referenceFilter.trim()))).toList();
     return Container(decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Padding(padding:const EdgeInsets.all(12),child:Text('الفوائد والمراجع',style:theme.textTheme.titleMedium)),
       Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:TextField(decoration:const InputDecoration(hintText:'ابحث في المحفوظات',prefixIcon:Icon(Icons.search,size:18)),onChanged:(v)=>setState(()=>referenceFilter=v))),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:FilterChip(label:const Text('فوائد المشروع فقط'),selected:projectQuotesOnly,onSelected:(v)=>setState(()=>projectQuotesOnly=v))),
       Padding(padding:const EdgeInsets.all(10),child:Text('${rows.length} فائدة متاحة للإدراج',style:theme.textTheme.bodySmall)),
       Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد فوائد مطابقة')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
         final b=rows[i];return ListTile(dense:true,title:Text(str(b['title']).isEmpty?str(b['text']):str(b['title']),maxLines:3,overflow:TextOverflow.ellipsis),subtitle:Text(str(b['citation']),maxLines:2,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'إدراج الفائدة',onPressed:()=>addQuote(b),icon:const Icon(Icons.add_circle_outline,size:19)));
       })),
       const Divider(height:1),
       Padding(padding:const EdgeInsets.all(12),child:Text('المواضع والمراجع · ${refs.length}',style:theme.textTheme.titleSmall)),
-      Expanded(child:refs.isEmpty?const Padding(padding:EdgeInsets.all(12),child:Text('تظهر المراجع بعد إدراج الاقتباسات.')):ListView.builder(itemCount:refs.length,itemBuilder:(_,i)=>Padding(padding:const EdgeInsets.fromLTRB(12,5,12,8),child:SelectableText('[${i+1}] ${refs[i]}',style:theme.textTheme.bodySmall)))),
+      Expanded(child:refs.isEmpty?const Padding(padding:EdgeInsets.all(12),child:Text('تظهر المراجع بعد إدراج الاقتباسات.')):ListView.builder(itemCount:refs.length,itemBuilder:(_,i)=>ListTile(dense:true,title:SelectableText('[${i+1}] ${refs[i]}',style:theme.textTheme.bodySmall),trailing:IconButton(tooltip:'الانتقال إلى الاقتباس التالي من المرجع',icon:const Icon(Icons.arrow_back,size:18),onPressed:(){final positions=manuscriptReferencePositions(blocks,refs[i]);if(positions.isNotEmpty)selectBlock(positions.firstWhere((p)=>p>selected,orElse:()=>positions.first));})))),
     ]));
   }
   Widget editor(){
     final theme=Theme.of(context),refs=manuscriptReferences(blocks);
     final current=selected>=0&&selected<blocks.length?blocks[selected]:null;
+    final sections={for(final s in manuscriptOutline(blocks))s.index:s};
     return Container(color:theme.scaffoldBackgroundColor,child:SingleChildScrollView(padding:const EdgeInsets.all(18),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:800),child:Container(width:double.infinity,padding:const EdgeInsets.all(28),decoration:BoxDecoration(color:theme.colorScheme.surface,border:Border.all(color:theme.dividerColor),borderRadius:BorderRadius.circular(6),boxShadow:[BoxShadow(color:Colors.black.withAlpha(12),blurRadius:16,offset:const Offset(0,4))]),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(str(widget.project['name']),textAlign:TextAlign.center,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:32,fontWeight:FontWeight.bold)),
       const SizedBox(height:8),Text(preview?'معاينة المسودة كاملة':'مسودة الباحث',textAlign:TextAlign.center,style:theme.textTheme.bodySmall),
       const SizedBox(height:12),const Divider(),
       if(blocks.isEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:30),child:Column(children:[const Text('ابدأ كتابة البحث'),const SizedBox(height:12),FilledButton.icon(onPressed:()=>editBlock('heading'),icon:const Icon(Icons.add),label:const Text('أضف عنوانًا'))]))
       else if(preview)...[
-        for(final b in blocks)Padding(padding:const EdgeInsets.symmetric(vertical:9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          SelectableText(str(b['text']),style:TextStyle(fontFamily:'Traditional Arabic',fontSize:b['kind']=='heading'?27:22,height:1.8,fontWeight:b['kind']=='heading'?FontWeight.bold:FontWeight.normal,color:b['kind']=='heading'?theme.colorScheme.primary:null)),
-          if(b['kind']=='quote')Padding(padding:const EdgeInsetsDirectional.only(start:12),child:SelectableText('[${refs.indexOf(str(b['citation']).trim())+1}] ${b['citation']}',style:theme.textTheme.bodySmall)),
+        for(var i=0;i<blocks.length;i++)Padding(padding:const EdgeInsets.symmetric(vertical:9),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          SelectableText(numberHeadings&&sections[i]!=null?'${sections[i]!.number}  ${blocks[i]['text']}':str(blocks[i]['text']),style:TextStyle(fontFamily:'Traditional Arabic',fontSize:sections[i]==null?22:29.0-(sections[i]!.level-1)*3,height:1.8,fontWeight:sections[i]!=null?FontWeight.bold:FontWeight.normal,color:sections[i]!=null?theme.colorScheme.primary:null)),
+          if(blocks[i]['kind']=='quote')Padding(padding:const EdgeInsetsDirectional.only(start:12),child:SelectableText('[${refs.indexOf(str(blocks[i]['citation']).trim())+1}] ${blocks[i]['citation']}',style:theme.textTheme.bodySmall)),
         ])),
         if(refs.isNotEmpty)...[const Divider(),Text('المواضع والمراجع',style:theme.textTheme.titleLarge),for(var i=0;i<refs.length;i++)Padding(padding:const EdgeInsets.symmetric(vertical:6),child:SelectableText('[${i+1}] ${refs[i]}'))],
       ]else if(current==null)...[
@@ -244,6 +313,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
           IconButton(tooltip:'حذف المقطع',onPressed:()=>remove(selected),icon:const Icon(Icons.delete_outline,size:18)),
         ]),
         const SizedBox(height:12),
+        if(current['kind']=='heading')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButton<int>(value:manuscriptHeadingLevel(current),items:const [DropdownMenuItem(value:1,child:Text('فصل — المستوى الأول')),DropdownMenuItem(value:2,child:Text('مبحث — المستوى الثاني')),DropdownMenuItem(value:3,child:Text('مطلب — المستوى الثالث'))],onChanged:(v){if(v!=null)update(()=>current['level']=v);})),
         if(current['kind']=='quote')Container(decoration:BoxDecoration(color:theme.colorScheme.secondaryContainer,border:BorderDirectional(start:BorderSide(color:theme.colorScheme.primary,width:3)),borderRadius:BorderRadius.circular(6)),padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           SelectableText(str(current['text']),style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:25,height:1.8)),const Divider(),SelectableText(str(current['citation']),style:theme.textTheme.bodySmall),const SizedBox(height:6),const Text('اقتباس ثابت من المصدر؛ لا يُعدل داخل البحث.',style:TextStyle(fontSize:11)),
         ]))else TextFormField(key:ObjectKey(current),initialValue:str(current['text']),minLines:current['kind']=='heading'?2:9,maxLines:null,style:TextStyle(fontFamily:'Traditional Arabic',fontSize:current['kind']=='heading'?28:24,height:1.8,fontWeight:current['kind']=='heading'?FontWeight.bold:FontWeight.normal),decoration:const InputDecoration(hintText:'اكتب نصك هنا',border:OutlineInputBorder()),onChanged:(v)=>update(()=>current['text']=v)),
@@ -260,13 +330,15 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     ]),
     body:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Wrap(spacing:10,runSpacing:6,children:[
-        OutlinedButton.icon(onPressed:()=>editBlock('heading'),icon:const Icon(Icons.title),label:const Text('عنوان فصل')),
+        PopupMenuButton<int>(tooltip:'إضافة عنوان',onSelected:(v)=>editBlock('heading',level:v),itemBuilder:(_)=>const [PopupMenuItem(value:1,child:Text('عنوان فصل')),PopupMenuItem(value:2,child:Text('عنوان مبحث')),PopupMenuItem(value:3,child:Text('عنوان مطلب'))],child:const Padding(padding:EdgeInsets.all(10),child:Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.title,size:18),SizedBox(width:6),Text('إضافة عنوان'),Icon(Icons.arrow_drop_down)]))),
         OutlinedButton.icon(onPressed:()=>editBlock('text'),icon:const Icon(Icons.notes),label:const Text('إضافة فقرة')),
         FilledButton.icon(onPressed:insertQuote,icon:const Icon(Icons.format_quote),label:const Text('إدراج فائدة موثقة')),
+        FilterChip(label:const Text('ترقيم العناوين'),selected:numberHeadings,onSelected:(v)=>setState(()=>numberHeadings=v)),
         OutlinedButton.icon(onPressed:()=>setState(()=>preview=!preview),icon:Icon(preview?Icons.edit_outlined:Icons.visibility_outlined),label:Text(preview?'تحرير':'معاينة')),
-        OutlinedButton.icon(onPressed:blocks.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:manuscriptPlain(widget.project,blocks)));notify('نُسخ البحث مع مراجعه');},icon:const Icon(Icons.copy),label:const Text('نسخ البحث')),
+        OutlinedButton.icon(onPressed:blocks.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:manuscriptPlain(widget.project,blocks,numberHeadings:numberHeadings)));notify('نُسخ البحث مع مراجعه');},icon:const Icon(Icons.copy),label:const Text('نسخ البحث')),
       ]),
       const SizedBox(height:10),
+      Builder(builder:(_){final stats=manuscriptStats(blocks);return Text('${stats.headings} عنوان · ${stats.paragraphs} فقرة · ${stats.quotes} اقتباس · ${stats.references} مرجع · ${stats.words} كلمة تقريبًا',style:Theme.of(context).textTheme.bodySmall);}),
       Text(dirty?'تغييرات غير محفوظة — اضغط حفظ':'المسودة محفوظة محليًا. الاقتباسات نسخ ثابتة لا تتغير عند تعديل الفوائد الأصلية.'),
       const SizedBox(height:10),
       Expanded(child:LayoutBuilder(builder:(ctx,box){if(box.maxWidth<780)return editor();return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:220,child:outline()),const SizedBox(width:10),Expanded(child:editor()),if(showReferences&&box.maxWidth>=1150)...[const SizedBox(width:10),SizedBox(width:275,child:referencePane())]]);})),

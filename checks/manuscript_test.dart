@@ -27,6 +27,38 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('manuscript heading levels are backward compatible and validated',(){
+    expect(validDraft([{'kind':'heading','text':'فصل'}]),isTrue);
+    expect(validDraft([{'kind':'heading','text':'مبحث','level':2}]),isTrue);
+    expect(validDraft([{'kind':'heading','text':'خطأ','level':4}]),isFalse);
+    expect(validDraft([{'kind':'heading','text':'خطأ','level':'2'}]),isFalse);
+    expect(manuscriptHeadingLevel({'kind':'heading'}),1);
+  });
+  test('outline hierarchy numbers restart under each chapter',(){
+    final blocks=<Map<String,dynamic>>[{'kind':'heading','text':'أ'},{'kind':'heading','text':'ب','level':2},{'kind':'heading','text':'ج','level':3},{'kind':'text','text':'نص'},{'kind':'heading','text':'د','level':2},{'kind':'heading','text':'هـ'}];
+    final sections=manuscriptOutline(blocks);
+    expect(sections.map((s)=>s.number),['1','1.1','1.1.1','1.2','2']);
+    expect(sections.map((s)=>s.index),[0,1,2,4,5]);
+  });
+  test('manuscript stats and reference navigation do not change snapshots',(){
+    final blocks=<Map<String,dynamic>>[{'kind':'heading','text':'باب العلم'},{'kind':'quote','text':'نص واحد','citation':'مرجع'},{'kind':'text','text':'كلام الباحث'},{'kind':'quote','text':'نص آخر','citation':'مرجع'}];
+    final s=manuscriptStats(blocks);
+    expect(s.words,8);expect(s.headings,1);expect(s.paragraphs,1);expect(s.quotes,2);expect(s.references,1);
+    expect(manuscriptReferencePositions(blocks,'مرجع'),[1,3]);
+  });
+  test('hierarchical exports contain navigation styles and optional outline',(){
+    final p=<String,dynamic>{'name':'بحث'};
+    final blocks=<Map<String,dynamic>>[{'kind':'heading','text':'فصل'},{'kind':'heading','text':'مبحث & مثال','level':2}];
+    final html=manuscriptHtml(p,blocks,includeOutline:true,numberHeadings:true);
+    expect(html,contains('href="#section-1"'));expect(html,contains('<h3 id="section-1">1.1  مبحث &amp; مثال</h3>'));
+    final parts=readStoredZip(manuscriptDocx(p,blocks,includeOutline:true,numberHeadings:true));
+    expect(parts['word/document.xml'],contains('w:pStyle w:val="Heading2"'));
+    expect(parts['word/document.xml'],contains('w:anchor="section_2"'));
+    expect(parts['word/document.xml'],contains('w:name="section_2"'));
+    expect(parts['word/styles.xml'],contains('w:outlineLvl w:val="2"'));
+    expect(parts['word/_rels/document.xml.rels'],contains('Target="styles.xml"'));
+    expect(manuscriptPlain(p,blocks,includeOutline:true,numberHeadings:true),contains('1.1  مبحث & مثال'));
+  });
   test('comparison detects inserted words without altering original offsets',(){
     final d=studioCompareText('العلم نور','العلم النافع نور');
     expect(d.matched,2);expect(d.first,isEmpty);
