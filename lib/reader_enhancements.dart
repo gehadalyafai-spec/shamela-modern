@@ -1,5 +1,35 @@
 part of 'main.dart';
 
+const studioReaderThemes=['follow','cream','white','sepia','night','contrast'];
+class StudioReaderAppearance{
+ const StudioReaderAppearance({this.theme='follow',this.margin=36,this.justified=false});
+ final String theme;
+ final double margin;
+ final bool justified;
+ factory StudioReaderAppearance.fromJson(Object? raw){
+   final map=raw is Map?raw:const <String,Object?>{},value=raw is Map?raw['margin']:null;
+   return StudioReaderAppearance(theme:studioReaderThemes.contains(map['theme'])?str(map['theme']):'follow',margin:value is num&&value.isFinite?value.clamp(12,64).toDouble():36,justified:map['justified']==true);
+ }
+ Map<String,Object?> toJson()=>{'theme':theme,'margin':margin,'justified':justified};
+ TextAlign get align=>justified?TextAlign.justify:TextAlign.start;
+}
+typedef StudioReadingColors=({Color paper,Color ink,Color muted,Color line,Color heading});
+StudioReadingColors studioReadingColors(String theme,StudioReadingColors fallback)=>switch(theme){
+ 'cream'=>(paper:const Color(0xfffaf5e8),ink:const Color(0xff302d26),muted:const Color(0xff675e50),line:const Color(0xffd6cbb6),heading:const Color(0xff315e49)),
+ 'white'=>(paper:Colors.white,ink:const Color(0xff222222),muted:const Color(0xff595959),line:const Color(0xffd6d6d6),heading:const Color(0xff245643)),
+ 'sepia'=>(paper:const Color(0xffead9bc),ink:const Color(0xff392d20),muted:const Color(0xff67513b),line:const Color(0xffc6ae8b),heading:const Color(0xff69491e)),
+ 'night'=>(paper:const Color(0xff202823),ink:const Color(0xffe7e4d8),muted:const Color(0xffb6c4b8),line:const Color(0xff47554c),heading:const Color(0xffabd3b5)),
+ 'contrast'=>(paper:const Color(0xff101010),ink:Colors.white,muted:const Color(0xffdddddd),line:const Color(0xff777777),heading:const Color(0xffffe19a)),
+ _=>fallback,
+};
+String studioReaderThemeLabel(String theme)=>switch(theme){'cream'=>'ورق كريمي','white'=>'أبيض نقي','sepia'=>'ورق معتّق','night'=>'ليل هادئ','contrast'=>'تباين مرتفع',_=>'حسب مظهر البرنامج'};
+int? studioOrdinalIndex(String input,int count){
+ final value=int.tryParse(arabicDigits(input));
+ return value==null||value<1||value>count?null:value-1;
+}
+double studioReaderMargin(double preferred,double width,bool fill)=>preferred.clamp(0.0,(width-100).clamp(0.0,fill?24.0:64.0)/2).toDouble();
+
+
 // The text and offsets come from one pass through the original page markup.
 // A heading is recognized only by the source's explicit heading tags.
 class ReaderPage{
@@ -68,6 +98,49 @@ List<StudioPageMatch> studioPageMatches(String text,String query,{int contextCha
  return results;
 }
 extension ReaderEnhancements on _LibraryScreenState{
+ StudioReadingColors get readerDefaultColors=>(paper:readerPaper,ink:ink,muted:muted,line:line,heading:accent);
+ StudioReadingColors get documentColors=>studioReadingColors(readerAppearance.theme,readerDefaultColors);
+ Future<void> showReaderAppearance()async{
+   String theme=readerAppearance.theme;
+   double margin=readerAppearance.margin,fontSize=size,leading=spacing;
+   bool justified=readerAppearance.justified,wide=readerFillWidth;
+   final apply=await showDialog<bool>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     final colors=studioReadingColors(theme,readerDefaultColors);
+     return AlertDialog(title:const Text('مظهر القراءة'),content:SizedBox(width:720,height:520,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Wrap(spacing:8,runSpacing:6,children:[for(final option in studioReaderThemes)ChoiceChip(label:Text(studioReaderThemeLabel(option)),selected:theme==option,onSelected:(_)=>change(()=>theme=option))]),
+       const SizedBox(height:12),
+       Container(decoration:BoxDecoration(color:colors.paper,border:Border.all(color:colors.line),borderRadius:BorderRadius.circular(10)),padding:EdgeInsets.all(margin.clamp(12,40).toDouble()),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         Text('معاينة التنسيق',style:TextStyle(color:colors.heading,fontFamily:readerFont,fontSize:fontSize+2,fontWeight:FontWeight.bold)),
+         Text('القراءة المتأنية تعين على فهم المعاني، وتدوين الفوائد ييسّر الرجوع إليها.',textAlign:justified?TextAlign.justify:TextAlign.start,style:TextStyle(color:colors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:fontSize,height:leading)),
+         Text('نص تجريبي للمعاينة فقط',style:TextStyle(color:colors.muted,fontSize:12)),
+       ])),
+       Text('حجم الخط: ${fontSize.round()}'),Slider(value:fontSize,min:16,max:44,onChanged:(v)=>change(()=>fontSize=v)),
+       Text('تباعد السطور: ${leading.toStringAsFixed(2)}'),Slider(value:leading,min:1.4,max:2.4,onChanged:(v)=>change(()=>leading=v)),
+       Text('الهامش المطلوب: ${margin.round()}'),Slider(value:margin,min:12,max:64,onChanged:(v)=>change(()=>margin=v)),
+       SwitchListTile(title:const Text('محاذاة على الجانبين'),subtitle:const Text('تغيير العرض فقط؛ يبقى النص كما هو'),value:justified,onChanged:(v)=>change(()=>justified=v)),
+       SwitchListTile(title:const Text('ملء عرض منطقة القراءة'),value:wide,onChanged:(v)=>change(()=>wide=v)),
+     ]))),actions:[
+       TextButton(onPressed:()=>change((){theme='follow';margin=36;justified=false;fontSize=24;leading=1.85;wide=false;}),child:const Text('الافتراضي')),
+       TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),
+       FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حفظ المظهر')),
+     ]);
+   })));
+   if(apply==true&&mounted)setting((){readerAppearance=StudioReaderAppearance(theme:theme,margin:margin,justified:justified);size=fontSize;spacing=leading;readerFillWidth=wide;});
+ }
+ Widget studioFocusTools(){
+   final available=!loading&&currentPageId!=null&&body.isNotEmpty;
+   return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:3),child:Wrap(spacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
+     IconButton(tooltip:'مظهر القراءة',onPressed:showReaderAppearance,icon:const Icon(Icons.tune)),
+     IconButton(tooltip:'الفهرس',onPressed:loading||pages.isEmpty?null:showToc,icon:const Icon(Icons.list_alt)),
+     IconButton(tooltip:'الحواشي',onPressed:currentPageId==null||loading?null:showFootnotes,icon:const Icon(Icons.notes_outlined)),
+     IconButton(tooltip:'البحث داخل الصفحة',onPressed:available?findOnPage:null,icon:const Icon(Icons.find_in_page_outlined)),
+     IconButton(tooltip:'حفظ فائدة',onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined)),
+     IconButton(tooltip:'قراءة متصلة',onPressed:currentPageId==null||loading?null:showContinuousReader,icon:const Icon(Icons.view_agenda_outlined)),
+     IconButton(tooltip:'ملء العرض أو العودة للورق',onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz)),
+     TextButton.icon(onPressed:()=>refreshState(()=>focus=false),icon:const Icon(Icons.fullscreen_exit),label:const Text('إنهاء التركيز')),
+   ]));
+ }
+
  Future<void> showPageMatches()async{
    final book=selected,pg=currentPageId,generation=ticket,text=body;
    if(book==null||pg==null||loading||text.isEmpty)return;
@@ -89,7 +162,7 @@ extension ReaderEnhancements on _LibraryScreenState{
  }
 
  TextSpan formattedReaderText(){
-   final style=TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks);
+   final style=TextStyle(fontSize:size,height:spacing,color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks);
    final text=body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body;
    final cached=pageCache['$bookId-$currentPageId'];
    return formattedPageText(text,cached,highlight,style);
@@ -100,7 +173,7 @@ extension ReaderEnhancements on _LibraryScreenState{
    int cursor=0;
    for(final h in cached.headings){
      if(h.start>cursor)spans.add(marked(text.substring(cursor,h.start),term,style));
-     spans.add(marked(text.substring(h.start,h.end),term,style.copyWith(color:accent,fontWeight:FontWeight.bold,fontSize:(style.fontSize??size)+2)));
+     spans.add(marked(text.substring(h.start,h.end),term,style.copyWith(color:documentColors.heading,fontWeight:FontWeight.bold,fontSize:(style.fontSize??size)+2)));
      cursor=h.end;
    }
    if(cursor<text.length)spans.add(marked(text.substring(cursor),term,style));

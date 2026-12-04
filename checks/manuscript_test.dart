@@ -27,6 +27,38 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reader appearance defaults and round trip preserve validated preferences',(){
+    final a=StudioReaderAppearance.fromJson({'theme':'sepia','margin':90,'justified':true});
+    expect(a.theme,'sepia');expect(a.margin,64);expect(a.align,TextAlign.justify);
+    final p=StudioPreferences.fromJson({'readerAppearance':a.toJson()});
+    expect(p.readerAppearance.toJson(),a.toJson());
+    expect(StudioPreferences.fromJson(p.toJson()).readerAppearance.toJson(),a.toJson());
+    final bad=StudioReaderAppearance.fromJson({'theme':'unknown','margin':double.nan,'justified':1});
+    expect(bad.theme,'follow');expect(bad.margin,36);expect(bad.justified,isFalse);
+  });
+  test('reading themes have legible body contrast independent of app theme',(){
+    final fallback=(paper:Colors.white,ink:Colors.black,muted:Colors.black,line:Colors.black,heading:Colors.black);
+    expect(studioReadingColors('follow',fallback),fallback);
+    for(final theme in studioReaderThemes){
+      final colors=studioReadingColors(theme,fallback);
+      final a=colors.paper.computeLuminance(),b=colors.ink.computeLuminance();
+      final ratio=((a>b?a:b)+0.05)/((a<b?a:b)+0.05);
+      expect(ratio,greaterThanOrEqualTo(7),reason:theme);
+    }
+  });
+  test('ordinal jump validates Arabic Persian and Latin digits without guessing',(){
+    expect(studioOrdinalIndex(' ١٢ ',20),11);
+    expect(studioOrdinalIndex('۱۲',20),11);
+    expect(studioOrdinalIndex('20',20),19);
+    for(final invalid in ['0','-1','21','1.5','ص 12','']){expect(studioOrdinalIndex(invalid,20),isNull);}
+    expect(studioOrdinalIndex('1',0),isNull);
+  });
+  test('reader margins are responsive without altering requested setting',(){
+    expect(studioReaderMargin(36,800,false),32);
+    expect(studioReaderMargin(36,800,true),12);
+    expect(studioReaderMargin(36,120,false),10);
+    expect(studioReaderMargin(36,60,true),0);
+  });
   test('search cache key retains exact field scope exclusions and limit',(){
     String key({Set<int>? books,String field='body',String term='العلم',String exclude='',int limit=100,bool titles=false})=>studioSearchCacheKey(term:term,mode:'phrase',field:field,titles:titles,exclude:exclude,books:books,limit:limit);
     expect(key(books:{2,1}),key(books:{1,2}));

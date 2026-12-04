@@ -299,7 +299,7 @@ const studioPalettes=<String,StudioPalette>{
  'sand':StudioPalette('الورق والمخطوط',Color(0xffeee8dc),Color(0xfffbf6ec),Color(0xff3b3026),Color(0xff756858),Color(0xffded1bc),Color(0xff805e37),Color(0xffeee0cb),Color(0xfff7eedc),Color(0xff211d19),Color(0xff2b2520),Color(0xffe1bf88),Color(0xff483a2b),Color(0xff302820)),
 };
 class StudioPreferences{
- const StudioPreferences({this.palette='heritage',this.motion=true,this.dense=false,this.restoreSession=false,this.railCollapsed=false,this.catalogWidth=360,this.readerMeasure=780,this.readerFillWidth=false,this.inspector=false,this.headings=true,this.tabs=const [],this.browseLayout='gallery',this.browseInspector=false,this.galleryDensity='comfortable',this.catalogMatch='phrase',this.catalogOrder=0,this.pinnedCategories=const []});
+ const StudioPreferences({this.palette='heritage',this.motion=true,this.dense=false,this.restoreSession=false,this.railCollapsed=false,this.catalogWidth=360,this.readerMeasure=780,this.readerFillWidth=false,this.inspector=false,this.headings=true,this.tabs=const [],this.browseLayout='gallery',this.browseInspector=false,this.galleryDensity='comfortable',this.catalogMatch='phrase',this.catalogOrder=0,this.pinnedCategories=const [],this.readerAppearance=const StudioReaderAppearance()});
  final String palette;
  final bool motion,dense,restoreSession,railCollapsed,inspector,headings,readerFillWidth;
  final double catalogWidth,readerMeasure;
@@ -307,15 +307,16 @@ class StudioPreferences{
  final String browseLayout,galleryDensity,catalogMatch;
  final bool browseInspector;
  final int catalogOrder;
+ final StudioReaderAppearance readerAppearance;
  factory StudioPreferences.fromJson(Object? raw){
    final data=raw is Map?raw:const <String,Object?>{};
    double number(String key,double fallback,double low,double high){
      final value=data[key];return value is num&&value.isFinite?value.clamp(low,high).toDouble():fallback;
    }
    final name=str(data['palette']),items=data['tabs'],pins=data['pinnedCategories'];
-   return StudioPreferences(palette:studioPalettes.containsKey(name)?name:'heritage',motion:data['motion']!=false,dense:data['dense']==true,restoreSession:data['restoreSession']==true,railCollapsed:data['railCollapsed']==true,catalogWidth:number('catalogWidth',360,260,680),readerMeasure:number('readerMeasure',780,600,1100),readerFillWidth:data['readerFillWidth']==true,inspector:data['inspector']==true,headings:data['headings']!=false,tabs:items is List?items.whereType<int>().where((id)=>id>0).toSet().take(60).toList():const [],browseLayout:['gallery','list','classic'].contains(data['browseLayout'])?str(data['browseLayout']):'gallery',browseInspector:data['browseInspector']==true,galleryDensity:data['galleryDensity']=='compact'?'compact':'comfortable',catalogMatch:data['catalogMatch']=='words'?'words':'phrase',catalogOrder:data['catalogOrder'] is int&&(data['catalogOrder'] as int)>=0&&(data['catalogOrder'] as int)<=3?data['catalogOrder'] as int:0,pinnedCategories:pins is List?pins.whereType<int>().where((id)=>id>0).toSet().take(40).toList():const []);
+   return StudioPreferences(palette:studioPalettes.containsKey(name)?name:'heritage',motion:data['motion']!=false,dense:data['dense']==true,restoreSession:data['restoreSession']==true,railCollapsed:data['railCollapsed']==true,catalogWidth:number('catalogWidth',360,260,680),readerMeasure:number('readerMeasure',780,600,1100),readerFillWidth:data['readerFillWidth']==true,inspector:data['inspector']==true,headings:data['headings']!=false,tabs:items is List?items.whereType<int>().where((id)=>id>0).toSet().take(60).toList():const [],browseLayout:['gallery','list','classic'].contains(data['browseLayout'])?str(data['browseLayout']):'gallery',browseInspector:data['browseInspector']==true,galleryDensity:data['galleryDensity']=='compact'?'compact':'comfortable',catalogMatch:data['catalogMatch']=='words'?'words':'phrase',catalogOrder:data['catalogOrder'] is int&&(data['catalogOrder'] as int)>=0&&(data['catalogOrder'] as int)<=3?data['catalogOrder'] as int:0,pinnedCategories:pins is List?pins.whereType<int>().where((id)=>id>0).toSet().take(40).toList():const [],readerAppearance:StudioReaderAppearance.fromJson(data['readerAppearance']));
  }
- Map<String,Object?> toJson()=>{'palette':palette,'motion':motion,'dense':dense,'restoreSession':restoreSession,'railCollapsed':railCollapsed,'catalogWidth':catalogWidth,'readerMeasure':readerMeasure,'readerFillWidth':readerFillWidth,'inspector':inspector,'headings':headings,'tabs':tabs,'browseLayout':browseLayout,'browseInspector':browseInspector,'galleryDensity':galleryDensity,'catalogMatch':catalogMatch,'catalogOrder':catalogOrder,'pinnedCategories':pinnedCategories};
+ Map<String,Object?> toJson()=>{'palette':palette,'motion':motion,'dense':dense,'restoreSession':restoreSession,'railCollapsed':railCollapsed,'catalogWidth':catalogWidth,'readerMeasure':readerMeasure,'readerFillWidth':readerFillWidth,'inspector':inspector,'headings':headings,'tabs':tabs,'browseLayout':browseLayout,'browseInspector':browseInspector,'galleryDensity':galleryDensity,'catalogMatch':catalogMatch,'catalogOrder':catalogOrder,'pinnedCategories':pinnedCategories,'readerAppearance':readerAppearance.toJson()};
 }
 
 // Identity comes from the original primary-author ID, never a display-name guess.
@@ -481,7 +482,7 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
  }
 }
 extension StudioDesign on _LibraryScreenState{
- Map<String,Object?> get studioPreferences=>StudioPreferences(palette:studioPaletteId,motion:studioMotion,dense:studioDense,restoreSession:restoreSession,railCollapsed:railCollapsed,catalogWidth:studioCatalogWidth,readerMeasure:readerMeasure,readerFillWidth:readerFillWidth,inspector:readerInspector,headings:formatHeadings,tabs:tabs.take(60).toList(),browseLayout:studioBrowseLayout,browseInspector:studioBrowseInspector,galleryDensity:studioGalleryDensity,catalogMatch:studioCatalogMatch,catalogOrder:order,pinnedCategories:studioPinnedCategories.take(40).toList()).toJson();
+ Map<String,Object?> get studioPreferences=>StudioPreferences(palette:studioPaletteId,motion:studioMotion,dense:studioDense,restoreSession:restoreSession,railCollapsed:railCollapsed,catalogWidth:studioCatalogWidth,readerMeasure:readerMeasure,readerFillWidth:readerFillWidth,inspector:readerInspector,headings:formatHeadings,tabs:tabs.take(60).toList(),browseLayout:studioBrowseLayout,browseInspector:studioBrowseInspector,galleryDensity:studioGalleryDensity,catalogMatch:studioCatalogMatch,catalogOrder:order,pinnedCategories:studioPinnedCategories.take(40).toList(),readerAppearance:readerAppearance).toJson();
  Duration studioDuration(int milliseconds)=>studioMotion?Duration(milliseconds:milliseconds):Duration.zero;
  Widget studioStartup(){
    const stages=['قراءة فهرس الكتب والأقسام','العثور على محرك القراءة المحلي','تجهيز محركات البحث','تحميل بيانات الباحث والأغلفة'];
@@ -872,8 +873,9 @@ extension StudioDesign on _LibraryScreenState{
      IconButton(tooltip:'البحث داخل الصفحة الحالية',onPressed:available?findOnPage:null,icon:const Icon(Icons.find_in_page_outlined,size:19)),
      OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
      Tooltip(message:readerFillWidth?'العودة إلى عرض الصفحة الورقية':'ملء العرض المتاح مع إبقاء القوائم',child:OutlinedButton.icon(style:readerFillWidth?OutlinedButton.styleFrom(backgroundColor:active,foregroundColor:ink):null,onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz,size:19),label:Text(readerFillWidth?'عرض ورقي':'العرض الكامل'))),
+     IconButton(tooltip:'مظهر الورق والخط والهوامش',onPressed:showReaderAppearance,icon:const Icon(Icons.tune)),
      PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
-       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':setting((){night=false;tone=1-tone;});break;case 'headings':setting(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;case 'narrow':setting((){readerFillWidth=false;readerMeasure=600;});break;case 'normal':setting((){readerFillWidth=false;readerMeasure=780;});break;case 'full':setting((){readerFillWidth=false;readerMeasure=1100;});break;case 'fill':setting(()=>readerFillWidth=true);break;default:setting(()=>readerFont=v);}
+       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':showReaderAppearance();break;case 'headings':setting(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;case 'narrow':setting((){readerFillWidth=false;readerMeasure=600;});break;case 'normal':setting((){readerFillWidth=false;readerMeasure=780;});break;case 'full':setting((){readerFillWidth=false;readerMeasure=1100;});break;case 'fill':setting(()=>readerFillWidth=true);break;default:setting(()=>readerFont=v);}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'plus',child:Text('تكبير الخط · ${size.toInt()}')),
        const PopupMenuItem(value:'minus',child:Text('تصغير الخط')),
@@ -882,7 +884,7 @@ extension StudioDesign on _LibraryScreenState{
        const PopupMenuDivider(),const PopupMenuItem(value:'compact',child:Text('تباعد متقارب')),const PopupMenuItem(value:'medium',child:Text('تباعد متوسط')),const PopupMenuItem(value:'wide',child:Text('تباعد واسع')),
        const PopupMenuItem(value:'narrow',child:Text('عرض النص: ضيق')),const PopupMenuItem(value:'normal',child:Text('عرض النص: متوسط')),const PopupMenuItem(value:'full',child:Text('عرض النص: واسع')),
        CheckedPopupMenuItem(value:'fill',checked:readerFillWidth,child:const Text('ملء عرض منطقة القراءة')),
-       const PopupMenuItem(value:'paper',child:Text('الورقي / الأبيض')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
+       const PopupMenuItem(value:'paper',child:Text('مظهر الورق')),const PopupMenuItem(value:'headings',child:Text('تمييز العناوين الأصلية')),
      ],child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.text_fields,size:18),SizedBox(width:5),Text('القراءة')]))),
      PopupMenuButton<String>(tooltip:'أدوات الكتاب',onSelected:(v){
        switch(v){case 'selection':saveSelection();break;case 'research':researchSelection();break;case 'printed':jumpPrinted();break;case 'foot':openReaderPanel('foot');break;case 'inspect':inspectReaderPage();break;case 'compare':showComparison();break;case 'details':showBookDetails();break;case 'pdf':showScannedBook(book);break;case 'find':findOnPage();break;case 'symbols':showStudioSymbols(body.isEmpty?alternatePageText:body);break;case 'history':showReadingTrail();break;case 'copy':Clipboard.setData(ClipboardData(text:'$body\n\n${citation(book,pages.isEmpty?null:pages[pos])}'));notice('تم نسخ النص مع المصدر');break;}
@@ -941,11 +943,13 @@ extension StudioDesign on _LibraryScreenState{
    final items=editable.contextMenuButtonItems;
    final selection=editable.textEditingValue.selection;
    final text=editable.textEditingValue.text;
-   if(body.isNotEmpty&&text==body&&selection.isValid&&!selection.isCollapsed&&selection.end<=text.length){
+   if(body.isNotEmpty&&currentPageId!=null&&text==body&&selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=text.length){
      final quote=text.substring(selection.start,selection.end),sourceBook=bookId,sourcePage=currentPageId,generation=ticket;
+     final ref=sourcePage==null||selected==null?'':citation(selected!,pages[pos]);
      bool validSource()=>mounted&&!loading&&ticket==generation&&bookId==sourceBook&&currentPageId==sourcePage&&body==text;
      return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:[
        ...items,
+       ContextMenuButtonItem(label:'نسخ مع المصدر',onPressed:(){editable.hideToolbar();if(validSource()&&sourcePage!=null){Clipboard.setData(ClipboardData(text:'$quote\n\n$ref\nمعرف الموضع: $sourceBook-$sourcePage'));notice('نُسخ النص المحدد مع مصدره');}}),
        ContextMenuButtonItem(label:'حفظ فائدة',onPressed:(){editable.hideToolbar();if(validSource()){selectedQuote=quote;saveSelection();}}),
        ContextMenuButtonItem(label:'بحث علمي',onPressed:(){editable.hideToolbar();if(validSource()){selectedQuote=quote;researchSelection();}}),
      ]);

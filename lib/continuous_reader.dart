@@ -219,10 +219,11 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  Widget _card(int index,_StudioContinuousEntry entry){
    final row=widget.rows[index],page=entry.page;
    final ref=owner.citation(widget.book,row);
-   final style=TextStyle(fontSize:_size,height:owner.spacing,color:owner.ink,fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks);
+   final colors=owner.documentColors;
+   final style=TextStyle(fontSize:_size,height:owner.spacing,color:colors.ink,fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks);
    final cached=owner.pageCache[_key(index)];
    return _StudioContinuousCard(key:ValueKey('$_generation-$index'),index:index,row:row,reference:ref,page:page,error:entry.error,retrying:_retrying.contains(index),
-     paper:owner.readerPaper,line:owner.line,accent:owner.accent,muted:owner.muted,
+     paper:colors.paper,line:colors.line,accent:colors.heading,muted:colors.muted,align:owner.readerAppearance.align,
      alias:owner.studioAliasNote(widget.book,row),
      textSpan:page==null?null:owner.formattedPageText(page.text,page.footOnly?null:cached,_term,style),
      onRetry:()=>_retry(index),onFoot:()=>_foot(index),
@@ -231,13 +232,14 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  }
 }
 class _StudioContinuousCard extends StatefulWidget{
- const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave});
+ const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.align,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave});
  final int index;
  final Map<String,Object?> row;
  final String reference,error,alias;
  final StudioDisplayPage? page;
  final bool retrying;
  final Color paper,line,accent,muted;
+ final TextAlign align;
  final TextSpan? textSpan;
  final VoidCallback onRetry,onFoot;
  final ValueChanged<String>? onSave;
@@ -271,7 +273,7 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
        Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:w.retrying?null:w.onRetry,icon:const Icon(Icons.refresh),label:Text(w.retrying?'جارٍ إعادة المحاولة':'إعادة المحاولة'))),
      ]else...[
        if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:10),child:Text(studioFootLabel,style:TextStyle(color:Theme.of(context).colorScheme.error,fontWeight:FontWeight.w600))),
-       SelectableText.rich(w.textSpan!,textAlign:TextAlign.start,onSelectionChanged:(selection,_){
+       SelectableText.rich(w.textSpan!,textAlign:w.align,onSelectionChanged:(selection,_){
          final text=page.text;
          final selected=selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=text.length?text.substring(selection.start,selection.end):'';
          if(selected!=_selection)setState(()=>_selection=selected);

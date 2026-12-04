@@ -45,6 +45,8 @@ extension DesktopNavigation on _LibraryScreenState {
    const SingleActivator(LogicalKeyboardKey.keyT,control:true,shift:true):(){if(ready)reopenStudioTab();},
    const SingleActivator(LogicalKeyboardKey.tab,control:true):(){if(ready)cycleStudioTabs(1);},
    const SingleActivator(LogicalKeyboardKey.tab,control:true,shift:true):(){if(ready)cycleStudioTabs(-1);},
+   const SingleActivator(LogicalKeyboardKey.f11):(){if(ready&&!home&&!studioBrowsing&&selected!=null)refreshState(()=>focus=!focus);},
+   const SingleActivator(LogicalKeyboardKey.keyR,control:true,alt:true):(){if(readingActive)showReaderAppearance();},
    const SingleActivator(LogicalKeyboardKey.f1):showShortcutHelp,
  };
  void rememberReading(){
@@ -97,6 +99,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
+     (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),
      (label:'فهرس الأسانيد',hint:'السند والحديث',icon:Icons.account_tree_outlined,run:showIsnadIndex),
      (label:'فحص الفهارس العلمية',hint:'Lucene aya esnad',icon:Icons.storage_outlined,run:showIndexProbe),
@@ -160,6 +163,8 @@ extension DesktopNavigation on _LibraryScreenState {
      ['Ctrl + Tab','التبويب التالي'],
      ['Ctrl + Shift + Tab','التبويب السابق'],
      ['Ctrl + Shift + T','استعادة تبويب مغلق'],
+     ['F11','تبديل وضع القراءة المركزة'],
+     ['Ctrl + Alt + R','مظهر القراءة'],
      ['F1','عرض الاختصارات'],
    ];
    await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختصارات لوحة المفاتيح'),content:SizedBox(width:600,height:390,child:ListView(children:[
@@ -169,7 +174,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.18.6',
+     'Shamela Studio 0.18.7',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

@@ -65,6 +65,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  String readerInspectorTab='toc';
  double readerMeasure=780;
  bool readerFillWidth=false;
+ StudioReaderAppearance readerAppearance=const StudioReaderAppearance();
  String studioPaletteId='heritage';
  bool studioMotion=true,studioDense=false,restoreSession=false;
  int startupStage=0;
@@ -167,6 +168,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(state['spacing'] is num)spacing=(state['spacing'] as num).clamp(1.4,2.4).toDouble();
      if(['Traditional Arabic','Arial','Tahoma'].contains(state['font']))readerFont=state['font'] as String;
      final prefs=StudioPreferences.fromJson(state['studio']);
+     readerAppearance=prefs.readerAppearance;
      studioBrowseLayout=prefs.browseLayout;studioBrowseInspector=prefs.browseInspector;studioGalleryDensity=prefs.galleryDensity;studioCatalogMatch=prefs.catalogMatch;order=prefs.catalogOrder;
      studioPinnedCategories.addAll(prefs.pinnedCategories.where((id)=>categories.any((c)=>c['category_id']==id)));
      studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
@@ -370,7 +372,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        return Padding(padding:const EdgeInsets.all(10),child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          if(!focus&&ready)...[SizedBox(width:compact?62:240,child:studioRail(compact)),const SizedBox(width:10)],
          Expanded(child:Container(decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),clipBehavior:Clip.antiAlias,child:Column(children:[
-           if(ready)studioHeader(),
+           if(ready&&!focus)studioHeader(),
            Expanded(child:!ready?studioStartup():home?studioHome():studioWorkArea()),
          ]))),
        ]));
@@ -379,27 +381,30 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  Future<void> jump() async {
    if(pages.isEmpty||loading)return;
-   final max=pages.length;
+   final max=pages.length,id=bookId,generation=ticket;
+   final snapshot=List<Map<String,Object?>>.of(pages);
    String input='${pos+1}';
+   int preview=pos,revision=0;
    String? validation;
    final target=await showDialog<int>(context:studioContext,builder:(context)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(context,change)=>AlertDialog(
      title:const Text('الانتقال إلى صفحة'),
      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        Text('ترتيب الصفحة داخل الكتاب: من 1 إلى $max، وليس رقم صفحة الطبعة.'),
        const SizedBox(height:16),
-       TextFormField(initialValue:input,autofocus:true,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'ترتيب الصفحة',errorText:validation),onChanged:(v)=>input=v),
+       TextFormField(key:ValueKey(revision),initialValue:input,autofocus:true,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'ترتيب الصفحة',errorText:validation),onChanged:(v)=>change((){input=v;validation=null;final ix=studioOrdinalIndex(v,max);if(ix!=null)preview=ix;})),
+       if(max>1)Slider(value:preview.toDouble(),min:0,max:(max-1).toDouble(),onChanged:(v)=>change((){preview=v.round();input='${preview+1}';revision++;validation=null;})),
+       Text('معاينة الموضع: ${preview+1} / $max · ج ${snapshot[preview]['part']??'—'} · ص ${snapshot[preview]['page']??'—'} · معرف ${snapshot[preview]['id']}'),
+       Wrap(spacing:8,children:[TextButton(onPressed:()=>change((){preview=0;input='1';revision++;validation=null;}),child:const Text('أول موضع')),TextButton(onPressed:()=>change((){preview=max-1;input='$max';revision++;validation=null;}),child:const Text('آخر موضع'))]),
      ]),
      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),FilledButton(onPressed:(){
-       var value=input.trim();const arabic='٠١٢٣٤٥٦٧٨٩';const persian='۰۱۲۳۴۵۶۷۸۹';
-       for(var i=0;i<10;i++){value=value.replaceAll(arabic[i],'$i').replaceAll(persian[i],'$i');}
-       final n=int.tryParse(value);if(n==null||n<1||n>max){change(()=>validation='أدخل رقمًا ضمن النطاق');return;}Navigator.pop(context,n-1);
+       final ix=studioOrdinalIndex(input,max);if(ix==null){change(()=>validation='أدخل رقمًا ضمن النطاق');return;}Navigator.pop(context,ix);
      },child:const Text('انتقال'))],
    ))));
-   if(mounted&&target!=null)await loadPage(target);
+   if(mounted&&target!=null&&id==bookId&&generation==ticket){final ix=pages.indexWhere((row)=>row['id']==snapshot[target]['id']);if(ix>=0)await loadPage(ix);}
  }
  Widget reader(){
    final page=pages.isEmpty||readerRequestedPage!=null?null:pages[pos];
-   final book=selected;
+   final book=selected,colors=documentColors;
    return Column(children:[
      if(tabs.isNotEmpty&&!focus)tabStrip(),
      if(book!=null)...[
@@ -416,19 +421,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
          action(focus?Icons.fullscreen_exit:Icons.fullscreen,'قراءة مركزة',()=>refreshState(()=>focus=!focus)),
          action(favorites.contains(bookId)?Icons.star:Icons.star_border,'المفضلة',toggleFavorite),
        ])),
-       studioReaderTools(),
+       if(focus)studioFocusTools()else studioReaderTools(),
      ],
      Divider(color:line,height:1),
      Expanded(child:LayoutBuilder(builder:(ctx,box){
        final showPanel=readerInspector&&!focus&&book!=null&&box.maxWidth>=880;
        final document=Container(color:canvas,child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?studioPageProblem():book==null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
          Icon(Icons.auto_stories_outlined,size:56,color:muted),const SizedBox(height:12),Text('مساحة القراءة',style:TextStyle(color:ink,fontSize:24,fontWeight:FontWeight.w600)),const SizedBox(height:8),Text('افتح كتابًا من المكتبة لبدء القراءة',style:TextStyle(color:muted)),const SizedBox(height:16),FilledButton(onPressed:()=>browseCollection(null),child:const Text('استكشف المكتبة')),
-       ])):SingleChildScrollView(key:ValueKey('${book['book_id']}-$pos'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:22),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(6),boxShadow:[BoxShadow(color:Colors.black.withAlpha(night?18:9),blurRadius:16,offset:const Offset(0,4))]),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?18:box.maxWidth<550?18:36,vertical:readerFillWidth?20:30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-         Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:muted,fontSize:11))]),
-         if(studioAliasNote(book,page).isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(studioAliasNote(book,page),style:TextStyle(color:muted,fontSize:12))),
-         const SizedBox(height:8),Divider(color:line),const SizedBox(height:16),
-         SelectableText.rich(formattedReaderText(),textAlign:TextAlign.start,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){selectedQuote=studioSelectedText(body,selection);}),
-         const SizedBox(height:22),Divider(color:line),Text('الموضع ${pos+1} من الفهرس',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
+       ])):SingleChildScrollView(key:ValueKey('${book['book_id']}-$pos'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:22),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,decoration:BoxDecoration(color:colors.paper,border:Border.all(color:colors.line),borderRadius:BorderRadius.circular(6),boxShadow:[BoxShadow(color:Colors.black.withAlpha(night?18:9),blurRadius:16,offset:const Offset(0,4))]),padding:EdgeInsets.symmetric(horizontal:studioReaderMargin(readerAppearance.margin,box.maxWidth,readerFillWidth),vertical:readerFillWidth?20:30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:colors.muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:colors.muted,fontSize:11))]),
+         if(studioAliasNote(book,page).isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(studioAliasNote(book,page),style:TextStyle(color:colors.muted,fontSize:12))),
+         const SizedBox(height:8),Divider(color:colors.line),const SizedBox(height:16),
+         SelectableText.rich(formattedReaderText(),textAlign:readerAppearance.align,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){selectedQuote=studioSelectedText(body,selection);}),
+         const SizedBox(height:22),Divider(color:colors.line),Text('الموضع ${pos+1} من الفهرس',textAlign:TextAlign.center,style:TextStyle(color:colors.muted,fontSize:12)),
        ]))))));
        if(!showPanel)return document;
        return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
