@@ -27,6 +27,29 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('comparison detects inserted words without altering original offsets',(){
+    final d=studioCompareText('العلم نور','العلم النافع نور');
+    expect(d.matched,2);expect(d.first,isEmpty);
+    expect(d.second.map((r)=>'العلم النافع نور'.substring(r.start,r.end)),['النافع']);
+  });
+  test('comparison strict and relaxed Arabic forms remain distinct options',(){
+    expect(studioCompareText('العِلْمُ','العلم').matched,0);
+    expect(studioCompareText('العِلْمُ','العلم',relaxed:true).matched,1);
+    expect(studioCompareText('ﻻ','لا',relaxed:true).matched,1);
+    expect(studioCompareText('علم  نافع','علم\nنافع').matched,2);
+  });
+  test('comparison bounded allocation and empty inputs',(){
+    final d=studioCompareText('أ ب ج','أ',maxWords:2);
+    expect(d.limited,isTrue);expect(d.firstWords,3);expect(d.first,isEmpty);
+    final empty=studioCompareText('','نص');
+    expect(empty.matched,0);expect(empty.second.single.end,3);
+  });
+  test('comparison spans reconstruct original text including supplementary characters',(){
+    const a='نص 😀 آخر',b='نص مختلف آخر';
+    final d=studioCompareText(a,b);
+    expect(d.first.map((r)=>a.substring(r.start,r.end)),['😀']);
+    expect(studioDifferenceSpan(a,d.first,const TextStyle(),Colors.amber).toPlainText(),a);
+  });
   test('research inbox includes unassigned and orphan memberships without changing data',(){
     final projects=<Map<String,dynamic>>[{'id':'a'}];
     final quotes=<Map<String,dynamic>>[{'projects':[]},{'projects':['gone']},{'projects':['gone','a']},{'projects':null}];

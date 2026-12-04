@@ -166,7 +166,7 @@ extension ResearchWorkspace on _LibraryScreenState {
   Future<void> showComparison()async{
     final initial=selected;
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ComparisonWorkspace(
-      choose:chooseBook,loadPages:listBookPages,loadText:readDisplayPage,reference:citation,initial:initial,initialPage:currentPageId,font:readerFont,fontSize:size,
+      owner:this,initial:initial,initialPage:currentPageId,
     ))));
   }
   Future<void> findOnPage()async{
@@ -339,72 +339,200 @@ String projectHtml(Map<String,dynamic> project,List<Map<String,dynamic>> items){
   return '$out</body></html>';
 }
 
-class _ComparisonWorkspace extends StatelessWidget {
-  const _ComparisonWorkspace({required this.choose,required this.loadPages,required this.loadText,required this.reference,required this.initial,required this.initialPage,required this.font,required this.fontSize});
-  final Future<Map<String,Object?>?> Function(BuildContext) choose;
-  final List<Map<String,Object?>> Function(int) loadPages;
-  final Future<StudioDisplayPage> Function(String) loadText;
-  final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
-  final Map<String,Object?>? initial;
-  final int? initialPage;
-  final String font;final double fontSize;
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('مقارنة الكتب'),leading:IconButton(icon:const Icon(Icons.close),tooltip:'إغلاق المقارنة',onPressed:()=>Navigator.pop(context))),body:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:LayoutBuilder(builder:(context,box){
-    Widget pane(String label,Map<String,Object?>? initialBook,int? pg)=>_ComparePane(key:ValueKey(label),label:label,choose:choose,loadPages:loadPages,loadText:loadText,reference:reference,initial:initialBook,initialPage:pg,font:font,fontSize:fontSize);
-    final children=[Expanded(child:pane('الكتاب الأول',initial,initialPage)),const SizedBox(width:12,height:12),Expanded(child:pane('الكتاب الثاني',null,null))];
-    return box.maxWidth>=850?Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:children):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children);
-  }))));
+// Word-level LCS, bounded before allocating the matrix. Original UTF-16 ranges
+// are retained; relaxed comparison is a display option, not textual correction.
+typedef StudioDiffRange=({int start,int end});
+typedef StudioTextDifference=({List<StudioDiffRange> first,List<StudioDiffRange> second,int matched,int firstWords,int secondWords,bool limited});
+StudioTextDifference studioCompareText(String first,String second,{bool relaxed=false,int maxWords=650}){
+ final a=RegExp(r'\S+').allMatches(first).toList(),b=RegExp(r'\S+').allMatches(second).toList();
+ if(a.length>maxWords||b.length>maxWords)return (first:[],second:[],matched:0,firstWords:a.length,secondWords:b.length,limited:true);
+ String fold(String value)=>relaxed?studioArabicHighlightFold(value):value;
+ final x=a.map((m)=>fold(m.group(0)!)).toList(),y=b.map((m)=>fold(m.group(0)!)).toList();
+ final width=y.length+1,table=Uint16List((x.length+1)*width);
+ for(var i=x.length-1;i>=0;i--){for(var j=y.length-1;j>=0;j--){
+   final p=i*width+j;
+   if(x[i]==y[j]){table[p]=1+table[p+width+1];}
+   else{final down=table[p+width],right=table[p+1];table[p]=down>=right?down:right;}
+ }}
+ final left=<StudioDiffRange>[],right=<StudioDiffRange>[];
+ int i=0,j=0;
+ while(i<x.length||j<y.length){
+   if(i<x.length&&j<y.length&&x[i]==y[j]){i++;j++;continue;}
+   if(i<x.length&&(j>=y.length||table[(i+1)*width+j]>=table[i*width+j+1])){
+     left.add((start:a[i].start,end:a[i].end));i++;
+   }else{right.add((start:b[j].start,end:b[j].end));j++;}
+ }
+ return (first:left,second:right,matched:table[0],firstWords:a.length,secondWords:b.length,limited:false);
 }
-class _ComparePane extends StatefulWidget {
-  const _ComparePane({super.key,required this.label,required this.choose,required this.loadPages,required this.loadText,required this.reference,required this.initial,required this.initialPage,required this.font,required this.fontSize});
-  final String label,font;final double fontSize;
-  final Future<Map<String,Object?>?> Function(BuildContext) choose;
-  final List<Map<String,Object?>> Function(int) loadPages;
-  final Future<StudioDisplayPage> Function(String) loadText;
-  final String Function(Map<String,Object?>,Map<String,Object?>?) reference;
-  final Map<String,Object?>? initial;final int? initialPage;
-  @override State<_ComparePane> createState()=>_ComparePaneState();
+TextSpan studioDifferenceSpan(String text,List<StudioDiffRange> ranges,TextStyle style,Color mark){
+ final spans=<TextSpan>[];int cursor=0;
+ for(final range in ranges){
+   if(range.start>cursor)spans.add(TextSpan(text:text.substring(cursor,range.start)));
+   spans.add(TextSpan(text:text.substring(range.start,range.end),style:TextStyle(backgroundColor:mark,color:const Color(0xff342719))));
+   cursor=range.end;
+ }
+ if(cursor<text.length)spans.add(TextSpan(text:text.substring(cursor)));
+ return TextSpan(style:style,children:spans);
 }
-class _ComparePaneState extends State<_ComparePane>{
-  Map<String,Object?>? book;List<Map<String,Object?>> rows=[];
-  int pos=0,token=0;bool busy=false,footOnly=false;String body='',error='';
-  @override void initState(){super.initState();if(widget.initial!=null)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)open(widget.initial!,widget.initialPage);});}
-  Future<void> open(Map<String,Object?> b,int? pg)async{
-    token++;setState((){book=b;rows=[];body='';error='';pos=0;busy=true;});
-    try{final result=widget.loadPages(b['book_id'] as int);if(result.isEmpty)throw Exception('لا توجد صفحات محلية');
-      final ix=pg==null?0:result.indexWhere((r)=>r['id']==pg);
-      if(!mounted)return;setState(()=>rows=result);await load(ix<0?0:ix);
-    }catch(e){if(mounted)setState((){error=str(e);busy=false;});}
-  }
-  Future<void> load(int index)async{
-    if(index<0||index>=rows.length||book==null)return;
-    final t=++token;final id='${book!['book_id']}-${rows[index]['id']}';
-    setState((){pos=index;body='';error='';busy=true;});
-    try{final page=await widget.loadText(id);if(mounted&&t==token)setState((){body=page.text;footOnly=page.footOnly;});}
-    catch(e){if(mounted&&t==token)setState(()=>error=str(e));}
-    finally{if(mounted&&t==token)setState(()=>busy=false);}
-  }
-  Future<void> choose()async{final selected=await widget.choose(context);if(mounted&&selected!=null)await open(selected,null);}
-  Future<void> jump()async{
-    String input='${pos+1}';
-    final target=await showDialog<int>(context:context,builder:(dialog)=>AlertDialog(title:const Text('ترتيب الصفحة داخل الكتاب'),content:TextFormField(initialValue:input,keyboardType:TextInputType.number,onChanged:(v)=>input=v),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إلغاء')),FilledButton(onPressed:(){final n=int.tryParse(input);if(n!=null&&n>=1&&n<=rows.length)Navigator.pop(dialog,n-1);},child:const Text('انتقال'))]));
-    if(mounted&&target!=null)await load(target);
-  }
-  @override Widget build(BuildContext context){
-    final theme=Theme.of(context);final page=rows.isEmpty?null:rows[pos];
-    return Card(clipBehavior:Clip.antiAlias,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Padding(padding:const EdgeInsets.all(12),child:Row(children:[
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.label,style:theme.textTheme.labelMedium),Text(str(book?['book_name']??'اختر كتابًا'),maxLines:2,overflow:TextOverflow.ellipsis,style:theme.textTheme.titleMedium)])),
-        IconButton(tooltip:'اختيار كتاب',icon:const Icon(Icons.menu_book),onPressed:choose),
-        IconButton(tooltip:'نسخ النص مع مصدره',icon:const Icon(Icons.copy),onPressed:body.isEmpty||book==null?null:()=>Clipboard.setData(ClipboardData(text:'${footOnly?studioFootLabel+'\n':''}$body\n\n${widget.reference(book!,page)}'))),
-      ])),
-      const Divider(height:1),
-      Expanded(child:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(15),child:SelectableText(error)):book==null?Center(child:OutlinedButton.icon(onPressed:choose,icon:const Icon(Icons.add),label:const Text('اختر كتابًا للمقارنة'))):SingleChildScrollView(key:ValueKey('${book!['book_id']}-$pos'),padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[if(footOnly)const Text(studioFootLabel),SelectableText(body,style:TextStyle(fontFamily:widget.font,fontFamilyFallback:studioArabicFallbacks,fontSize:widget.fontSize.clamp(18,32).toDouble(),height:1.8))]))),
-      const Divider(height:1),
-      Row(children:[TextButton(onPressed:busy||pos==0?null:()=>load(pos-1),child:const Text('السابق')),Expanded(child:TextButton(onPressed:rows.isEmpty||busy?null:jump,child:Text(page==null?'—':'${pos+1}/${rows.length} • ج ${page['part']??'—'} ص ${page['page']??'—'}',textAlign:TextAlign.center))),TextButton(onPressed:busy||pos+1>=rows.length?null:()=>load(pos+1),child:const Text('التالي'))]),
-    ]));
-  }
+class _CompareSlot{
+ Map<String,Object?>? book;
+ List<Map<String,Object?>> rows=[];
+ int pos=0,token=0;
+ bool busy=false;
+ String error='';
+ StudioDisplayPage? page;
+ Map<String,Object?>? get meta=>rows.isEmpty?null:rows[pos];
+ bool get available=>!busy&&page!=null;
 }
-
+class _ComparisonWorkspace extends StatefulWidget{
+ const _ComparisonWorkspace({required this.owner,required this.initial,required this.initialPage});
+ final _LibraryScreenState owner;
+ final Map<String,Object?>? initial;
+ final int? initialPage;
+ @override State<_ComparisonWorkspace> createState()=>_ComparisonWorkspaceState();
+}
+class _ComparisonWorkspaceState extends State<_ComparisonWorkspace>{
+ final _slots=[_CompareSlot(),_CompareSlot()];
+ final _scrolls=[ScrollController(),ScrollController()];
+ bool _relaxed=false,_highlight=true,_linked=false,_sync=false,_syncing=false;
+ StudioTextDifference? _difference;
+ late double _size;
+ _LibraryScreenState get owner=>widget.owner;
+ @override void initState(){
+   super.initState();_size=owner.size;
+   for(var i=0;i<2;i++){final index=i;_scrolls[index].addListener(()=>_syncScroll(index));}
+   WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&widget.initial!=null)unawaited(_open(0,widget.initial!,widget.initialPage));});
+ }
+ @override void dispose(){for(final c in _scrolls){c.dispose();}super.dispose();}
+ void _syncScroll(int from){
+   if(!_sync||_syncing)return;
+   final a=_scrolls[from],b=_scrolls[1-from];
+   if(!a.hasClients||!b.hasClients||a.position.maxScrollExtent<=0)return;
+   _syncing=true;
+   try{b.jumpTo((a.offset/a.position.maxScrollExtent*b.position.maxScrollExtent).clamp(0.0,b.position.maxScrollExtent).toDouble());}
+   finally{_syncing=false;}
+ }
+ void _recompute(){
+   final a=_slots[0],b=_slots[1];
+   _difference=a.available&&b.available&&!a.page!.footOnly&&!b.page!.footOnly?studioCompareText(a.page!.text,b.page!.text,relaxed:_relaxed):null;
+ }
+ Future<void> _choose(int side)async{
+   final b=await owner.chooseBook(context);
+   if(mounted&&b!=null)await _open(side,b,null);
+ }
+ Future<void> _open(int side,Map<String,Object?> book,int? pageId)async{
+   final s=_slots[side],t=++s.token;
+   setState((){s.book=book;s.rows=[];s.pos=0;s.page=null;s.error='';s.busy=true;_recompute();});
+   try{
+     final rows=owner.listBookPages(book['book_id'] as int);
+     if(rows.isEmpty)throw StateError('لا توجد صفحات محلية');
+     final ix=pageId==null?0:rows.indexWhere((r)=>r['id']==pageId);
+     if(ix<0)throw StateError('الموضع المطلوب غير موجود في ملف الكتاب');
+     if(!mounted||t!=s.token)return;
+     setState(()=>s.rows=rows);
+     await _load(side,ix);
+   }catch(ex){if(mounted&&t==s.token)setState((){s.error='$ex';s.busy=false;_recompute();});}
+ }
+ Future<void> _load(int side,int index)async{
+   final s=_slots[side];
+   if(s.book==null||index<0||index>=s.rows.length)return;
+   final t=++s.token,key='${s.book!['book_id']}-${s.rows[index]['id']}';
+   setState((){s.pos=index;s.page=null;s.error='';s.busy=true;_recompute();});
+   try{
+     final page=await owner.readDisplayPage(key);
+     if(mounted&&t==s.token)setState((){s.page=page;s.busy=false;_recompute();});
+   }catch(ex){if(mounted&&t==s.token)setState((){s.error='$ex';s.busy=false;_recompute();});}
+ }
+ bool _canStep(int side,int delta){
+   bool can(int i){final s=_slots[i];return !s.busy&&s.pos+delta>=0&&s.pos+delta<s.rows.length;}
+   return can(side)&&(!_linked||can(1-side));
+ }
+ void _step(int side,int delta){
+   if(!_canStep(side,delta))return;
+   unawaited(_load(side,_slots[side].pos+delta));
+   if(_linked)unawaited(_load(1-side,_slots[1-side].pos+delta));
+ }
+ Future<void> _jump(int side)async{
+   final s=_slots[side],token=s.token;
+   String ordinal='${s.pos+1}',part='',printed='';
+   bool byPrinted=false;
+   final target=await showDialog<int>(context:context,builder:(d)=>StatefulBuilder(builder:(ctx,change){
+     final matches=byPrinted?studioPrintedPositions(s.rows,part,printed):<int>[];
+     return AlertDialog(title:const Text('اختيار موضع المقارنة'),content:SizedBox(width:490,height:340,child:Column(children:[
+       SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('الترتيب')),ButtonSegment(value:true,label:Text('الطبعة'))],selected:{byPrinted},onSelectionChanged:(v)=>change(()=>byPrinted=v.first)),
+       const SizedBox(height:12),
+       if(!byPrinted)TextFormField(initialValue:ordinal,decoration:InputDecoration(labelText:'ترتيب من 1 إلى ${s.rows.length}'),onChanged:(v)=>ordinal=v)
+       else...[
+         Row(children:[Expanded(child:TextFormField(initialValue:part,decoration:const InputDecoration(labelText:'الجزء (اختياري)'),onChanged:(v)=>change(()=>part=v))),const SizedBox(width:8),Expanded(child:TextFormField(initialValue:printed,decoration:const InputDecoration(labelText:'الصفحة المطبوعة'),onChanged:(v)=>change(()=>printed=v)))]),
+         Expanded(child:ListView.builder(itemCount:matches.length,itemBuilder:(_,i){final ix=matches[i],r=s.rows[ix];return ListTile(title:Text('ج ${r['part']??'—'} · ص ${r['page']??'—'}'),subtitle:Text('الموضع ${ix+1}'),onTap:()=>Navigator.pop(d,ix));})),
+       ],
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),if(!byPrinted)FilledButton(onPressed:(){final n=int.tryParse(arabicDigits(ordinal.trim()));if(n!=null&&n>=1&&n<=s.rows.length)Navigator.pop(d,n-1);},child:const Text('انتقال'))]);
+   }));
+   if(mounted&&target!=null&&token==s.token)await _load(side,target);
+ }
+ String _reference(_CompareSlot s)=>owner.citation(s.book!,s.meta);
+ String _snapshot(_CompareSlot s)=>'${s.page!.footOnly?'$studioFootLabel\n':''}${s.page!.text}\n\n${_reference(s)}\nمعرف الموضع: ${s.book!['book_id']}-${s.meta?['id']}';
+ Future<void> _copyReport()async{
+   if(!_slots.every((s)=>s.available))return;
+   final d=_difference;
+   final summary=d==null?'لم تُجر مقارنة المتنين (أحد النصوص من foot).':d.limited?'المقارنة تتجاوز حد الكلمات.':'كلمات متطابقة بالترتيب: ${d.matched} · كلمات مختلفة: ${d.first.length} / ${d.second.length}';
+   await Clipboard.setData(ClipboardData(text:'مقارنة نصية — ${_relaxed?'تطبيع للعرض':'مطابقة لفظية'}\n$summary\nلا تثبت المقارنة تطابق الطبعتين أو صحة النص.\n\nالكتاب الأول\n${_snapshot(_slots[0])}\n\n────────────\nالكتاب الثاني\n${_snapshot(_slots[1])}'));
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نُسخ تقرير المقارنة مع المصدرين')));
+ }
+ Widget _pane(int side){
+   final s=_slots[side],page=s.page,d=_difference,row=s.meta;
+   final ranges=d==null||d.limited||!_highlight?<StudioDiffRange>[]:side==0?d.first:d.second;
+   final style=TextStyle(fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:_size,height:owner.spacing,color:owner.ink);
+   return Card(clipBehavior:Clip.antiAlias,color:owner.readerPaper,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Text(side==0?'المصدر الأول':'المصدر الثاني',style:TextStyle(color:owner.accent,fontSize:12,fontWeight:FontWeight.w700)),
+       Text(str(s.book?['book_name']??'اختر كتابًا'),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:owner.ink,fontSize:18,fontWeight:FontWeight.bold)),
+       if(s.book!=null)Text(_reference(s),maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(color:owner.muted,fontSize:12)),
+       Wrap(spacing:4,children:[
+         TextButton.icon(onPressed:()=>_choose(side),icon:const Icon(Icons.menu_book_outlined,size:17),label:const Text('اختيار كتاب')),
+         TextButton.icon(onPressed:s.available?()=>Clipboard.setData(ClipboardData(text:_snapshot(s))):null,icon:const Icon(Icons.copy,size:17),label:const Text('نسخ')),
+         TextButton.icon(onPressed:s.available&&!page!.footOnly?()=>owner.saveCaptured(s.book!,row!['id'] as int,page.text,_reference(s),context):null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('حفظ فائدة')),
+         if(s.book!=null&&row!=null)TextButton.icon(onPressed:(){Navigator.pop(context);unawaited(owner.openBook(s.book!,targetPage:row['id'] as int));},icon:const Icon(Icons.open_in_new,size:17),label:const Text('فتح المصدر')),
+       ]),
+     ])),
+     const Divider(height:1),
+     Expanded(child:s.busy?const Center(child:CircularProgressIndicator()):s.error.isNotEmpty?SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(children:[
+       SelectableText(s.error),TextButton.icon(onPressed:()=>s.rows.isEmpty?_open(side,s.book!,null):_load(side,s.pos),icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة')),
+     ])):page==null?Center(child:OutlinedButton.icon(onPressed:()=>_choose(side),icon:const Icon(Icons.add),label:const Text('اختر مصدرًا'))):Scrollbar(controller:_scrolls[side],thumbVisibility:true,child:SingleChildScrollView(key:ValueKey('${s.book!['book_id']}-${s.pos}'),controller:_scrolls[side],padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:12),child:Text(studioFootLabel,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+       SelectableText.rich(studioDifferenceSpan(page.text,ranges,style,side==0?const Color(0xffffdfaa):const Color(0xffc9e7da))),
+     ])))),
+     const Divider(height:1),
+     Row(children:[
+       IconButton(tooltip:'السابق',onPressed:_canStep(side,-1)?()=>_step(side,-1):null,icon:const Icon(Icons.chevron_right)),
+       Expanded(child:TextButton(onPressed:s.busy||row==null?null:()=>_jump(side),child:Text(row==null?'—':'${s.pos+1}/${s.rows.length} · ج ${row['part']??'—'} ص ${row['page']??'—'}',textAlign:TextAlign.center))),
+       IconButton(tooltip:'التالي',onPressed:_canStep(side,1)?()=>_step(side,1):null,icon:const Icon(Icons.chevron_left)),
+     ]),
+   ]));
+ }
+ @override Widget build(BuildContext context){
+   final d=_difference;
+   return Scaffold(backgroundColor:owner.canvas,appBar:AppBar(title:const Text('استوديو مقارنة المصادر'),leading:IconButton(tooltip:'إغلاق المقارنة',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),actions:[
+     IconButton(tooltip:'تصغير النص',onPressed:()=>setState(()=>_size=(_size-2).clamp(16,44).toDouble()),icon:const Icon(Icons.text_decrease)),
+     IconButton(tooltip:'تكبير النص',onPressed:()=>setState(()=>_size=(_size+2).clamp(16,44).toDouble()),icon:const Icon(Icons.text_increase)),
+     IconButton(tooltip:'نسخ تقرير المقارنة',onPressed:_slots.every((s)=>s.available)?_copyReport:null,icon:const Icon(Icons.content_copy)),
+   ]),body:SafeArea(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+       FilterChip(label:const Text('تمييز الاختلافات'),selected:_highlight,onSelected:(v)=>setState(()=>_highlight=v)),
+       FilterChip(label:const Text('تجاهل التشكيل وبعض أشكال الحروف'),selected:_relaxed,onSelected:(v)=>setState((){_relaxed=v;_recompute();})),
+       FilterChip(label:const Text('تقليب متزامن'),selected:_linked,onSelected:(v)=>setState(()=>_linked=v)),
+       FilterChip(label:const Text('تمرير نسبي متزامن'),selected:_sync,onSelected:(v)=>setState(()=>_sync=v)),
+       OutlinedButton.icon(onPressed:_slots.every((s)=>s.available)?_copyReport:null,icon:const Icon(Icons.copy,size:17),label:const Text('نسخ التقرير')),
+     ])),
+     Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:5),child:Text(d==null?'اختر متن صفحتين لإظهار الاختلافات؛ النص البديل من foot لا يُعامل كمتن.':d.limited?'يتجاوز أحد النصين حد المقارنة (650 كلمة)؛ يُعرض النصان كاملين دون تمييز.':'${d.matched} كلمة متطابقة بالترتيب · اختلافات المصدر الأول ${d.first.length} · الثاني ${d.second.length} · المسافات وحدها لا تُعد اختلافًا',style:TextStyle(color:owner.muted))),
+     Expanded(child:LayoutBuilder(builder:(ctx,box){
+       final children=[Expanded(child:_pane(0)),const SizedBox(width:8,height:8),Expanded(child:_pane(1))];
+       return Padding(padding:const EdgeInsets.all(8),child:box.maxWidth>=850?Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:children):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children));
+     })),
+     Padding(padding:const EdgeInsets.all(8),child:Text('المقارنة لفظية بين الموضعين المختارين، وليست تحقيقًا للطبعات. التقليب والتمرير المتزامنان لا يعنيان تطابق المواضع.',textAlign:TextAlign.center,style:TextStyle(color:owner.muted,fontSize:12))),
+   ])));
+ }
+}
 
 // Catalog audit: checks only the expected SQLite files, without touching originals.
 extension CatalogAudit on _LibraryScreenState {
