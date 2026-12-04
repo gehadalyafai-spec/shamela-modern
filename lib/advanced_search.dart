@@ -362,8 +362,9 @@ extension AdvancedSearch on _LibraryScreenState {
             final stamp=DateTime.now().microsecondsSinceEpoch;int seq=0;
             for(final raw in data['projects'] as List){
               final x=Map<String,dynamic>.from(raw as Map),old=str(raw['id']);
+              x['sourceBooks']=studioProjectBooks(x['sourceBooks'],byId.keys.toSet()).toList();
               final existing=mergedProjects.where((p)=>p['id']==old).toList();
-              if(existing.isNotEmpty&&existing.first['name']==x['name']&&jsonEncode(existing.first['draft']??[])==jsonEncode(x['draft']??[])){mapping[old]=old;continue;}
+              if(existing.isNotEmpty&&existing.first['name']==x['name']&&jsonEncode(existing.first['draft']??[])==jsonEncode(x['draft']??[])){existing.first['sourceBooks']=studioProjectBooks([...studioProjectBooks(existing.first['sourceBooks'],byId.keys.toSet()),...(x['sourceBooks'] as List)],byId.keys.toSet()).toList();mapping[old]=old;continue;}
               String id=old;
               while(mergedProjects.any((p)=>p['id']==id)){id='import-$stamp-${seq++}';}
               x['id']=id;mapping[old]=id;mergedProjects.add(x);
@@ -389,10 +390,11 @@ extension AdvancedSearch on _LibraryScreenState {
             final marks=studioPageMarks([...pageMarks,...(data['pageMarks'] is List?(data['pageMarks'] as List).take(2000):const [])],byId.keys.toSet());
             final collections=studioMergeCollections(personalCollections,data['personalCollections'],byId.keys.toSet());
             final sessions=studioMergeSessions(readingSessions,data['readingSessions'],byId.keys.toSet());
+            final programs=studioMergePrograms(readingPrograms,data['readingPrograms'],byId.keys.toSet());
             final last={...recent,...(data['recent'] as List).whereType<int>()}.where(byId.containsKey).take(12).toList();
             // Commit to SQLite first; do not alter UI state if writing fails.
-            writeProfile(overrides:{'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList(),'readingTrail':trail,'pageMarks':marks,'personalCollections':collections.map((x)=>x.toJson()).toList(),'readingSessions':sessions.map((x)=>x.toJson()).toList()});
-            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);searchRecipes..clear()..addAll(recipes);readingTrail..clear()..addAll(trail);pageMarks..clear()..addAll(marks);personalCollections..clear()..addAll(collections);readingSessions..clear()..addAll(sessions);});
+            writeProfile(overrides:{'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList(),'readingTrail':trail,'pageMarks':marks,'personalCollections':collections.map((x)=>x.toJson()).toList(),'readingSessions':sessions.map((x)=>x.toJson()).toList(),'readingPrograms':programs.map((p)=>p.toJson()).toList()});
+            refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);searchRecipes..clear()..addAll(recipes);readingTrail..clear()..addAll(trail);pageMarks..clear()..addAll(marks);personalCollections..clear()..addAll(collections);readingSessions..clear()..addAll(sessions);readingPrograms..clear()..addAll(programs);});
             change((){loaded=null;message='تم الدمج بنجاح. أضيفت $added فائدة دون حذف المحفوظات الموجودة.';});
           }catch(e){change(()=>message='تعذر الدمج: $e');}
         },child:const Text('دمج البيانات')),

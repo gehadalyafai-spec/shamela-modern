@@ -49,6 +49,7 @@ extension DesktopNavigation on _LibraryScreenState {
    const SingleActivator(LogicalKeyboardKey.keyR,control:true,alt:true):(){if(readingActive)showReaderAppearance();},
    const SingleActivator(LogicalKeyboardKey.keyM,control:true,shift:true):(){if(ready)showPageMarks();},
    const SingleActivator(LogicalKeyboardKey.keyW,control:true,alt:true):(){if(ready)showReadingSessions();},
+   const SingleActivator(LogicalKeyboardKey.keyP,control:true,alt:true):(){if(ready)showReadingPrograms();},
    const SingleActivator(LogicalKeyboardKey.f1):showShortcutHelp,
  };
  void rememberReading(){
@@ -101,11 +102,13 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
-     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.19.1')),
+     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.19.2')),
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'مجموعات الكتب الشخصية',hint:'تنظيم الكتب والبحث في مجموعة محددة',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections),
      (label:'جلسات القراءة المحفوظة',hint:'Ctrl+Alt+W · حفظ التبويبات ومواضعها',icon:Icons.dashboard_outlined,run:showReadingSessions),
+     (label:'برامج القراءة',hint:'Ctrl+Alt+P · متابعة الإنجاز اليدوي',icon:Icons.checklist,run:showReadingPrograms),
+     (label:'النشاط العلمي',hint:'إحصاءات السجل المحلي والمحفوظات',icon:Icons.bar_chart,run:showReadingActivity),
      (label:'تخصيص الصفحة الرئيسية',hint:'إظهار وإخفاء أقسام الرئيسية',icon:Icons.dashboard_customize_outlined,run:showHomeSettings),
      (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),
      (label:'فهرس الأسانيد',hint:'السند والحديث',icon:Icons.account_tree_outlined,run:showIsnadIndex),
@@ -174,6 +177,7 @@ extension DesktopNavigation on _LibraryScreenState {
      ['Ctrl + Alt + R','مظهر القراءة'],
      ['Ctrl + Shift + M','إشارات الصفحات والملاحظات'],
      ['Ctrl + Alt + W','جلسات القراءة المحفوظة'],
+     ['Ctrl + Alt + P','برامج القراءة'],
      ['F1','عرض الاختصارات'],
    ];
    await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختصارات لوحة المفاتيح'),content:SizedBox(width:600,height:390,child:ListView(children:[
@@ -183,7 +187,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.19.1',
+     'Shamela Studio 0.19.2',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

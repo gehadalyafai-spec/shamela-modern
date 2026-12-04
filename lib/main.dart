@@ -27,6 +27,7 @@ part 'library_atlas.dart';
 part 'page_marks.dart';
 part 'personal_collections.dart';
 part 'reading_sessions.dart';
+part 'reading_programs.dart';
 part 'integrity_audit.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
@@ -82,6 +83,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final pageMarks=<Map<String,Object?>>[];
  final personalCollections=<StudioCollection>[];
  final readingSessions=<StudioReadingSession>[];
+ final readingPrograms=<StudioReadingProgram>[];
  final studioTabTargets=<int,int>{};
  final homeSections=<String>{...studioHomeSections.keys};
  String studioPaletteId='heritage';
@@ -195,12 +197,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
      studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
      railCollapsed=prefs.railCollapsed;studioCatalogWidth=prefs.catalogWidth;readerMeasure=prefs.readerMeasure;readerFillWidth=prefs.readerFillWidth;readerInspector=prefs.inspector;formatHeadings=prefs.headings;
      readingSessions.addAll(studioParseSessions(state['readingSessions'],byId.keys.toSet()));
+     readingPrograms.addAll(studioParsePrograms(state['readingPrograms'],byId.keys.toSet()));
      if(restoreSession){tabs.addAll(prefs.tabs.where(byId.containsKey));studioTabTargets.addAll(studioReadTabTargets(state['tabTargets'],tabs.toSet()));}
    }catch(e){profileWritable=false;profileError='تعذر تحميل البيانات الشخصية: $e';}
  }
  Map<String,Object?> profilePayload()=>{'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
    'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),
-   'readingTrail':readingTrail,'pageMarks':pageMarks,'personalCollections':personalCollections.map((x)=>x.toJson()).toList(),'homeSections':homeSections.toList(),'readingSessions':readingSessions.map((s)=>s.toJson()).toList(),'tabTargets':studioTabTargets.map((k,v)=>MapEntry('$k',v)),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
+   'readingTrail':readingTrail,'pageMarks':pageMarks,'personalCollections':personalCollections.map((x)=>x.toJson()).toList(),'homeSections':homeSections.toList(),'readingSessions':readingSessions.map((s)=>s.toJson()).toList(),'readingPrograms':readingPrograms.map((p)=>p.toJson()).toList(),'tabTargets':studioTabTargets.map((k,v)=>MapEntry('$k',v)),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
  void writeProfile({Map<String,Object?> overrides=const {}}){
    if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
    profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({...profilePayload(),...overrides})]);

@@ -181,6 +181,9 @@ extension LibraryAtlas on _LibraryScreenState{
        SizedBox(height:224,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:favoritesList.length,separatorBuilder:(_,__)=>const SizedBox(width:12),itemBuilder:(_,i)=>studioShelfBook(favoritesList[i]))),
      ],
      if(homeSections.contains('tools'))...[
+     const SizedBox(height:20),studioSection('نشاطي العلمي',link:'التفاصيل',action:showReadingActivity),const SizedBox(height:8),
+     studioActivitySummary(),const SizedBox(height:16),
+     studioSection('برامج القراءة',link:'إدارة',action:showReadingPrograms),const SizedBox(height:8),studioProgramsHome(),
      const SizedBox(height:20),studioSection('أدوات العمل العلمي'),const SizedBox(height:8),
      LayoutBuilder(builder:(ctx,box){
        final columns=box.maxWidth>=670?2:1,width=(box.maxWidth-(columns-1)*10)/columns;

@@ -101,6 +101,8 @@ class _StudioResearchCenterState extends State<_StudioResearchCenter>{
        FilledButton.tonalIcon(onPressed:()=>_open(()=>owner.showProjects(initialProjectId:id)),icon:const Icon(Icons.folder_open,size:17),label:const Text('ملف المشروع')),
        OutlinedButton.icon(onPressed:info.valid?()=>_open(()=>owner.openManuscript(project,parent:context)):null,icon:const Icon(Icons.edit_document,size:17),label:const Text('المسودة')),
        TextButton.icon(onPressed:(){setState((){_scope=id;_tab='sources';_filter='';_search.clear();});},icon:const Icon(Icons.library_books_outlined,size:17),label:const Text('المصادر')),
+       OutlinedButton.icon(onPressed:()=>_open(()=>owner.editProjectSources(id)),icon:const Icon(Icons.collections_bookmark_outlined,size:17),label:Text('نطاق المصادر (${studioProjectBooks(project['sourceBooks'],owner.byId.keys.toSet()).length})')),
+       TextButton.icon(onPressed:studioProjectBooks(project['sourceBooks'],owner.byId.keys.toSet()).isEmpty?null:()=>_open(()=>owner.searchProjectSources(id)),icon:const Icon(Icons.search,size:17),label:const Text('بحث في النطاق')),
      ]),
    ]));
  }

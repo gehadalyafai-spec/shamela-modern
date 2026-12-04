@@ -28,6 +28,29 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reading programs use manual completion only within known source snapshot',(){
+    final raw=[{'id':'p','name':'قراءة','created':'2026-12-01T00:00:00','books':[1,2,2,99],'completed':[1,3,99]}];
+    final p=studioParsePrograms(raw,{1,2,3}).single;
+    expect(p.books,{1,2});expect(p.completed,{1});expect(p.progress,0.5);
+    expect(p.withCompleted({1,2,3}).completed,{1,2});expect(p.completed,{1});
+  });
+  test('program import does not silently merge different completion states',(){
+    final a=StudioReadingProgram(id:'p',name:'برنامج',created:'2026-12-01T00:00:00',books:{1,2},completed:{1});
+    final b=a.withCompleted({2});
+    final merged=studioMergePrograms([a],[b.toJson()],{1,2});
+    expect(merged.length,2);expect(merged.first.completed,{1});expect(merged.last.completed,{2});
+    expect(studioMergePrograms(merged,[b.toJson()],{1,2}).length,2);
+  });
+  test('activity reports retained distinct positions in seven local calendar days',(){
+    final now=DateTime(2026,12,5,12);
+    final trail=<Map<String,Object?>>[{'book':1,'page':1,'at':'2026-12-05T09:00:00'},{'book':1,'page':1,'at':'2026-12-04T09:00:00'},{'book':2,'page':1,'at':'2026-11-29T09:00:00'},{'book':3,'page':1,'at':'2026-11-28T09:00:00'},{'book':4,'page':1,'at':'2026-12-06T09:00:00'}];
+    final days=studioRecentActivity(trail,now);
+    expect(days.length,7);expect(days.first.positions,1);expect(days.last.positions,1);expect(days.fold<int>(0,(a,b)=>a+b.positions),2);
+  });
+  test('project scope excludes invalid and unknown book IDs',(){
+    expect(studioProjectBooks([1,2,2,7,'3'],{1,2,3}),{1,2});
+    expect(studioProjectBooks(null,{1}),isEmpty);
+  });
   test('session validation preserves ordered exact positions and selects existing active book',(){
     final raw=[{'id':'s','name':'جلسة','note':'','active':99,'updated':'2026-12-01T00:00:00','tabs':[{'book':2,'page':77},{'book':1,'page':null},{'book':2,'page':9},{'book':99,'page':1},{'book':3,'page':0}]}];
     final out=studioParseSessions(raw,{1,2,3});
