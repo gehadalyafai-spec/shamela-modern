@@ -1,7 +1,7 @@
 name: shamela_modern
 description: Unofficial read-only Shamela desktop prototype.
 publish_to: 'none'
-version: 0.16.6+38
+version: 0.16.7+39
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
@@ -21,5 +21,6 @@ flutter:
     - bridge/LivePageReader.class.gz.b64
     - bridge/ResearchReader.class.gz.b64
     - bridge/ScopedReader.class.gz.b64
+    - bridge/AliasScopedReader.class.gz.b64
     - bridge/IndexProbe.class.gz.b64
     - bridge/ScienceReader.class.gz.b64

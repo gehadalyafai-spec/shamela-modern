@@ -1,1 +1,1 @@
-Shamela Studio 0.16.6 — Exact index verification of terminal alias targets. Windows verification pending.
+Shamela Studio 0.16.7 — Single-book linked body search. Windows verification pending.

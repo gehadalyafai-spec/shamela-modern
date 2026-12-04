@@ -27,6 +27,16 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('linked search maps exact source hits to selected book positions only',(){
+    final hits=<Map<String,String>>[{'id':'1564-1','body':'نص'}];
+    final scope=<String,List<String>>{'1564-1':['23700-1','23700-2'],'1564-2':['23700-3']};
+    final rows=studioMapAliasHits(hits,scope);
+    expect(rows.map((r)=>r['id']),['23700-1','23700-2']);
+    expect(rows.every((r)=>r['source_id']=='1564-1'),isTrue);
+    expect(()=>studioMapAliasHits([{'id':'1564-999'}],scope),throwsFormatException);
+    expect(()=>studioMapAliasHits([...hits,...hits],scope),throwsFormatException);
+  });
+
   test('alias permits only explicit terminal index candidate without page row',(){
     final dir=Directory.systemTemp.createTempSync('shamela-alias-test-');
     try{

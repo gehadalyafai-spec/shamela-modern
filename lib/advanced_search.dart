@@ -1,6 +1,54 @@
 part of 'main.dart';
 
+/// Expand returned source IDs only into the requested catalog positions.
+List<Map<String,String>> studioMapAliasHits(List<Map<String,String>> hits,Map<String,List<String>> bySource){
+ final rows=<Map<String,String>>[],seen=<String>{};
+ for(final hit in hits){
+   final source=hit['id'];
+   if(source==null||!bySource.containsKey(source)||!seen.add(source))throw const FormatException('Invalid or repeated source hit');
+   for(final requested in bySource[source]!){
+     rows.add({...hit,'id':requested,'source_id':source});
+   }
+ }
+ return rows;
+}
 extension AdvancedSearch on _LibraryScreenState {
+  Future<Map<String,dynamic>?> aliasScopedResearch(int book,String mode,String term,String exclude,int limit)async{
+    final scope=studioAliases.searchScope(book);
+    if(scope==null)return null;
+    final sources=scope.bySource;
+    if(sources.isEmpty)return {'count':0,'rows':<Map<String,String>>[],'alias_search':true,'source_loaded':0,'skipped':scope.skipped};
+    if(!researchReady||bridge==null||java==null||jars==null)throw StateError('محرك البحث غير جاهز');
+    final temporary=await Directory.systemTemp.createTemp('shamela_alias_search_');
+    Process? process;
+    try{
+      final packed=await rootBundle.loadString('bridge/AliasScopedReader.class.gz.b64');
+      final bytes=gzip.decode(base64Decode(packed.trim()));
+      if(bytes.length!=4964)throw const FormatException('Unexpected alias search helper length');
+      await File('${temporary.path}\\AliasScopedReader.class').writeAsBytes(bytes,flush:true);
+      final file=File('${temporary.path}\\exact-ids.txt');
+      await file.writeAsString(sources.keys.join('\n'),flush:true);
+      process=await Process.start(java!,['-Xmx768m','-cp','${temporary.path};${bridge!.path};$jars\\*','AliasScopedReader',path(r'database\store\page'),mode,file.path,term,'$limit',exclude]);
+      final out=process.stdout.transform(utf8.decoder).join(),err=process.stderr.transform(utf8.decoder).join();
+      final data=await Future.wait<Object>([out,err,process.exitCode]).timeout(const Duration(seconds:120));
+      if(data[2]!=0)throw StateError(str(data[1]));
+      int? count;
+      final hits=<Map<String,String>>[];
+      for(final line in LineSplitter.split(data[0] as String)){
+        final fields=line.split('\t');
+        if(fields.length==2&&fields[0]=='TOTAL'){
+          if(count!=null)throw const FormatException('Duplicate count');
+          count=int.parse(fields[1]);continue;
+        }
+        if(fields.length!=2||!sources.containsKey(fields[0]))throw const FormatException('Invalid exact source response');
+        hits.add({'id':fields[0],'body':utf8.decode(base64Decode(fields[1])),'foot':''});
+      }
+      if(count==null||count<0||hits.length!=(count<limit?count:limit))throw const FormatException('Incomplete source search response');
+      return {'count':count,'rows':studioMapAliasHits(hits,sources),'alias_search':true,'source_loaded':hits.length,'skipped':scope.skipped};
+    }catch(_){process?.kill();rethrow;}
+    finally{try{await temporary.delete(recursive:true);}catch(_){}}
+  }
+
   // Scope IDs are passed in a private temporary file, not a Windows command line.
   Future<Map<String,dynamic>> scopedResearch(String index,String mode,Set<int>? ids,String term,String exclude,int limit)async{
     if(!scopedReady||bridge==null||java==null||jars==null)throw Exception(scopedError.isEmpty?'مساعد البحث متعدد النطاقات غير جاهز':scopedError);

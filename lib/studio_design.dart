@@ -681,7 +681,7 @@ extension StudioDesign on _LibraryScreenState{
        const SizedBox(height:12),Wrap(spacing:8,runSpacing:6,children:[
          FilledButton.icon(onPressed:busy||book==null||pageId==null?null:(){Navigator.pop(dialog);openBook(book,targetPage:pageId,searchTerm:term);},icon:const Icon(Icons.book_outlined,size:17),label:const Text('فتح القارئ')),
          OutlinedButton.icon(onPressed:busy||book==null||pageId==null?null:()=>previewHit(dialog,book,pageId,meta,term),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('الصفحة كاملة')),
-         OutlinedButton.icon(onPressed:busy?null:()=>Clipboard.setData(ClipboardData(text:'${readableText(hit['body']??'')}\n\n${str(book?['book_name']??'كتاب غير معروف')} — معرف الفهرس: ${hit['id']}')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النص المفهرس')),
+         OutlinedButton.icon(onPressed:busy?null:()=>Clipboard.setData(ClipboardData(text:'${readableText(hit['body']??'')}\n\n${str(book?['book_name']??'كتاب غير معروف')} — معرف الموضع: ${hit['id']} · معرف الفهرس: ${hit['source_id']??hit['id']}')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النص المفهرس')),
          IconButton(tooltip:'فحص رموز النص',onPressed:()=>showStudioSymbols(readableText(hit['body']??'')),icon:const Icon(Icons.text_fields,size:18)),
        ]),
      ])),
