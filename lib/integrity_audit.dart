@@ -44,8 +44,13 @@ class StudioAliasResolver{
      if(db.select("SELECT name FROM sqlite_master WHERE type='table' AND name='alias'").isNotEmpty){
        for(final row in db.select('SELECT this_id, book_id, page_id FROM alias')){
          final from=row['this_id'],book=row['book_id'],page=row['page_id'];
-         // Unaddressable/orphan rows remain outside the page traversal.
-         if(from is! int||from<=0||!pages.contains(from))continue;
+         // Do not follow an alias row whose source is absent from page.
+         // Record addressable orphan rows to block unsafe terminal fallback.
+         if(from is! int||from<=0)continue;
+         if(!pages.contains(from)){
+           invalid[from]='رابط بلا سجل صفحة في جدول page: $id-$from';
+           continue;
+         }
          if(book is! int||page is! int||book<=0||page<=0||links.containsKey(from)||invalid.containsKey(from)){
            links.remove(from);
            invalid[from]='سجل alias غير صالح أو مكرر للموضع $id-$from (book_id=$book, page_id=$page)';
@@ -60,11 +65,18 @@ class StudioAliasResolver{
      return result;
    }finally{db.dispose();}
  }
- String resolve(String key,{List<String>? trace})=>studioResolveAlias(key,(current){
+ /// A terminal ID reached by an explicit alias may lack a page row.
+ /// This only nominates a candidate: callers still require one exact Lucene
+ /// document with the matching stored ID. Never infer a neighboring page.
+ String resolve(String key,{List<String>? trace,List<String>? indexOnlyTargets})=>studioResolveAlias(key,(current){
    final p=studioPageKey(current),b=_load(p.book);
-   if(!b.pages.contains(p.page))throw StudioAliasException('الموضع $current غير مسجل في جدول page');
    final fault=b.invalid[p.page];
    if(fault!=null)throw StudioAliasException(fault);
+   if(!b.pages.contains(p.page)){
+     if(current==key)throw StudioAliasException('الموضع $current غير مسجل في جدول page');
+     indexOnlyTargets?.add(current);
+     return null;
+   }
    return b.links[p.page];
  },trace:trace);
  bool hasLink(String key){
@@ -102,7 +114,8 @@ class AuditBookResult{
  final Object? category;
  int pages=0,checked=0,body=0,footOnly=0,empty=0,errors=0,privateUse=0,replacement=0,invalidIds=0,missing=0,duplicate=0;
  final emptyIds=<String>[],missingIds=<String>[],duplicateIds=<String>[];
- int aliasLinks=0,aliasResolved=0,aliasErrors=0;
+ int aliasLinks=0,aliasResolved=0,aliasErrors=0,indexOnlyResolved=0;
+ final indexOnlyAttempts=<Map<String,Object?>>[];
  int get attempted=>checked+missing+duplicate+errors;
  String status='pending',detail='';
  final samples=<String>[];
@@ -146,7 +159,7 @@ class AuditBookResult{
    _=>empty>0||footOnly>0?'المواضع قابلة للاسترجاع مع ملاحظات على الحقول':'جميع المواضع قابلة للاسترجاع',
  };
  bool get flagged=>status!='ok'||footOnly+empty+errors+privateUse+replacement+invalidIds+missing+duplicate>0;
- Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'alias_links':aliasLinks,'alias_resolved':aliasResolved,'alias_errors':aliasErrors,'alias_failures':aliasFailures,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
+ Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'alias_links':aliasLinks,'alias_resolved':aliasResolved,'alias_errors':aliasErrors,'alias_failures':aliasFailures,'index_only_resolved':indexOnlyResolved,'index_only_attempts':indexOnlyAttempts,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
 }
 
 extension StudioIntegrity on _LibraryScreenState{
@@ -224,20 +237,32 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
                if(stop||!mounted){r.status='partial';break;}
                final key='$id-$pg';
                var source=key;
-               final trace=<String>[];
+               final trace=<String>[],indexOnly=<String>[];
+               Map<String,Object?>? indexAttempt;
                try{
                  if(aliases.hasLink(key))r.aliasLinks++;
-                 source=aliases.resolve(key,trace:trace);
+                 source=aliases.resolve(key,trace:trace,indexOnlyTargets:indexOnly);
+                 if(indexOnly.isNotEmpty){
+                   indexAttempt={'requested_id':key,'target_id':source,'trace':List<String>.of(trace),'status':'pending'};
+                   r.indexOnlyAttempts.add(indexAttempt);
+                 }
                  final value=await worker!.read(source);
+                 if(indexAttempt!=null){
+                   indexAttempt['status']='exact_document_found';
+                   indexAttempt['field_kind']=auditPageKind(value.body,value.foot);
+                   r.indexOnlyResolved++;
+                 }
                  r.accept(key,value.body,value.foot);
                  if(source!=key){r.aliasResolved++;r.sample('$key -> $source');}
                  checked++;
                }on StudioAliasException catch(ex){
                  r.recordAliasFailure(key,trace,ex);
                }on StudioExactPageCountException catch(ex){
+                 if(indexAttempt!=null)indexAttempt['status']=ex.count==0?'missing_document':'duplicate_documents';
                  r.recordCountFailure(StudioExactPageCountException(key,ex.count));
                  if(source!=key)r.sample('$key -> $source: $ex');
                }catch(ex){
+                 if(indexAttempt!=null){indexAttempt['status']='request_error';indexAttempt['error']='$ex';}
                  r.errors++;r.sample('$key $ex');
                  // Transport failure closes StudioLiveReader. Stop rather than
                  // falsely mark every remaining document as missing.
@@ -256,7 +281,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){message='تعذر بدء الفحص: $ex';}
    finally{worker?.close();worker=null;if(mounted)setState((){busy=false;active='';});}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v4','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v5','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
  Future<void> export()async{
    if(busy||exporting||results.isEmpty)return;
    setState(()=>exporting=true);
@@ -293,14 +318,17 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      if(message.isNotEmpty)SelectableText(message),
      const SizedBox(height:8),
      Wrap(spacing:8,runSpacing:8,children:[
-       for(final item in [('ملفات مفقودة',results.where((r)=>r.status=='missing_file').length),('صفحات بلا متن ولها foot',sum((r)=>r.footOnly)),('الحقلان فارغان',sum((r)=>r.empty)),('رموز خاصة',sum((r)=>r.privateUse)),('رمز استبدال',sum((r)=>r.replacement)),('روابط صفحات',sum((r)=>r.aliasLinks)),('روابط مسترجعة',sum((r)=>r.aliasResolved)),('روابط غير صالحة',sum((r)=>r.aliasErrors)),('مواضع غير مسترجعة',sum((r)=>r.missing)),('معرفات مكررة',sum((r)=>r.duplicate)),('أخطاء طلبات',sum((r)=>r.errors)),('أقسام غير معروفة',results.where((r)=>r.detail.contains('unknown_category')).length)])
+       for(final item in [('ملفات مفقودة',results.where((r)=>r.status=='missing_file').length),('صفحات بلا متن ولها foot',sum((r)=>r.footOnly)),('الحقلان فارغان',sum((r)=>r.empty)),('رموز خاصة',sum((r)=>r.privateUse)),('رمز استبدال',sum((r)=>r.replacement)),('روابط صفحات',sum((r)=>r.aliasLinks)),('روابط مسترجعة',sum((r)=>r.aliasResolved)),('وجهات من الفهرس دون سجل صفحة',sum((r)=>r.indexOnlyResolved)),('روابط غير صالحة',sum((r)=>r.aliasErrors)),('مواضع غير مسترجعة',sum((r)=>r.missing)),('معرفات مكررة',sum((r)=>r.duplicate)),('أخطاء طلبات',sum((r)=>r.errors)),('أقسام غير معروفة',results.where((r)=>r.detail.contains('unknown_category')).length)])
          Chip(label:Text('${item.$1}: ${item.$2}')),
      ]),
      const Divider(),
      Wrap(spacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[FilterChip(label:const Text('الملاحظات فقط'),selected:issuesOnly,onSelected:(v)=>setState(()=>issuesOnly=v)),SizedBox(width:260,child:TextField(decoration:const InputDecoration(hintText:'ابحث في التقرير',prefixIcon:Icon(Icons.search)),onChanged:(v)=>setState(()=>query=v)))]),
      Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد نتائج معروضة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final r=shown[i];
-       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | روابط ${r.aliasResolved}/${r.aliasLinks} | غير مسترجعة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.aliasFailures.isNotEmpty)...[
+       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | روابط ${r.aliasResolved}/${r.aliasLinks} | غير مسترجعة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.indexOnlyAttempts.isNotEmpty)...[
+         Text('وجهات alias بلا سجل page: ${r.indexOnlyResolved} / ${r.indexOnlyAttempts.length}'),
+         for(final item in r.indexOnlyAttempts.take(30))SelectableText('${item['requested_id']} → ${item['target_id']} · ${item['status']}'),
+       ],if(r.aliasFailures.isNotEmpty)...[
          Text('أخطاء الروابط: ${r.aliasFailures.length} (التقرير يحفظها جميعًا)'),
          for(final failure in r.aliasFailures.take(30))SelectableText('${failure['requested_id']} · ${(failure['trace'] as List).join(' → ')}\n${failure['error']}'),
          TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:const JsonEncoder.withIndent('  ').convert(r.aliasFailures))),icon:const Icon(Icons.copy),label:const Text('نسخ جميع أخطاء الروابط')),

@@ -85,10 +85,11 @@ extension ResearchWorkspace on _LibraryScreenState {
     if(page==null)return '';
     final key='${book['book_id']}-${page['id']}';
     try{
-      final source=studioAliases.resolve(key);
+      final indexOnly=<String>[];
+      final source=studioAliases.resolve(key,indexOnlyTargets:indexOnly);
       if(source==key)return '';
       final origin=byId[studioPageKey(source).book];
-      return 'رابط الشاملة: $key → $source${origin==null?'':' — ${str(origin['book_name'])}'}';
+      return 'رابط الشاملة: $key → $source${origin==null?'':' — ${str(origin['book_name'])}'}${indexOnly.isEmpty?'':' [الوجهة بلا سجل صفحة في SQLite؛ الاسترجاع بالمعرف الصريح من الفهرس]'}';
     }catch(_){return '';}
   }
   Future<void> inspectReaderPage()async{
@@ -109,9 +110,11 @@ extension ResearchWorkspace on _LibraryScreenState {
     for(final page in sample){
       final key='$id-$page';
       try{
-        final source=studioAliases.resolve(key);
+        final indexOnly=<String>[];
+        final source=studioAliases.resolve(key,indexOnlyTargets:indexOnly);
         sources.add(source);
         if(source!=key)metadata.writeln('Alias: $key -> $source');
+        if(indexOnly.isNotEmpty)metadata.writeln('Explicit terminal alias target without page row: $source; exact index verification required');
       }catch(ex){metadata.writeln('Alias resolution failed for $key: $ex');}
     }
     Future<String> inspect()async{

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:sqlite3/sqlite3.dart' as sql;
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +27,38 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('alias permits only explicit terminal index candidate without page row',(){
+    final dir=Directory.systemTemp.createTempSync('shamela-alias-test-');
+    try{
+      String path(int id)=>'${dir.path}/$id.db';
+      final a=sql.sqlite3.open(path(21514));
+      try{
+        a.execute('CREATE TABLE page(id INTEGER PRIMARY KEY)');
+        a.execute('INSERT INTO page VALUES (672),(673),(674),(675)');
+        a.execute('CREATE TABLE alias(this_id INTEGER,book_id INTEGER,page_id INTEGER)');
+        a.execute('INSERT INTO alias VALUES (672,950,169),(673,950,170),(674,950,171),(675,950,172)');
+      }finally{a.dispose();}
+      final b=sql.sqlite3.open(path(950));
+      try{
+        b.execute('CREATE TABLE page(id INTEGER PRIMARY KEY)');
+        b.execute('INSERT INTO page VALUES (171)');
+        b.execute('CREATE TABLE alias(this_id INTEGER,book_id INTEGER,page_id INTEGER)');
+        b.execute('INSERT INTO alias VALUES (172,950,171)');
+      }finally{b.dispose();}
+      final resolver=StudioAliasResolver(path);
+      final candidates=<String>[],trace=<String>[];
+      expect(resolver.resolve('21514-672',trace:trace,indexOnlyTargets:candidates),'950-169');
+      expect(trace,['21514-672','950-169']);
+      expect(candidates,['950-169']);
+      candidates.clear();
+      expect(resolver.resolve('21514-674',indexOnlyTargets:candidates),'950-171');
+      expect(candidates,isEmpty);
+      expect(()=>resolver.resolve('950-169'),throwsA(isA<StudioAliasException>()));
+      expect(()=>resolver.resolve('21514-675'),throwsA(isA<StudioAliasException>()));
+      expect(()=>resolver.resolve('21514-999'),throwsA(isA<StudioAliasException>()));
+    }finally{dir.deleteSync(recursive:true);}
+  });
+
   test('alias failures retain complete traces beyond the sample limit',(){
     final result=AuditBookResult(21514,'كتاب',36);
     for(var i=0;i<12;i++){result.sample('example');}
