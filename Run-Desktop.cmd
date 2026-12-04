@@ -109,7 +109,7 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.18.0-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.18.1-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed

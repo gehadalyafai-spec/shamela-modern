@@ -52,6 +52,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
  bool studioBrowsing=false,railCollapsed=false,studioLegacyMode=false;
  String studioBrowseLayout='gallery';
  bool studioBrowseInspector=false;
+ String studioGalleryDensity='comfortable',studioCatalogMatch='phrase';
+ final studioPinnedCategories=<int>{};
+ final studioCatalogIndex=StudioCatalogIndex();
+ int studioLocalRevision=0;
  late final Map<int,int> studioLegacyCounts={for(final g in _legacyGroups)g.id:books.where(g.matches).length};
  double studioCatalogWidth=360;
  bool readerInspector=false;
@@ -151,6 +155,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(state['spacing'] is num)spacing=(state['spacing'] as num).clamp(1.4,2.4).toDouble();
      if(['Traditional Arabic','Arial','Tahoma'].contains(state['font']))readerFont=state['font'] as String;
      final prefs=StudioPreferences.fromJson(state['studio']);
+     studioBrowseLayout=prefs.browseLayout;studioBrowseInspector=prefs.browseInspector;studioGalleryDensity=prefs.galleryDensity;studioCatalogMatch=prefs.catalogMatch;order=prefs.catalogOrder;
+     studioPinnedCategories.addAll(prefs.pinnedCategories.where((id)=>categories.any((c)=>c['category_id']==id)));
      studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
      railCollapsed=prefs.railCollapsed;studioCatalogWidth=prefs.catalogWidth;readerMeasure=prefs.readerMeasure;readerFillWidth=prefs.readerFillWidth;readerInspector=prefs.inspector;formatHeadings=prefs.headings;
      if(restoreSession)tabs.addAll(prefs.tabs.where(byId.containsKey));
@@ -242,7 +248,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   try{
     final file=bookFile(id),exists=await File(file).exists();
     if(!mounted||t!=ticket)return;
-    setState(()=>localFileStatus[id]=exists);
+    setState((){if(localFileStatus[id]!=exists){localFileStatus[id]=exists;studioLocalRevision++;}});
     if(!exists)throw Exception('ملف هذا الكتاب غير موجود محليًا. حدّث الكتب أو نزّل الكتاب من برنامج الشاملة الرسمي ثم أعد تشغيل البرنامج.');
     var metadata=bookMetadata.get(id);
     if(metadata!=null){bookMetadataHits++;}
@@ -299,13 +305,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
  Color get accent=>night?palette.darkAccent:palette.accent;
  Color get readerPaper=>night?palette.darkPaper:tone==1?Colors.white:palette.paper;
  Color get active=>night?palette.darkActive:palette.active;
- List<Map<String,Object?>> get filtered {
-   final q=norm(query.trim());
-   final rows=books.where((b)=>(!favoritesOnly||favorites.contains(b['book_id']))&&inCategory(b,category)&&(studioCategoryFilter.isEmpty||studioCategoryFilter.contains(b['book_category']))&&(!localOnly||catalogLocal(b))&&norm('${b['book_name']} ${b['author_name']}').contains(q)).toList();
-   if(order==1)rows.sort((a,b)=>str(a['author_name']).compareTo(str(b['author_name'])));
-   if(order==2)rows.sort((a,b)=>(int.tryParse(str(a['death_number']))??999999).compareTo(int.tryParse(str(b['death_number']))??999999));
-   return rows;
- }
+ List<Map<String,Object?>> get filtered=>studioCatalogIndex.filter(books,
+   query:query,match:studioCatalogMatch,category:category,categories:studioCategoryFilter,order:order,
+   favoritesOnly:favoritesOnly,favorites:favorites,localOnly:localOnly,localRevision:studioLocalRevision,recent:recent,
+   inCategory:inCategory,isLocal:catalogLocal);
  String get categoryName {
    if(category==lecturesId)return 'المحاضرات المفرغة والدروس';
    final legacy=legacyGroup(category);if(legacy!=null)return legacy.name;

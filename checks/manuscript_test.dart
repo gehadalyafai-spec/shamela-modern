@@ -27,6 +27,41 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('gallery preferences round trip and reject unsupported choices',(){
+    final p=StudioPreferences.fromJson({'browseLayout':'list','browseInspector':true,'galleryDensity':'compact','catalogMatch':'words','catalogOrder':3,'pinnedCategories':[4,4,7,-1,'9']});
+    expect(p.browseLayout,'list');expect(p.browseInspector,isTrue);expect(p.galleryDensity,'compact');expect(p.catalogMatch,'words');expect(p.catalogOrder,3);expect(p.pinnedCategories,[4,7]);
+    expect(StudioPreferences.fromJson(p.toJson()).toJson(),p.toJson());
+    final bad=StudioPreferences.fromJson({'browseLayout':'bad','catalogOrder':12,'galleryDensity':'bad','catalogMatch':'bad'});
+    expect(bad.browseLayout,'gallery');expect(bad.catalogOrder,0);expect(bad.galleryDensity,'comfortable');expect(bad.catalogMatch,'phrase');
+  });
+  test('gallery compact sizing is bounded',(){
+    expect(studioGalleryColumns(320,compact:true),2);
+    expect(studioGalleryColumns(1000,compact:true),6);
+    expect(studioGalleryColumns(4000,compact:true),8);
+  });
+  test('catalog cache preserves filters and invalidates local and favorite state',(){
+    final index=StudioCatalogIndex();
+    final rows=<Map<String,Object?>>[{'book_id':1,'book_name':'كتاب العلم','author_name':'أحمد','book_category':3},{'book_id':2,'book_name':'العلم والعمل','author_name':'محمد','book_category':4}];
+    final fav=<int>{1},local=<int>{1};
+    List<Map<String,Object?>> run({String q='',String match='phrase',Set<int> cats=const {},bool favorite=false,bool localOnly=false,int revision=0,int order=0,List<int> recent=const []})=>index.filter(rows,query:q,match:match,category:null,categories:cats,order:order,favoritesOnly:favorite,favorites:fav,localOnly:localOnly,localRevision:revision,recent:recent,inCategory:(b,id)=>id==null||b['book_category']==id,isLocal:(b)=>local.contains(b['book_id']));
+    expect(run(q:'العلم احمد',match:'words').map((b)=>b['book_id']),[1]);
+    expect(identical(run(q:'العلم احمد',match:'words'),run(q:'العلم احمد',match:'words')),isTrue);
+    expect(run(q:'#٢').single['book_id'],2);
+    expect(run(cats:{4}).single['book_id'],2);
+    expect(run(favorite:true).single['book_id'],1);fav..clear()..add(2);expect(run(favorite:true).single['book_id'],2);
+    expect(run(localOnly:true).single['book_id'],1);local..clear()..add(2);expect(run(localOnly:true,revision:1).single['book_id'],2);
+    expect(run(order:3,recent:[2]).map((b)=>b['book_id']),[2,1]);
+    expect(index.hits,greaterThan(0));expect(index.indexed,2);
+  });
+  test('catalog index rebuilds on source identity change and category labels remain exact',(){
+    final index=StudioCatalogIndex();
+    List<Map<String,Object?>> run(List<Map<String,Object?>> rows)=>index.filter(rows,query:'',match:'phrase',category:null,categories:{},order:0,favoritesOnly:false,favorites:{},localOnly:false,localRevision:0,recent:[],inCategory:(b,id)=>true,isLocal:(b)=>true);
+    expect(run([{'book_id':1}]).single['book_id'],1);
+    expect(run([{'book_id':2}]).single['book_id'],2);
+    final cats=<Map<String,Object?>>[{'category_id':3,'category_name':'التفسير'}];
+    expect(index.categoryLabel(cats,3),'التفسير');expect(index.categoryLabel(cats,99),'غير مصنف');
+    expect(index.categoryLabel([{'category_id':3,'category_name':'قسم'}],3),'قسم');
+  });
   test('atlas filter preserves all official category IDs and searches group names',(){
     final options=<StudioCategory>[(id:3,label:'التفسير',count:30),(id:4,label:'علوم القرآن',count:20),(id:999,label:'قسم جديد',count:5)];
     final groups=studioAtlasGroups(options,'');
