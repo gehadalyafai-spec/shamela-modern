@@ -27,6 +27,50 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reader queue prioritizes foreground without interrupting active reads',()async{
+    final queue=StudioReadQueue<String,String>(),gate=Completer<String>(),started=Completer<void>();
+    final order=<String>[];
+    final active=queue.run('active',()async{order.add('active');started.complete();return gate.future;},background:true);
+    await started.future;
+    final background=queue.run('background',()async{order.add('background');return 'b';},background:true);
+    final foreground=queue.run('foreground',()async{order.add('foreground');return 'f';});
+    expect(queue.foregroundWaiting,1);
+    gate.complete('a');
+    expect(await active,'a');expect(await foreground,'f');expect(await background,'b');
+    expect(order,['active','foreground','background']);
+    expect(queue.length,0);
+  });
+  test('foreground promotes identical queued prefetch even when its generation expired',()async{
+    final queue=StudioReadQueue<String,String>(),gate=Completer<String>(),started=Completer<void>();
+    final active=queue.run('active',()async{started.complete();return gate.future;});
+    await started.future;
+    var calls=0;
+    final speculative=queue.run('page',()async{calls++;return 'exact';},background:true,stillWanted:()=>false);
+    final direct=queue.run('page',()async{calls++;return 'unexpected';});
+    expect(identical(speculative,direct),isTrue);
+    expect(queue.promoted,1);
+    gate.complete('done');await active;
+    expect(await direct,'exact');expect(calls,1);expect(queue.discarded,0);
+  });
+  test('stale queued prefetch is discarded and exact failures allow retry',()async{
+    final queue=StudioReadQueue<String,String>();
+    var calls=0;
+    final stale=queue.run('old',()async{calls++;return 'old';},background:true,stillWanted:()=>false);
+    final discarded=expectLater(stale,throwsA(isA<StudioPrefetchCancelled>()));
+    final failure=queue.run('page',()=>Future<String>.error(StateError('failed')));
+    await expectLater(failure,throwsStateError);await discarded;
+    expect(calls,0);expect(queue.discarded,1);
+    expect(await queue.run('page',()async=>'retry'),'retry');
+  });
+  test('closing queue releases waiting jobs without starting them',()async{
+    final queue=StudioReadQueue<String,String>();
+    var calls=0;
+    final waiting=queue.run('queued',()async{calls++;return 'value';});
+    final rejected=expectLater(waiting,throwsA(isA<StudioPrefetchCancelled>()));
+    queue.close();await rejected;
+    expect(calls,0);expect(queue.length,0);
+    await expectLater(queue.run('new',()async=>'no'),throwsStateError);
+  });
   test('bounded LRU retains empty values and promotes recent reads',(){
     final cache=StudioMemoryCache<String,String>(2);
     cache.put('a','');cache.put('b','body');

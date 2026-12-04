@@ -20,12 +20,12 @@ extension ResearchWorkspace on _LibraryScreenState {
       finally{db.dispose();}
     }catch(_){return null;}
   }
-  Future<String> readPageText(String key)async{
+  Future<String> readPageText(String key,{bool background=false,bool Function()? stillWanted})async{
     final cached=pageCache.remove(key);
     if(cached!=null){pageCache[key]=cached;pageCacheHits++;return cached.text;}
     if(footOnlyCache.containsKey(key))throw StateError('SHAMELA_NO_BODY $key');
     if(pendingPages.contains(key))sharedPageReads++;
-    return pendingPages.run(key,()=>loadUncachedPage(key));
+    return pendingPages.run(key,()=>loadUncachedPage(key),background:background,stillWanted:stillWanted);
   }
   Future<String> loadUncachedPage(String key)async{
     pageLoads++;
@@ -48,6 +48,7 @@ extension ResearchWorkspace on _LibraryScreenState {
         return parsed.text;
       }
     }
+    if(!mounted)throw StateError('Reader disposed');
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز');
     final proc=await Process.start(java!,['-Xmx512m','-cp','${bridge!.path};$jars\\*','PageReader',path(r'database\store\page'),source]);
     try{
@@ -93,7 +94,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       if(!mounted||ticket!=generation||bookId!=id||liveReader==null)return;
       if(next<0||next>=pages.length)continue;
       final key='$id-${pages[next]['id']}';
-      try{await readPageText(key);}catch(_){}
+      try{await readPageText(key,background:true,stillWanted:()=>mounted&&ticket==generation&&bookId==id&&liveReader!=null);}catch(_){}
     }
   }
   String studioAliasNote(Map<String,Object?> book,Map<String,Object?>? page){

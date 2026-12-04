@@ -96,7 +96,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final searchHistory=<String>[];
  final pageCache=<String,ReaderPage>{};
  late final StudioAliasResolver studioAliases=StudioAliasResolver(bookFile);
- final pendingPages=StudioPending<String,String>();
+ final pendingPages=StudioReadQueue<String,String>();
  StudioLiveReader? liveReader;
  final footOnlyCache=<String,String>{};
  final footCache=StudioMemoryCache<String,String>(100);
@@ -281,7 +281,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();footCache.clear();bookMetadata.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();footCache.clear();bookMetadata.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;

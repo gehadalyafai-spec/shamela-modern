@@ -13,6 +13,68 @@ class StudioPending<K,V>{
    _pending[key]=future;return future;
  }
 }
+// A single foreground-first reader queue. An active request is never interrupted,
+// because the line protocol must consume its exact response before the next ID.
+class StudioPrefetchCancelled implements Exception{
+ const StudioPrefetchCancelled();
+}
+class _StudioReadJob<K,V>{
+ _StudioReadJob(this.key,this.load,this.background,this.stillWanted);
+ final K key;
+ final Future<V> Function() load;
+ bool background;
+ final bool Function()? stillWanted;
+ final result=Completer<V>();
+}
+class StudioReadQueue<K,V>{
+ final _jobs=<K,_StudioReadJob<K,V>>{};
+ final _waiting=<_StudioReadJob<K,V>>[];
+ bool _active=false,_closed=false;
+ int promoted=0,discarded=0;
+ int get length=>_jobs.length;
+ int get queued=>_waiting.length;
+ int get foregroundWaiting=>_waiting.where((job)=>!job.background).length;
+ bool contains(K key)=>_jobs.containsKey(key);
+ Future<V>? existing(K key)=>_jobs[key]?.result.future;
+ Future<V> run(K key,Future<V> Function() load,{bool background=false,bool Function()? stillWanted}){
+   if(_closed)return Future<V>.error(StateError('Reader queue closed'));
+   final current=_jobs[key];
+   if(current!=null){
+     if(!background&&current.background){current.background=false;promoted++;}
+     return current.result.future;
+   }
+   final job=_StudioReadJob<K,V>(key,load,background,stillWanted);
+   _jobs[key]=job;_waiting.add(job);
+   scheduleMicrotask(_drain);
+   return job.result.future;
+ }
+ void _discard(_StudioReadJob<K,V> job){
+   _jobs.remove(job.key);discarded++;
+   job.result.completeError(const StudioPrefetchCancelled());
+ }
+ void _drain(){
+   if(_closed||_active)return;
+   while(_waiting.isNotEmpty){
+     final firstForeground=_waiting.indexWhere((job)=>!job.background);
+     final job=_waiting.removeAt(firstForeground<0?0:firstForeground);
+     if(job.background&&job.stillWanted!=null&&!job.stillWanted!()){
+       _discard(job);continue;
+     }
+     _active=true;unawaited(_execute(job));return;
+   }
+ }
+ Future<void> _execute(_StudioReadJob<K,V> job)async{
+   try{job.result.complete(await job.load());}
+   catch(error,stack){job.result.completeError(error,stack);}
+   finally{_jobs.remove(job.key);_active=false;scheduleMicrotask(_drain);}
+ }
+ void close(){
+   if(_closed)return;
+   _closed=true;
+   for(final job in _waiting){_discard(job);}
+   _waiting.clear();
+ }
+}
 // Bounded LRU, including cached empty strings. No failures are cached.
 class StudioMemoryCache<K,V extends Object>{
  StudioMemoryCache(this.capacity):assert(capacity>0);
