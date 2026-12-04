@@ -161,7 +161,7 @@ extension ResearchTools on _LibraryScreenState {
     ])),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(dialog),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
       change((){busy=true;message='';});
       try{final f=File(filename.trim());if(!f.path.toLowerCase().endsWith('.json'))throw Exception('امتداد الملف يجب أن يكون JSON');
-        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'readingTrail':readingTrail,'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
+        final payload=const JsonEncoder.withIndent('  ').convert({'format':'shamela-modern-research','version':1,'createdAt':DateTime.now().toIso8601String(),'saved':saved,'projects':projects,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),'recent':recent,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'readingTrail':readingTrail,'pageMarks':pageMarks,'settings':{'night':night,'tone':tone,'fontSize':size,'font':readerFont,'spacing':spacing,'studio':studioPreferences}});
         await f.create(exclusive:true);await f.writeAsString(payload,flush:true);if(ctx.mounted)change(()=>message='تم حفظ النسخة: ${f.path}');
       }catch(e){if(ctx.mounted)change(()=>message='تعذر الحفظ: $e');}finally{if(ctx.mounted)change(()=>busy=false);}
     },child:const Text('حفظ النسخة'))]))));

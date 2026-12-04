@@ -23,6 +23,7 @@ part 'continuous_reader.dart';
 part 'scientific_indexes.dart';
 part 'studio_design.dart';
 part 'library_atlas.dart';
+part 'page_marks.dart';
 part 'integrity_audit.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
@@ -66,6 +67,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  double readerMeasure=780;
  bool readerFillWidth=false;
  StudioReaderAppearance readerAppearance=const StudioReaderAppearance();
+ StudioMenuAppearance menuAppearance=const StudioMenuAppearance();
+ final pageMarks=<Map<String,Object?>>[];
  String studioPaletteId='heritage';
  bool studioMotion=true,studioDense=false,restoreSession=false;
  int startupStage=0;
@@ -168,7 +171,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(state['spacing'] is num)spacing=(state['spacing'] as num).clamp(1.4,2.4).toDouble();
      if(['Traditional Arabic','Arial','Tahoma'].contains(state['font']))readerFont=state['font'] as String;
      final prefs=StudioPreferences.fromJson(state['studio']);
-     readerAppearance=prefs.readerAppearance;
+     readerAppearance=prefs.readerAppearance;menuAppearance=prefs.menuAppearance;
+     pageMarks.addAll(studioPageMarks(state['pageMarks'],byId.keys.toSet()));
      studioBrowseLayout=prefs.browseLayout;studioBrowseInspector=prefs.browseInspector;studioGalleryDensity=prefs.galleryDensity;studioCatalogMatch=prefs.catalogMatch;order=prefs.catalogOrder;
      studioPinnedCategories.addAll(prefs.pinnedCategories.where((id)=>categories.any((c)=>c['category_id']==id)));
      studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
@@ -178,7 +182,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  Map<String,Object?> profilePayload()=>{'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
    'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),
-   'readingTrail':readingTrail,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
+   'readingTrail':readingTrail,'pageMarks':pageMarks,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
  void writeProfile({Map<String,Object?> overrides=const {}}){
    if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
    profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({...profilePayload(),...overrides})]);
@@ -418,6 +422,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          ])),
          if(!focus)action(Icons.view_sidebar_outlined,'إظهار أو إخفاء قائمة الكتب',toggleReaderCatalog),
          if(!focus)action(readerInspector?Icons.vertical_split:Icons.vertical_split_outlined,'لوحة المصدر والفهرس والحواشي',toggleReaderInspector),
+         action(studioCurrentMark==null?Icons.bookmark_border:Icons.bookmark,'إشارة مرجعية وملاحظة',editCurrentPageMark),
          action(focus?Icons.fullscreen_exit:Icons.fullscreen,'قراءة مركزة',()=>refreshState(()=>focus=!focus)),
          action(favorites.contains(bookId)?Icons.star:Icons.star_border,'المفضلة',toggleFavorite),
        ])),

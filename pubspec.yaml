@@ -1,7 +1,7 @@
 name: shamela_modern
 description: Unofficial read-only Shamela desktop prototype.
 publish_to: 'none'
-version: 0.18.7+57
+version: 0.18.8+58
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
@@ -25,3 +25,22 @@ flutter:
     - bridge/FieldSearchReader.class.gz.b64
     - bridge/IndexProbe.class.gz.b64
     - bridge/ScienceReader.class.gz.b64
+    - assets/fonts/tajawal-OFL.txt
+    - assets/fonts/ibmplexsansarabic-OFL.txt
+    - assets/fonts/cairo-OFL.txt
+  fonts:
+    - family: Studio Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+    - family: Studio IBM Plex Arabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+    - family: Studio Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Variable.ttf

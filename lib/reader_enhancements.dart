@@ -136,6 +136,7 @@ extension ReaderEnhancements on _LibraryScreenState{
      IconButton(tooltip:'الفهرس',onPressed:loading||pages.isEmpty?null:showToc,icon:const Icon(Icons.list_alt)),
      IconButton(tooltip:'الحواشي',onPressed:currentPageId==null||loading?null:showFootnotes,icon:const Icon(Icons.notes_outlined)),
      IconButton(tooltip:'البحث داخل الصفحة',onPressed:available?findOnPage:null,icon:const Icon(Icons.find_in_page_outlined)),
+     IconButton(tooltip:'إشارة مرجعية',onPressed:available?editCurrentPageMark:null,icon:Icon(studioCurrentMark==null?Icons.bookmark_border:Icons.bookmark)),
      IconButton(tooltip:'حفظ فائدة',onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined)),
      IconButton(tooltip:'قراءة متصلة',onPressed:currentPageId==null||loading?null:showContinuousReader,icon:const Icon(Icons.view_agenda_outlined)),
      IconButton(tooltip:'ملء العرض أو العودة للورق',onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz)),

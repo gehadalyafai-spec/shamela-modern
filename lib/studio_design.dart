@@ -299,7 +299,7 @@ const studioPalettes=<String,StudioPalette>{
  'sand':StudioPalette('الورق والمخطوط',Color(0xffeee8dc),Color(0xfffbf6ec),Color(0xff3b3026),Color(0xff756858),Color(0xffded1bc),Color(0xff805e37),Color(0xffeee0cb),Color(0xfff7eedc),Color(0xff211d19),Color(0xff2b2520),Color(0xffe1bf88),Color(0xff483a2b),Color(0xff302820)),
 };
 class StudioPreferences{
- const StudioPreferences({this.palette='heritage',this.motion=true,this.dense=false,this.restoreSession=false,this.railCollapsed=false,this.catalogWidth=360,this.readerMeasure=780,this.readerFillWidth=false,this.inspector=false,this.headings=true,this.tabs=const [],this.browseLayout='gallery',this.browseInspector=false,this.galleryDensity='comfortable',this.catalogMatch='phrase',this.catalogOrder=0,this.pinnedCategories=const [],this.readerAppearance=const StudioReaderAppearance()});
+ const StudioPreferences({this.palette='heritage',this.motion=true,this.dense=false,this.restoreSession=false,this.railCollapsed=false,this.catalogWidth=360,this.readerMeasure=780,this.readerFillWidth=false,this.inspector=false,this.headings=true,this.tabs=const [],this.browseLayout='gallery',this.browseInspector=false,this.galleryDensity='comfortable',this.catalogMatch='phrase',this.catalogOrder=0,this.pinnedCategories=const [],this.readerAppearance=const StudioReaderAppearance(),this.menuAppearance=const StudioMenuAppearance()});
  final String palette;
  final bool motion,dense,restoreSession,railCollapsed,inspector,headings,readerFillWidth;
  final double catalogWidth,readerMeasure;
@@ -308,15 +308,16 @@ class StudioPreferences{
  final bool browseInspector;
  final int catalogOrder;
  final StudioReaderAppearance readerAppearance;
+ final StudioMenuAppearance menuAppearance;
  factory StudioPreferences.fromJson(Object? raw){
    final data=raw is Map?raw:const <String,Object?>{};
    double number(String key,double fallback,double low,double high){
      final value=data[key];return value is num&&value.isFinite?value.clamp(low,high).toDouble():fallback;
    }
    final name=str(data['palette']),items=data['tabs'],pins=data['pinnedCategories'];
-   return StudioPreferences(palette:studioPalettes.containsKey(name)?name:'heritage',motion:data['motion']!=false,dense:data['dense']==true,restoreSession:data['restoreSession']==true,railCollapsed:data['railCollapsed']==true,catalogWidth:number('catalogWidth',360,260,680),readerMeasure:number('readerMeasure',780,600,1100),readerFillWidth:data['readerFillWidth']==true,inspector:data['inspector']==true,headings:data['headings']!=false,tabs:items is List?items.whereType<int>().where((id)=>id>0).toSet().take(60).toList():const [],browseLayout:['gallery','list','classic'].contains(data['browseLayout'])?str(data['browseLayout']):'gallery',browseInspector:data['browseInspector']==true,galleryDensity:data['galleryDensity']=='compact'?'compact':'comfortable',catalogMatch:data['catalogMatch']=='words'?'words':'phrase',catalogOrder:data['catalogOrder'] is int&&(data['catalogOrder'] as int)>=0&&(data['catalogOrder'] as int)<=3?data['catalogOrder'] as int:0,pinnedCategories:pins is List?pins.whereType<int>().where((id)=>id>0).toSet().take(40).toList():const [],readerAppearance:StudioReaderAppearance.fromJson(data['readerAppearance']));
+   return StudioPreferences(palette:studioPalettes.containsKey(name)?name:'heritage',motion:data['motion']!=false,dense:data['dense']==true,restoreSession:data['restoreSession']==true,railCollapsed:data['railCollapsed']==true,catalogWidth:number('catalogWidth',360,260,680),readerMeasure:number('readerMeasure',780,600,1100),readerFillWidth:data['readerFillWidth']==true,inspector:data['inspector']==true,headings:data['headings']!=false,tabs:items is List?items.whereType<int>().where((id)=>id>0).toSet().take(60).toList():const [],browseLayout:['gallery','list','classic'].contains(data['browseLayout'])?str(data['browseLayout']):'gallery',browseInspector:data['browseInspector']==true,galleryDensity:data['galleryDensity']=='compact'?'compact':'comfortable',catalogMatch:data['catalogMatch']=='words'?'words':'phrase',catalogOrder:data['catalogOrder'] is int&&(data['catalogOrder'] as int)>=0&&(data['catalogOrder'] as int)<=3?data['catalogOrder'] as int:0,pinnedCategories:pins is List?pins.whereType<int>().where((id)=>id>0).toSet().take(40).toList():const [],readerAppearance:StudioReaderAppearance.fromJson(data['readerAppearance']),menuAppearance:StudioMenuAppearance.fromJson(data['menuAppearance']));
  }
- Map<String,Object?> toJson()=>{'palette':palette,'motion':motion,'dense':dense,'restoreSession':restoreSession,'railCollapsed':railCollapsed,'catalogWidth':catalogWidth,'readerMeasure':readerMeasure,'readerFillWidth':readerFillWidth,'inspector':inspector,'headings':headings,'tabs':tabs,'browseLayout':browseLayout,'browseInspector':browseInspector,'galleryDensity':galleryDensity,'catalogMatch':catalogMatch,'catalogOrder':catalogOrder,'pinnedCategories':pinnedCategories,'readerAppearance':readerAppearance.toJson()};
+ Map<String,Object?> toJson()=>{'palette':palette,'motion':motion,'dense':dense,'restoreSession':restoreSession,'railCollapsed':railCollapsed,'catalogWidth':catalogWidth,'readerMeasure':readerMeasure,'readerFillWidth':readerFillWidth,'inspector':inspector,'headings':headings,'tabs':tabs,'browseLayout':browseLayout,'browseInspector':browseInspector,'galleryDensity':galleryDensity,'catalogMatch':catalogMatch,'catalogOrder':catalogOrder,'pinnedCategories':pinnedCategories,'readerAppearance':readerAppearance.toJson(),'menuAppearance':menuAppearance.toJson()};
 }
 
 // Identity comes from the original primary-author ID, never a display-name guess.
@@ -482,7 +483,7 @@ class _StudioCategoryPopoverState extends State<_StudioCategoryPopover>{
  }
 }
 extension StudioDesign on _LibraryScreenState{
- Map<String,Object?> get studioPreferences=>StudioPreferences(palette:studioPaletteId,motion:studioMotion,dense:studioDense,restoreSession:restoreSession,railCollapsed:railCollapsed,catalogWidth:studioCatalogWidth,readerMeasure:readerMeasure,readerFillWidth:readerFillWidth,inspector:readerInspector,headings:formatHeadings,tabs:tabs.take(60).toList(),browseLayout:studioBrowseLayout,browseInspector:studioBrowseInspector,galleryDensity:studioGalleryDensity,catalogMatch:studioCatalogMatch,catalogOrder:order,pinnedCategories:studioPinnedCategories.take(40).toList(),readerAppearance:readerAppearance).toJson();
+ Map<String,Object?> get studioPreferences=>StudioPreferences(palette:studioPaletteId,motion:studioMotion,dense:studioDense,restoreSession:restoreSession,railCollapsed:railCollapsed,catalogWidth:studioCatalogWidth,readerMeasure:readerMeasure,readerFillWidth:readerFillWidth,inspector:readerInspector,headings:formatHeadings,tabs:tabs.take(60).toList(),browseLayout:studioBrowseLayout,browseInspector:studioBrowseInspector,galleryDensity:studioGalleryDensity,catalogMatch:studioCatalogMatch,catalogOrder:order,pinnedCategories:studioPinnedCategories.take(40).toList(),readerAppearance:readerAppearance,menuAppearance:menuAppearance).toJson();
  Duration studioDuration(int milliseconds)=>studioMotion?Duration(milliseconds:milliseconds):Duration.zero;
  Widget studioStartup(){
    const stages=['قراءة فهرس الكتب والأقسام','العثور على محرك القراءة المحلي','تجهيز محركات البحث','تحميل بيانات الباحث والأغلفة'];
@@ -512,6 +513,7 @@ extension StudioDesign on _LibraryScreenState{
    var fillWidth=readerFillWidth;
    var browseLayout=studioBrowseLayout,browseInspector=studioBrowseInspector,galleryDensity=studioGalleryDensity,catalogMatch=studioCatalogMatch;
    var font=readerFont,paperTone=tone;
+   var menuFont=menuAppearance.family,menuScale=menuAppearance.scale;
    final result=await showDialog<bool>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final sample=studioPalettes[paletteId]!;
      final sampleCanvas=dark?sample.darkCanvas:sample.canvas,sampleSurface=dark?sample.darkSurface:sample.surface,sampleInk=dark?const Color(0xffe9eaf0):sample.ink,sampleAccent=dark?sample.darkAccent:sample.accent;
@@ -532,6 +534,15 @@ extension StudioDesign on _LibraryScreenState{
            Container(width:78,height:116,padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:sampleSurface,borderRadius:BorderRadius.circular(6)),child:Column(children:[Icon(Icons.library_books_outlined,color:sampleAccent),const SizedBox(height:8),Icon(Icons.search,color:sampleAccent),const SizedBox(height:8),Icon(Icons.bookmark_outline,color:sampleAccent)])),
            const SizedBox(width:10),Expanded(child:Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:dark?sample.darkPaper:paperTone==1?Colors.white:sample.paper,borderRadius:BorderRadius.circular(6)),child:Text('مساحة للقراءة والبحث والتأليف العلمي.',style:TextStyle(fontFamily:font,fontSize:fontSize,height:leading,color:sampleInk)))),
          ])),
+         title('خطوط القوائم والواجهة'),
+         Text('خط مستقل عن خط الكتاب. الخطوط الثلاثة العربية مضمنة وتعمل دون اتصال.',style:TextStyle(color:muted,fontSize:12)),
+         Wrap(spacing:10,runSpacing:10,children:[for(final entry in studioMenuFonts.entries)SizedBox(width:210,child:Material(color:sampleSurface,borderRadius:BorderRadius.circular(10),child:InkWell(onTap:()=>change(()=>menuFont=entry.key),borderRadius:BorderRadius.circular(10),child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(border:Border.all(color:menuFont==entry.key?sampleAccent:line,width:menuFont==entry.key?2:1),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Text(entry.value,style:TextStyle(fontFamily:entry.key,fontSize:18,fontWeight:FontWeight.w600,color:sampleInk)),
+           Text('المكتبة · البحث العلمي',style:TextStyle(fontFamily:entry.key,fontSize:14*menuScale,color:sampleInk)),
+           const SizedBox(height:4),Text('الفوائد والمشروعات',style:TextStyle(fontFamily:entry.key,fontSize:12*menuScale,color:sampleInk)),
+         ])))))]),
+         Text('حجم نص التنقل: ${(menuScale*100).round()}٪'),Slider(value:menuScale,min:0.9,max:1.2,divisions:6,onChanged:(v)=>change(()=>menuScale=v)),
+         Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:sampleSurface,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:Column(children:[for(final item in [('استكشاف المكتبة',Icons.library_books_outlined),('أطلس العلوم والأقسام',Icons.account_tree_outlined),('مركز الباحث',Icons.edit_note)])Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[Icon(item.$2,color:sampleAccent,size:20),const SizedBox(width:10),Expanded(child:Text(item.$1,style:TextStyle(fontFamily:menuFont,fontSize:13*menuScale,fontWeight:FontWeight.w600,color:sampleInk))),Icon(Icons.chevron_left,color:sampleAccent,size:16)]))])),
          title('مساحة العمل'),
          toggle('قوائم مكثفة','تقليل ارتفاع صفوف التنقل',dense,(v)=>change(()=>dense=v)),
          toggle('الحركات الانتقالية','انتقالات خفيفة بين الألوان والمعاينات',motion,(v)=>change(()=>motion=v)),
@@ -558,14 +569,14 @@ extension StudioDesign on _LibraryScreenState{
        ]))))),
        Divider(height:1,color:line),
        Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:8,runSpacing:8,children:[
-         OutlinedButton(onPressed:()=>change((){paletteId='heritage';dark=false;motion=true;dense=false;collapse=false;resume=false;inspector=false;headings=true;fillWidth=false;measure=780;width=360;fontSize=24;leading=1.85;font='Traditional Arabic';paperTone=0;browseLayout='gallery';browseInspector=false;galleryDensity='comfortable';catalogMatch='phrase';}),child:const Text('استعادة الافتراضي')),
+         OutlinedButton(onPressed:()=>change((){paletteId='heritage';dark=false;motion=true;dense=false;collapse=false;resume=false;inspector=false;headings=true;fillWidth=false;measure=780;width=360;fontSize=24;leading=1.85;font='Traditional Arabic';paperTone=0;browseLayout='gallery';browseInspector=false;galleryDensity='comfortable';catalogMatch='phrase';menuFont='Studio Tajawal';menuScale=1;}),child:const Text('استعادة الافتراضي')),
          TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),
          FilledButton.icon(onPressed:()=>Navigator.pop(dialog,true),icon:const Icon(Icons.check),label:const Text('حفظ الإعدادات')),
        ])),
      ])));
    })));
    if(result!=true||!mounted)return;
-   setting((){studioBrowseLayout=browseLayout;studioBrowseInspector=browseInspector;studioGalleryDensity=galleryDensity;studioCatalogMatch=catalogMatch;studioPaletteId=paletteId;night=dark;studioMotion=motion;studioDense=dense;railCollapsed=collapse;restoreSession=resume;readerInspector=inspector;formatHeadings=headings;readerMeasure=measure;readerFillWidth=fillWidth;studioCatalogWidth=width;size=fontSize;spacing=leading;readerFont=font;tone=paperTone;});
+   setting((){menuAppearance=StudioMenuAppearance(family:menuFont,scale:menuScale);studioBrowseLayout=browseLayout;studioBrowseInspector=browseInspector;studioGalleryDensity=galleryDensity;studioCatalogMatch=catalogMatch;studioPaletteId=paletteId;night=dark;studioMotion=motion;studioDense=dense;railCollapsed=collapse;restoreSession=resume;readerInspector=inspector;formatHeadings=headings;readerMeasure=measure;readerFillWidth=fillWidth;studioCatalogWidth=width;size=fontSize;spacing=leading;readerFont=font;tone=paperTone;});
    notice(profileError.isEmpty?'حُفظت إعدادات مساحة العمل':profileError);
  }
 
@@ -577,14 +588,14 @@ extension StudioDesign on _LibraryScreenState{
  ThemeData studioTheme(){
    final brightness=night?Brightness.dark:Brightness.light;
    final colors=ColorScheme.fromSeed(seedColor:palette.accent,brightness:brightness).copyWith(surface:surface,onSurface:ink,onSurfaceVariant:muted,primary:accent,secondaryContainer:active,outline:line);
-   return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:'Segoe UI',dividerColor:line,
+   return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:menuAppearance.family,fontFamilyFallback:const ['Studio Tajawal','Segoe UI','Arial'],dividerColor:line,
      appBarTheme:AppBarTheme(backgroundColor:surface,foregroundColor:ink,elevation:0,scrolledUnderElevation:0),
      dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:line))),
      popupMenuTheme:PopupMenuThemeData(color:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:line))),
      inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:canvas,isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:line)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:line)),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(8),borderSide:BorderSide(color:accent))),
      outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(foregroundColor:ink,side:BorderSide(color:line),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.symmetric(horizontal:13,vertical:12))),
      filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.symmetric(horizontal:15,vertical:12))),
-     tooltipTheme:TooltipThemeData(waitDuration:const Duration(milliseconds:400),decoration:BoxDecoration(color:night?const Color(0xff353944):const Color(0xff273d35),borderRadius:BorderRadius.circular(6)),textStyle:const TextStyle(color:Colors.white,fontSize:12)),
+     tooltipTheme:TooltipThemeData(waitDuration:const Duration(milliseconds:400),decoration:BoxDecoration(color:night?const Color(0xff353944):const Color(0xff273d35),borderRadius:BorderRadius.circular(6)),textStyle:TextStyle(color:Colors.white,fontFamily:menuAppearance.family,fontSize:12)),
    );
  }
  List<StudioCategory> get studioOptions=>[for(final c in categories)(id:c['category_id'] as int,label:str(c['category_name']),count:counts[c['category_id']]??0)];
@@ -614,9 +625,9 @@ extension StudioDesign on _LibraryScreenState{
    ]),
  ]));
  Widget studioNav(String label,IconData icon,VoidCallback? run,{bool selected=false,bool compact=false,String? detail}){
-   return Tooltip(message:label,child:Material(color:selected?active:Colors.transparent,borderRadius:BorderRadius.circular(8),child:InkWell(borderRadius:BorderRadius.circular(8),onTap:run,child:SizedBox(height:studioDense?34:42,child:Padding(padding:EdgeInsets.symmetric(horizontal:compact?0:10),child:Row(mainAxisAlignment:compact?MainAxisAlignment.center:MainAxisAlignment.start,children:[
+   return Tooltip(message:label,child:Material(color:selected?active:Colors.transparent,borderRadius:BorderRadius.circular(8),child:InkWell(borderRadius:BorderRadius.circular(8),onTap:run,child:SizedBox(height:(studioDense?38.0:46.0)*menuAppearance.scale,child:Padding(padding:EdgeInsets.symmetric(horizontal:compact?0:10),child:Row(mainAxisAlignment:compact?MainAxisAlignment.center:MainAxisAlignment.start,children:[
      Icon(icon,size:20,color:selected?accent:muted),
-     if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:ink))),if(detail!=null)Text(detail,style:TextStyle(fontSize:10,color:muted))],
+     if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13*menuAppearance.scale,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:ink))),if(detail!=null)Text(detail,style:TextStyle(fontSize:10*menuAppearance.scale,color:muted))],
    ]))))));
  }
  Widget studioRail(bool compact){
@@ -630,6 +641,7 @@ extension StudioDesign on _LibraryScreenState{
      (label:'المفضلة',icon:Icons.star_border,run:(){browseCollection(null);refreshState(()=>favoritesOnly=true);},chosen:!home&&studioBrowsing&&favoritesOnly),
      (label:'مركز الباحث',icon:Icons.edit_note,run:showResearchCenter,chosen:false),
      (label:'المحفوظات',icon:Icons.bookmarks_outlined,run:showSaved,chosen:false),
+     (label:'إشارات الصفحات',icon:Icons.bookmark_outline,run:showPageMarks,chosen:false),
    ];
    return Container(decoration:BoxDecoration(color:surface.withAlpha(242),border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(children:[
      Padding(padding:EdgeInsets.fromLTRB(compact?4:12,14,compact?4:12,12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[

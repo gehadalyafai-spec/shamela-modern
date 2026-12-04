@@ -27,6 +27,23 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('menu font preferences are independent and validated',(){
+    final p=StudioPreferences.fromJson({'menuAppearance':{'family':'Studio IBM Plex Arabic','scale':1.15},'readerAppearance':{'theme':'night'}});
+    expect(p.menuAppearance.family,'Studio IBM Plex Arabic');expect(p.menuAppearance.scale,1.15);expect(p.readerAppearance.theme,'night');
+    expect(StudioPreferences.fromJson(p.toJson()).menuAppearance.toJson(),p.menuAppearance.toJson());
+    expect(StudioMenuAppearance.fromJson({'family':'bad','scale':10}).family,'Studio Tajawal');
+    expect(StudioMenuAppearance.fromJson({'family':'bad','scale':10}).scale,1.2);
+    expect(StudioMenuAppearance.fromJson(null).scale,1);
+  });
+  test('page marks retain exact page identity and existing marks win on import',(){
+    final rows=[{'book':1,'page':4,'label':'أصل','note':'ملاحظة','color':'green','at':'2026-12-01T00:00:00'},{'book':1,'page':4,'label':'مكرر','note':'','color':'gold','at':'2026-12-02T00:00:00'},{'book':2,'page':4,'label':'آخر','note':'','color':'gold','at':'2026-12-01T00:00:00'},{'book':9,'page':4,'label':'مفقود','note':'','color':'green','at':'2026-12-01T00:00:00'}];
+    final marks=studioPageMarks(rows,{1,2});
+    expect(marks.length,2);expect(marks.first['label'],'أصل');expect(marks.last['book'],2);
+  });
+  test('invalid page marks do not turn into valid references',(){
+    expect(studioPageMarks([{'book':1,'page':0,'label':'أ','note':'','color':'green','at':'2026-12-01T00:00:00'}],{1}),isEmpty);
+    expect(studioPageMarks([{'book':1,'page':4,'label':'أ','note':'','color':'bad','at':'bad'}],{1}),isEmpty);
+  });
   test('reader appearance defaults and round trip preserve validated preferences',(){
     final a=StudioReaderAppearance.fromJson({'theme':'sepia','margin':90,'justified':true});
     expect(a.theme,'sepia');expect(a.margin,64);expect(a.align,TextAlign.justify);

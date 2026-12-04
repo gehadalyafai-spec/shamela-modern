@@ -47,6 +47,7 @@ extension DesktopNavigation on _LibraryScreenState {
    const SingleActivator(LogicalKeyboardKey.tab,control:true,shift:true):(){if(ready)cycleStudioTabs(-1);},
    const SingleActivator(LogicalKeyboardKey.f11):(){if(ready&&!home&&!studioBrowsing&&selected!=null)refreshState(()=>focus=!focus);},
    const SingleActivator(LogicalKeyboardKey.keyR,control:true,alt:true):(){if(readingActive)showReaderAppearance();},
+   const SingleActivator(LogicalKeyboardKey.keyM,control:true,shift:true):(){if(ready)showPageMarks();},
    const SingleActivator(LogicalKeyboardKey.f1):showShortcutHelp,
  };
  void rememberReading(){
@@ -100,6 +101,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
+     (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),
      (label:'فهرس الأسانيد',hint:'السند والحديث',icon:Icons.account_tree_outlined,run:showIsnadIndex),
      (label:'فحص الفهارس العلمية',hint:'Lucene aya esnad',icon:Icons.storage_outlined,run:showIndexProbe),
@@ -165,6 +167,7 @@ extension DesktopNavigation on _LibraryScreenState {
      ['Ctrl + Shift + T','استعادة تبويب مغلق'],
      ['F11','تبديل وضع القراءة المركزة'],
      ['Ctrl + Alt + R','مظهر القراءة'],
+     ['Ctrl + Shift + M','إشارات الصفحات والملاحظات'],
      ['F1','عرض الاختصارات'],
    ];
    await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختصارات لوحة المفاتيح'),content:SizedBox(width:600,height:390,child:ListView(children:[
@@ -174,7 +177,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.18.7',
+     'Shamela Studio 0.18.8',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

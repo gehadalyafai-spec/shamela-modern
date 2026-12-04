@@ -43,6 +43,12 @@ copy /Y "lib\studio_design.dart" "desktop\lib\studio_design.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\library_atlas.dart" "desktop\lib\library_atlas.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\page_marks.dart" "desktop\lib\page_marks.dart" >nul
+if errorlevel 1 goto failed
+if not exist "desktop\assets\fonts" mkdir "desktop\assets\fonts"
+if errorlevel 1 goto failed
+copy /Y "assets\fonts\*" "desktop\assets\fonts\" >nul
+if errorlevel 1 goto failed
 if not exist "desktop\bridge" mkdir "desktop\bridge"
 copy /Y "bridge\PageReader.class.gz.b64" "desktop\bridge\PageReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
@@ -109,7 +115,7 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.18.7-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.18.8-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
@@ -121,7 +127,7 @@ copy /Y "%~dp0PORTABLE-README.txt" "%SHAMELA_DIST%\PORTABLE-README.txt" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Install-Studio.cmd" "%SHAMELA_DIST%\Install-Studio.cmd" >nul
 if errorlevel 1 goto failed
-> "%SHAMELA_DIST%\release-version.txt" echo 0.18.7
+> "%SHAMELA_DIST%\release-version.txt" echo 0.18.8
 if errorlevel 1 goto failed
 echo Portable release built in "%SHAMELA_DIST%"
 echo Keep all DLLs and the data folder next to the EXE. Original books are not included.
