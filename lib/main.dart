@@ -608,6 +608,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
    int sourceLoaded=0,skippedLinks=0,missingLinkedBooks=0;
    final snippets=<String,String>{};
    List<Map<String,String>> results=[];
+   List<Map<String,String>>? proximitySource;
+   String proximityQuery='';
+   List<Map<String,String>> proximityRanked=[];
    StudioSearchCancellation? activeSearch;
    try{await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      Future<void> run({bool more=false,bool fresh=false})async{
@@ -657,8 +660,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
      final bookCounts=studioResultBookCounts(results);
      final categoryCounts=<int,int>{};
      for(final entry in bookCounts.entries){final cat=byId[entry.key]?['book_category'];if(cat is int)categoryCounts[cat]=(categoryCounts[cat]??0)+entry.value;}
-     final filtered=studioFilterSearchFields(studioSearchRows(results,byId,query:resultFilter,category:resultCategory,book:resultBook,sort:resultSort=='proximity'?'rank':resultSort),submittedTitles?'all':resultField);
-     final shown=resultSort=='proximity'?studioRankProximity(filtered,submittedTerm):filtered;
+     if(resultSort=='proximity'&&(!identical(proximitySource,results)||proximityQuery!=submittedTerm)){proximityRanked=studioRankProximity(results,submittedTerm);proximitySource=results;proximityQuery=submittedTerm;}
+     final shown=studioFilterSearchFields(studioSearchRows(resultSort=='proximity'?proximityRanked:results,byId,query:resultFilter,category:resultCategory,book:resultBook,sort:resultSort=='proximity'?'rank':resultSort),submittedTitles?'all':resultField);
      final selectedShown=studioSelectedSearchRows(shown,selectedHits);
      final groups=studioGroupSearchHits(shown,byId,resultGrouping);
      final presentation=studioSearchPresentation(shown,groups,collapsedGroups);

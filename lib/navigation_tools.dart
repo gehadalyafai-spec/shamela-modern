@@ -1,5 +1,16 @@
 part of 'main.dart';
 
+List<int> studioBenchmarkIndices(int count,int position){
+ if(count<=0)return [];
+ final center=position.clamp(0,count-1).toInt(),size=count<5?count:5;
+ final start=(center-2).clamp(0,count-size).toInt();
+ return List<int>.generate(size,(i)=>start+i);
+}
+double? studioBenchmarkMedian(List<int> samples){
+ if(samples.isEmpty)return null;
+ final values=List<int>.of(samples)..sort(),mid=samples.length~/2;
+ return values.length.isOdd?values[mid].toDouble():(values[mid-1]+values[mid])/2;
+}
 int commandScore(String title,String author,String query){
  final q=norm(query).toLowerCase().trim(), t=norm(title).toLowerCase(), a=norm(author).toLowerCase();
  if(q.isEmpty)return 1;
@@ -77,6 +88,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showCommandPalette()async{
    final commands=<({String label,String hint,IconData icon,VoidCallback run})>[
+     (label:'قياس أداء القراءة',hint:'زمن قراءة صفحات الكتاب المفتوح والقراءة المتكررة',icon:Icons.speed,run:showReadingBenchmark),
      (label:'الصفحة الرئيسية',hint:'الرئيسية',icon:Icons.home_outlined,run:goHome),
      (label:'جميع الكتب',hint:'الفهرس',icon:Icons.library_books_outlined,run:()=>browseCollection(null)),
      (label:'أطلس العلوم والأقسام',hint:'فهرس الأقسام بأعدادها',icon:Icons.account_tree_outlined,run:showLibraryAtlas),
@@ -184,6 +196,48 @@ extension DesktopNavigation on _LibraryScreenState {
      for(final row in rows)ListTile(title:Text(row[1]),trailing:Text(row[0],textDirection:TextDirection.ltr,style:const TextStyle(fontFamily:'Consolas'))),
      const Padding(padding:EdgeInsets.all(8),child:Text('اختصارات القراءة تعمل في نافذة المكتبة الأساسية، ولا تستبدل اختصارات الكتابة المعتادة.')),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))])));
+ }
+ Future<void> showReadingBenchmark()async{
+   final book=selected;
+   if(book==null||pages.isEmpty||loading){notice('افتح كتابًا وانتظر اكتمال تحميله أولًا.');return;}
+   final bookId=book['book_id'] as int;
+   final indices=studioBenchmarkIndices(pages.length,pos);
+   final keys=[for(final i in indices)'$bookId-${pages[i]['id']}'];
+   String report='';bool busy=false,stop=false,finished=false;
+   await showDialog<void>(context:studioContext,barrierDismissible:false,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     Future<void> run()async{
+       if(busy)return;
+       change((){busy=true;stop=false;finished=false;report='';});
+       final out=StringBuffer('قياس قراءة: ${str(book['book_name'])} • ${keys.length} مواضع\nالأزمنة بالمللي ثانية؛ تشمل الطابور والتخزين المؤقت الموجود. لا تمثل تشغيلًا باردًا أو زمن رسم الواجهة.\n');
+       final first=<int>[],repeat=<int>[];
+       try{
+         for(final key in keys){
+           if(stop||!ctx.mounted||!mounted)break;
+           final one=Stopwatch()..start();
+           try{
+             await readPageText(key);one.stop();first.add(one.elapsedMilliseconds);
+             if(stop||!ctx.mounted||!mounted)break;
+             final two=Stopwatch()..start();await readPageText(key);two.stop();repeat.add(two.elapsedMilliseconds);
+             out.writeln('$key: ${one.elapsedMilliseconds} / ${two.elapsedMilliseconds} ms');
+           }catch(e){out.writeln('$key: لم تُقرأ كمتن — $e');}
+           if(ctx.mounted)change(()=>report=out.toString());
+         }
+         out.writeln('القراءات الأولى الناجحة: ${first.length}/${keys.length}؛ الوسيط: ${studioBenchmarkMedian(first)??"غير متاح"} ms');
+         out.writeln('القراءات المتكررة الناجحة: ${repeat.length}/${keys.length}؛ الوسيط: ${studioBenchmarkMedian(repeat)??"غير متاح"} ms');
+         out.writeln('حالة القياس: ${stop?"متوقف بطلب المستخدم":"اكتمل"}');
+       }finally{if(ctx.mounted)change((){busy=false;finished=true;report=out.toString();});}
+     }
+     return PopScope(canPop:!busy,child:AlertDialog(title:const Text('قياس أداء قراءة الكتاب'),content:SizedBox(width:680,height:390,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Text('${str(book['book_name'])} — ${keys.length} مواضع حول الصفحة الحالية، مرتان لكل موضع. لا يغير موضع القراءة أو ملف الكتاب.'),
+       const SizedBox(height:12),if(busy)const LinearProgressIndicator(),
+       Expanded(child:SingleChildScrollView(child:SelectableText(report.isEmpty?'اضغط بدء القياس للحصول على أزمنة القراءة الفعلية.':report))),
+     ])),actions:[
+       if(busy)TextButton(onPressed:stop?null:()=>change(()=>stop=true),child:const Text('إيقاف بعد الطلب الجاري')),
+       if(!busy)FilledButton.icon(onPressed:run,icon:const Icon(Icons.speed),label:Text(finished?'إعادة القياس':'بدء القياس')),
+       if(!busy&&report.isNotEmpty)TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:report)),icon:const Icon(Icons.copy),label:const Text('نسخ النتائج')),
+       TextButton(onPressed:busy?null:()=>Navigator.pop(d),child:const Text('إغلاق')),
+     ]));
+   })));
  }
  Future<void> showDiagnostics()async{
    final report=[

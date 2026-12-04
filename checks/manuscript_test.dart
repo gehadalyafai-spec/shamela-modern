@@ -28,6 +28,15 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reading benchmark samples bounded positions and reports median',(){
+    expect(studioBenchmarkIndices(0,0),isEmpty);
+    expect(studioBenchmarkIndices(3,2),[0,1,2]);
+    expect(studioBenchmarkIndices(10,9),[5,6,7,8,9]);
+    expect(studioBenchmarkIndices(10,4),[2,3,4,5,6]);
+    expect(studioBenchmarkMedian([]),isNull);
+    expect(studioBenchmarkMedian([6,2,4]),4);
+    expect(studioBenchmarkMedian([7,1]),4);
+  });
   test('proximity uses normalized whole words and shortest window',(){
     final words=studioProximityWords('عِلْمُ الحديث');
     expect(studioProximitySpan('علم في فضل الحديث علم الحديث',words),2);

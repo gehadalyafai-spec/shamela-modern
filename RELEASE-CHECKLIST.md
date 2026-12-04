@@ -1,12 +1,12 @@
 # Shamela Studio 0.20.0 — consolidated local acceptance
 
-Baseline: user confirmed 0.19.3 clean analyzer and 125 passing tests on Windows. New 0.20.0 has 129 authored tests, not yet run locally. Not a 1.0 release.
+Baseline: user confirmed 0.19.3 clean analyzer and 125 passing tests on Windows. New 0.20.0 has 130 authored tests, not yet run locally. Not a 1.0 release.
 
 ## One acceptance run
-- [ ] git pull --ff-only; Check-Desktop.cmd (no analyzer errors/warnings; all 129 tests pass).
+- [ ] git pull --ff-only; Check-Desktop.cmd (no analyzer errors/warnings; all 130 tests pass).
 - [ ] Run-Desktop.cmd: test wide/narrow UI, Arabic fonts, all themes, category menu, saved sessions and continuous reading.
 - [ ] Compare exact page text, printed references, foot-only records and alias source with official reader. Recheck three known unavailable linked destinations, two empty documents, and missing local files without inventing text.
-- [ ] Check phrase/all/any, title/body/foot/both, scopes, excluded terms, cancel, grouped results and proximity order (loaded stored fields only). Test large queries, repeated searches, cold and warm page opens; record elapsed time and memory using diagnostics.
+- [ ] Check phrase/all/any, title/body/foot/both, scopes, excluded terms, cancel, grouped results and proximity order (loaded stored fields only). Test large queries, repeated searches, cold and warm page opens; record elapsed time and memory using diagnostics. Run Ctrl+K → قياس أداء القراءة in representative books and copy actual results.
 - [ ] Science presets preserve exact scope; verse exact match preserves stored source. No verified Quran verse-to-tafsir mapping, narrator identification or morphology claimed.
 - [ ] Create a research project; export DOCX with and without footnotes. Open in Word and inspect actual footnotes, RTL, headings and references. Check HTML/TXT exports and PDF via browser print. Native PDF export not implemented.
 - [ ] Verify backup and merge on isolated profile; full SQLite snapshot recovery with app closed, no source DB replacement.
