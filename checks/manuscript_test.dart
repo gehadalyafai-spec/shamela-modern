@@ -27,6 +27,34 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('research inbox includes unassigned and orphan memberships without changing data',(){
+    final projects=<Map<String,dynamic>>[{'id':'a'}];
+    final quotes=<Map<String,dynamic>>[{'projects':[]},{'projects':['gone']},{'projects':['gone','a']},{'projects':null}];
+    expect(studioResearchInbox(quotes,projects),[quotes[0],quotes[1],quotes[3]]);
+    expect(quotes[1]['projects'],['gone']);
+  });
+  test('research project usage matches exact text citation and known page identity',(){
+    final q=<String,dynamic>{'book':1,'pageId':2,'text':'النص','citation':'مرجع'};
+    final draft=<Map<String,dynamic>>[{'kind':'quote',...q}];
+    expect(studioResearchQuoteUsed(q,draft),isTrue);
+    expect(studioResearchQuoteUsed({...q,'pageId':3},draft),isFalse);
+    expect(studioResearchQuoteUsed({...q,'text':'نص آخر'},draft),isFalse);
+    expect(studioResearchQuoteUsed(q,[{'kind':'text',...q}]),isFalse);
+    expect(studioResearchQuoteUsed(q,[{'kind':'quote','text':'النص','citation':'مرجع'}]),isTrue);
+  });
+  test('research sources group by book ID and retain unresolved items',(){
+    final q=<Map<String,dynamic>>[{'book':1,'pageId':2},{'book':1,'pageId':2},{'book':2,'pageId':2},{'book':'unknown'}];
+    final groups=studioResearchSources(q);
+    expect(groups[1]!.length,2);expect(groups[2]!.length,1);expect(groups[null]!.length,1);
+    expect(studioResearchPageCount(groups[1]!),1);
+  });
+  test('project metrics distinguish collected quotes and used snapshots',(){
+    final project=<String,dynamic>{'id':'a','draft':[{'kind':'quote','text':'أ','citation':'م','book':1,'pageId':2},{'kind':'heading','text':'عنوان'}]};
+    final saved=<Map<String,dynamic>>[{'projects':['a'],'book':1,'pageId':2,'text':'أ','citation':'م'},{'projects':['a'],'book':1,'pageId':3,'text':'ب','citation':'م'},{'projects':['b']}];
+    final info=studioResearchProjectInfo(project,saved);
+    expect(info.items.length,2);expect(info.used,1);expect(info.blocks,2);expect(info.references,1);expect(info.valid,isTrue);
+    expect(studioResearchProjectInfo({...project,'draft':'bad'},saved).valid,isFalse);
+  });
   test('search recipes preserve exact scope and deduplicate unordered IDs',(){
     final recipe=StudioSearchRecipe(term:'العلم',mode:'all',field:'both',titles:false,exclude:'الجهل',books:{9,2},linked:true);
     final restored=StudioSearchRecipe.parse(recipe.toJson())!;

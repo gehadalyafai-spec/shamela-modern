@@ -61,6 +61,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'الكتب المصورة',hint:'PDF',icon:Icons.picture_as_pdf_outlined,run:showScanLibrary),
      (label:'المفضلة والمحفوظات',hint:'الفوائد',icon:Icons.bookmarks_outlined,run:showSaved),
      (label:'محرر البحوث',hint:'التأليف',icon:Icons.edit_outlined,run:chooseManuscript),
+     (label:'مركز الباحث العلمي',hint:'لوحة المشروعات والفوائد والمراجع',icon:Icons.dashboard_outlined,run:showResearchCenter),
      (label:'مشروعات البحوث',hint:'المشروعات',icon:Icons.folder_special_outlined,run:showProjects),
      (label:'مقارنة كتابين',hint:'المقارنة',icon:Icons.compare_arrows,run:showComparison),
      (label:'سجل مواضع القراءة',hint:'Ctrl+Shift+H',icon:Icons.history,run:showReadingTrail),
@@ -140,7 +141,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.17.1',
+     'Shamela Studio 0.17.2',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',

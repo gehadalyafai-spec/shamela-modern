@@ -203,10 +203,10 @@ extension ResearchWorkspace on _LibraryScreenState {
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('حفظ'))]))));
     if(ok==true&&mounted)setting(()=>item['projects']=selectedIds.toList());
   }
-  Future<void> showProjects()async{
-    String? activeId=projects.isEmpty?null:str(projects.first['id']);
+  Future<void> showProjects({String? initialProjectId})async{
+    String? activeId=initialProjectId??(projects.isEmpty?null:str(projects.first['id']));
     String filter='',projectFilter='';
-    bool narrowDetail=false;
+    bool narrowDetail=initialProjectId!=null;
     await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
       final visibleProjects=projects.where((p)=>norm('${str(p['name'])} ${str(p['description'])}').contains(norm(projectFilter.trim()))).toList();
       final current=studioFirst(visibleProjects.where((p)=>p['id']==activeId))??studioFirst(visibleProjects);

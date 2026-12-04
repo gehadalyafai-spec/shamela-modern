@@ -596,7 +596,7 @@ extension StudioDesign on _LibraryScreenState{
      (label:'دليل المؤلفين',icon:Icons.people_outline,run:showAuthorIndex,chosen:false),
      (label:'البحث العلمي',icon:Icons.manage_search,run:()=>textSearch(),chosen:false),
      (label:'المفضلة',icon:Icons.star_border,run:(){browseCollection(null);refreshState(()=>favoritesOnly=true);},chosen:!home&&studioBrowsing&&favoritesOnly),
-     (label:'مساحة الباحث',icon:Icons.edit_note,run:showProjects,chosen:false),
+     (label:'مركز الباحث',icon:Icons.edit_note,run:showResearchCenter,chosen:false),
      (label:'المحفوظات',icon:Icons.bookmarks_outlined,run:showSaved,chosen:false),
    ];
    return Container(decoration:BoxDecoration(color:surface.withAlpha(242),border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(children:[
@@ -676,7 +676,7 @@ extension StudioDesign on _LibraryScreenState{
        final shortcuts=Column(children:[
          studioTile('القرآن والتفسير','بوابة علمية وفهرس الآيات',Icons.menu_book_outlined,()=>showScienceHub('quran')),
          const SizedBox(height:8),studioTile('الحديث والسنة','بحث متخصص وفهرس الأسانيد',Icons.hub_outlined,()=>showScienceHub('hadith')),
-         const SizedBox(height:8),studioTile('مساحة الباحث','تأليف وتنظيم الفوائد',Icons.edit_note,chooseManuscript),
+         const SizedBox(height:8),studioTile('مركز الباحث','المشروعات والفوائد والمصادر والمسودات',Icons.edit_note,showResearchCenter),
        ]);
        return box.maxWidth>=780?Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:card),const SizedBox(width:14),Expanded(flex:3,child:shortcuts)]):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[card,const SizedBox(height:12),shortcuts]);
      }),

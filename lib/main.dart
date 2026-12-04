@@ -12,6 +12,7 @@ import 'package:html/parser.dart' as html;
 
 part 'workspace.dart';
 part 'research_tools.dart';
+part 'research_center.dart';
 part 'advanced_search.dart';
 part 'scanned_reader.dart';
 part 'manuscript.dart';
