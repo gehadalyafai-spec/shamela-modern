@@ -52,7 +52,14 @@ class _StudioResearchCenterState extends State<_StudioResearchCenter>{
  final _search=TextEditingController();
  @override void dispose(){_search.dispose();super.dispose();}
  void _refresh(){if(mounted)setState((){});}
- Future<void> _open(Future<void> Function() action)async{await action();_refresh();}
+ Future<void> _open(Future<void> Function() action)async{
+   final previousTicket=owner.ticket;
+   await action();
+   if(!mounted)return;
+   if(owner.ticket!=previousTicket&&ModalRoute.of(context)?.isCurrent==true){Navigator.pop(context);return;}
+   if(_scope.isNotEmpty&&!owner.projects.any((p)=>p['id']==_scope))_scope='';
+   _refresh();
+ }
  void _switch(String tab){setState((){_tab=tab;_filter='';_search.clear();});}
  Future<void> _create()async{
    final p=await owner.editProject(context);
@@ -147,7 +154,7 @@ class _StudioResearchCenterState extends State<_StudioResearchCenter>{
        OutlinedButton.icon(onPressed:()=>_open(owner.showSaved),icon:const Icon(Icons.bookmarks_outlined,size:17),label:const Text('كل المحفوظات')),
        OutlinedButton.icon(onPressed:()=>_open(()=>owner.showProjects()),icon:const Icon(Icons.folder_special_outlined,size:17),label:const Text('إدارة المشروعات')),
        SizedBox(width:230,child:TextField(controller:_search,onChanged:(v)=>setState(()=>_filter=v),decoration:const InputDecoration(isDense:true,hintText:'تصفية المعروض',prefixIcon:Icon(Icons.filter_list,size:18)))),
-       if(_tab=='sources')DropdownButton<String>(value:projects.any((p)=>p['id']==_scope)?_scope:'',items:[const DropdownMenuItem(value:'',child:Text('كل المصادر')),for(final p in projects)DropdownMenuItem(value:str(p['id']),child:Text(str(p['name']),overflow:TextOverflow.ellipsis))],onChanged:(v){if(v!=null)setState(()=>_scope=v);}),
+       if(_tab=='sources')SizedBox(width:230,child:DropdownButton<String>(isExpanded:true,value:projects.any((p)=>p['id']==_scope)?_scope:'',items:[const DropdownMenuItem(value:'',child:Text('كل المصادر')),for(final p in projects)DropdownMenuItem(value:str(p['id']),child:Text(str(p['name']),overflow:TextOverflow.ellipsis))],onChanged:(v){if(v!=null)setState(()=>_scope=v);})),
      ])),
      Divider(height:1,color:owner.line),
      Expanded(child:_tab=='projects'?(projectRows.isEmpty?const Center(child:Text('أنشئ مشروعًا أو غيّر التصفية.')):ListView.separated(padding:const EdgeInsets.all(16),itemCount:projectRows.length,separatorBuilder:(_,__)=>const SizedBox(height:10),itemBuilder:(_,i)=>_projectCard(projectRows[i]))):
