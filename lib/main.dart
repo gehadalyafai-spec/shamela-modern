@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks;
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfx;
 import 'package:file_selector/file_selector.dart' as fs;
@@ -34,7 +35,15 @@ String str(Object? v) => v?.toString() ?? '';
 String norm(String s) => s.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '').replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى','ي');
 // Convert stored Shamela markup into selectable plain text without editing the index.
 String readableText(String source) => parseReaderPage(source).text;
-void main() => runApp(const LibraryApp());
+void main(){
+ WidgetsFlutterBinding.ensureInitialized();
+ LicenseRegistry.addLicense(()async*{
+   for(final item in [('Tajawal','tajawal'),('IBM Plex Sans Arabic','ibmplexsansarabic'),('Cairo','cairo')]){
+     yield LicenseEntryWithLineBreaks([item.$1],await rootBundle.loadString('assets/fonts/${item.$2}-OFL.txt'));
+   }
+ });
+ runApp(const LibraryApp());
+}
 class LibraryApp extends StatelessWidget {
  const LibraryApp({super.key});
  @override Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner:false, title:'Shamela Studio', theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:green),fontFamily:'Segoe UI'),home:const Directionality(textDirection:TextDirection.rtl,child:LibraryScreen()));
@@ -422,7 +431,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          ])),
          if(!focus)action(Icons.view_sidebar_outlined,'إظهار أو إخفاء قائمة الكتب',toggleReaderCatalog),
          if(!focus)action(readerInspector?Icons.vertical_split:Icons.vertical_split_outlined,'لوحة المصدر والفهرس والحواشي',toggleReaderInspector),
-         action(studioCurrentMark==null?Icons.bookmark_border:Icons.bookmark,'إشارة مرجعية وملاحظة',editCurrentPageMark),
+         action(studioCurrentMark==null?Icons.bookmark_border:Icons.bookmark,'إشارة مرجعية وملاحظة',currentPageId==null||loading||body.isEmpty?null:editCurrentPageMark),
          action(focus?Icons.fullscreen_exit:Icons.fullscreen,'قراءة مركزة',()=>refreshState(()=>focus=!focus)),
          action(favorites.contains(bookId)?Icons.star:Icons.star_border,'المفضلة',toggleFavorite),
        ])),

@@ -100,6 +100,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
+     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.18.8')),
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'فهرس الآيات القرآنية',hint:'نصوص القرآن الأصلية في الشاملة',icon:Icons.menu_book_rounded,run:showVerseIndex),

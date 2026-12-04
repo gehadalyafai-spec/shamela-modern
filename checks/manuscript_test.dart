@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart' as sql;
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shamela_modern/main.dart';
 
 Map<String,String> readStoredZip(Uint8List bytes) {
@@ -27,6 +28,14 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('bundled fonts and license assets are available offline',()async{
+    for(final name in ['Tajawal-Regular.ttf','Tajawal-Bold.ttf','IBMPlexSansArabic-Regular.ttf','IBMPlexSansArabic-SemiBold.ttf','Cairo-Variable.ttf']){
+      final bytes=await rootBundle.load('assets/fonts/$name');
+      expect(bytes.lengthInBytes,greaterThan(10000));expect(bytes.getUint32(0),0x00010000);
+    }
+    for(final name in ['tajawal','ibmplexsansarabic','cairo']){expect(await rootBundle.loadString('assets/fonts/$name-OFL.txt'),contains('SIL OPEN FONT LICENSE'));}
+  });
   test('menu font preferences are independent and validated',(){
     final p=StudioPreferences.fromJson({'menuAppearance':{'family':'Studio IBM Plex Arabic','scale':1.15},'readerAppearance':{'theme':'night'}});
     expect(p.menuAppearance.family,'Studio IBM Plex Arabic');expect(p.menuAppearance.scale,1.15);expect(p.readerAppearance.theme,'night');

@@ -64,6 +64,7 @@ extension StudioPageMarkTools on _LibraryScreenState{
      final yes=await showDialog<bool>(context:studioContext,builder:(d)=>AlertDialog(title:const Text('حذف هذه الإشارة وملاحظتها؟'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
      if(yes!=true||!mounted)return false;
    }
+   if(result=='save'&&(label.trim().length>180||note.trim().length>4000)){notice('العنوان أو الملاحظة يتجاوز الحد المدعوم');return false;}
    final next=pageMarks.where((m)=>m['book']!=book||m['page']!=page).toList();
    if(result=='save')next.insert(0,{'book':book,'page':page,'label':label.trim(),'note':note.trim(),'color':color,'at':DateTime.now().toIso8601String()});
    final savedOk=_commitPageMarks(next);
