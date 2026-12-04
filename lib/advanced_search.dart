@@ -25,7 +25,70 @@ class StudioLinkedScope{
    positions+=added;skipped+=skippedPositions;
  }
 }
+String studioSearchFieldLabel(String field)=>switch(field){
+ 'foot'=>'الحواشي (foot)',
+ 'both'=>'المتن والحواشي',
+ _=>'المتن',
+};
+String studioSearchHitText(Map<String,String> row){
+ final body=readableText(row['body']??''),foot=readableText(row['foot']??'');
+ const unavailable='[الحقل مفهرس لكن نصه المخزن غير متاح]';
+ switch(row['matched_field']){
+   case 'foot':return foot.isEmpty?unavailable:foot;
+   case 'both':return 'المتن:\n${body.isEmpty?unavailable:body}\n\nالحواشي (foot):\n${foot.isEmpty?unavailable:foot}';
+   default:return row['matched_field']=='body'&&body.isEmpty?unavailable:body;
+ }
+}
+Map<String,String> studioDecodeFieldHit(String line,String requestedField){
+ final fields=line.split('\t');
+ if(fields.length!=4||!RegExp(r'^[1-9]\d*-[1-9]\d*$').hasMatch(fields[0])||!['body','foot','both'].contains(fields[1])||(requestedField=='foot'&&fields[1]!='foot'))throw const FormatException('Invalid field search response');
+ final body=utf8.decode(base64Decode(fields[2])),foot=utf8.decode(base64Decode(fields[3]));
+ if((fields[1]=='foot'&&body.isNotEmpty)||(fields[1]=='body'&&foot.isNotEmpty))throw const FormatException('Unexpected unmatched field');
+ return {'id':fields[0],'matched_field':fields[1],'body':body,'foot':foot};
+}
 extension AdvancedSearch on _LibraryScreenState {
+  Future<Map<String,dynamic>> fieldResearch(StudioLinkedScope? plan,Set<int>? ids,String field,String mode,String term,String exclude,int limit)async{
+    if(!['foot','both'].contains(field))throw const FormatException('Invalid search field');
+    final exact=plan?.bySource;
+    final linked=plan!=null;
+    Map<String,dynamic> result(int count,List<Map<String,String>> hits)=>{'count':count,'rows':exact==null?hits:studioMapAliasHits(hits,exact),'alias_search':linked,'source_loaded':hits.length,'skipped':plan?.skipped??0,'missing_books':plan?.missingBooks??0};
+    if(exact!=null?exact.isEmpty:ids!=null&&ids.isEmpty)return result(0,<Map<String,String>>[]);
+    if(!researchReady||!scopedReady||bridge==null||java==null||jars==null)throw StateError('مساعد البحث المتقدم غير جاهز');
+    final temporary=await Directory.systemTemp.createTemp('shamela_field_search_');
+    Process? process;
+    try{
+      final packed=await rootBundle.loadString('bridge/FieldSearchReader.class.gz.b64');
+      final bytes=gzip.decode(base64Decode(packed.trim()));
+      if(bytes.length!=7929)throw const FormatException('Unexpected field search helper length');
+      await File('${temporary.path}\\FieldSearchReader.class').writeAsBytes(bytes,flush:true);
+      final scopeKind=exact!=null?'exact':ids!=null?'books':'all';
+      String scopeFile='';
+      if(scopeKind!='all'){
+        final file=File('${temporary.path}\\scope.txt');
+        final keys=exact!=null?exact.keys:(ids!.toList()..sort()).map((id)=>'$id');
+        await file.writeAsString(keys.join('\n'),flush:true);scopeFile=file.path;
+      }
+      process=await Process.start(java!,['-Xmx768m','-cp','${temporary.path};${bridge!.path};$jars\\*','FieldSearchReader',path(r'database\store\page'),mode,scopeFile,term,'$limit',exclude,field,scopeKind]);
+      final out=process.stdout.transform(utf8.decoder).join(),err=process.stderr.transform(utf8.decoder).join();
+      final data=await Future.wait<Object>([out,err,process.exitCode]).timeout(const Duration(seconds:120));
+      if(data[2]!=0)throw StateError(str(data[1]));
+      int? count;final hits=<Map<String,String>>[],seen=<String>{};
+      for(final line in LineSplitter.split(data[0] as String)){
+        final fields=line.split('\t');
+        if(fields.length==2&&fields[0]=='TOTAL'){
+          if(count!=null)throw const FormatException('Duplicate count');
+          count=int.parse(fields[1]);continue;
+        }
+        final hit=studioDecodeFieldHit(line,field),id=hit['id']!;
+        if(!seen.add(id)||(exact!=null&&!exact.containsKey(id))||(exact==null&&ids!=null&&!ids.contains(studioPageKey(id).book)))throw const FormatException('Invalid or repeated source ID');
+        hits.add(hit);
+      }
+      if(count==null||count<0||hits.length!=(count<limit?count:limit))throw const FormatException('Incomplete field search response');
+      return result(count,hits);
+    }catch(_){process?.kill();rethrow;}
+    finally{try{await temporary.delete(recursive:true);}catch(_){}}
+  }
+
   Future<StudioLinkedScope?> prepareLinkedSearch(Set<int> books,{required bool includeMultiple})async{
     if(books.isEmpty)return null;
     if(books.length==1&&!includeMultiple){

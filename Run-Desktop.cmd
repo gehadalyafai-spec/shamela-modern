@@ -44,6 +44,8 @@ copy /Y "bridge\LivePageReader.class.gz.b64" "desktop\bridge\LivePageReader.clas
 if errorlevel 1 goto failed
 copy /Y "bridge\ResearchReader.class.gz.b64" "desktop\bridge\ResearchReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
+copy /Y "bridge\FieldSearchReader.class.gz.b64" "desktop\bridge\FieldSearchReader.class.gz.b64" >nul
+if errorlevel 1 goto failed
 copy /Y "bridge\AliasScopedReader.class.gz.b64" "desktop\bridge\AliasScopedReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul

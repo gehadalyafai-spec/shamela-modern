@@ -676,17 +676,18 @@ extension StudioDesign on _LibraryScreenState{
    return Container(decoration:BoxDecoration(color:canvas,border:Border.all(color:line),borderRadius:BorderRadius.circular(10)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        Text(titles?'معاينة عنوان من الفهرس':'معاينة النص المخزن في الفهرس',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.w700)),
+       if(!titles)Text('الحقل المطابق: ${studioSearchFieldLabel(hit['matched_field']??'body')}',style:TextStyle(color:accent,fontSize:12)),
        const SizedBox(height:8),Text(str(book?['book_name']??'كتاب غير معروف'),style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:20)),
        Text(book==null?'معرف الموضع $hitId':citation(book,meta),style:TextStyle(color:muted,fontSize:12)),
        const SizedBox(height:12),Wrap(spacing:8,runSpacing:6,children:[
          FilledButton.icon(onPressed:busy||book==null||pageId==null?null:(){Navigator.pop(dialog);openBook(book,targetPage:pageId,searchTerm:term);},icon:const Icon(Icons.book_outlined,size:17),label:const Text('فتح القارئ')),
          OutlinedButton.icon(onPressed:busy||book==null||pageId==null?null:()=>previewHit(dialog,book,pageId,meta,term),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('الصفحة كاملة')),
-         OutlinedButton.icon(onPressed:busy?null:()=>Clipboard.setData(ClipboardData(text:'${readableText(hit['body']??'')}\n\n${str(book?['book_name']??'كتاب غير معروف')} — معرف الموضع: ${hit['id']} · معرف الفهرس: ${hit['source_id']??hit['id']}')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النص المفهرس')),
-         IconButton(tooltip:'فحص رموز النص',onPressed:()=>showStudioSymbols(readableText(hit['body']??'')),icon:const Icon(Icons.text_fields,size:18)),
+         OutlinedButton.icon(onPressed:busy?null:()=>Clipboard.setData(ClipboardData(text:'${studioSearchHitText(hit)}\n\n${titles?'عنوان':studioSearchFieldLabel(hit['matched_field']??'body')} — ${str(book?['book_name']??'كتاب غير معروف')} — معرف الموضع: ${hit['id']} · معرف الفهرس: ${hit['source_id']??hit['id']}')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ النص المفهرس')),
+         IconButton(tooltip:'فحص رموز النص',onPressed:()=>showStudioSymbols(studioSearchHitText(hit)),icon:const Icon(Icons.text_fields,size:18)),
        ]),
      ])),
      Divider(height:1,color:line),
-     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(readableText(hit['body']??''),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,color:ink))))),
+     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(studioSearchHitText(hit),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,color:ink))))),
    ]));
  }
  Widget studioPageProblem(){

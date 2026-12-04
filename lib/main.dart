@@ -447,6 +447,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    int limit=100, resultIndex=0;
    String submittedMode='',submittedScope='';
    bool titlesOnly=false, submittedTitles=false;
+   String searchField='body',submittedField='body';
    Set<int>? chosenBooks=initialBooks==null?null:Set<int>.of(initialBooks),submittedBooks;
    String exclude='',submittedExclude='';
    final scopeChoices=<String,Map<String,Object?>>{if(scopeBook!=null)str(scopeBook['book_id']):scopeBook};
@@ -462,12 +463,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
        if((more?submittedTerm:term).trim().isEmpty||busy)return;
        final token=++generation;final input=more?submittedTerm:term.trim();final queryMode=more?submittedMode:mode;final queryScope=more?submittedScope:scope;
        final useTitles=more?submittedTitles:titlesOnly;
+       final field=useTitles?'body':more?submittedField:searchField;
        final ids=more?submittedBooks:chosenBooks==null?(queryScope.isEmpty?null:<int>{int.parse(queryScope)}):Set<int>.of(chosenBooks!);
        final omitted=more?submittedExclude:exclude.trim();
        final useLinked=more?submittedIncludeLinked:includeLinked;
        final nextLimit=more?(limit+100).clamp(100,500).toInt():100;
        final timer=Stopwatch()..start();
-       change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;resultBook=null;resultSort='rank';activeHit=null;elapsedMs=null;linkedSearch=false;sourceLoaded=0;skippedLinks=0;missingLinkedBooks=0;linkedPlan=null;snippets.clear();}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;submittedBooks=ids;submittedExclude=omitted;submittedIncludeLinked=useLinked;});
+       change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;resultBook=null;resultSort='rank';activeHit=null;elapsedMs=null;linkedSearch=false;sourceLoaded=0;skippedLinks=0;missingLinkedBooks=0;linkedPlan=null;snippets.clear();}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;submittedBooks=ids;submittedExclude=omitted;submittedIncludeLinked=useLinked;submittedField=field;});
        if(!more){searchHistory.remove(input);searchHistory.insert(0,input);if(searchHistory.length>20)searchHistory.removeLast();persist();}
        try{
          if(!more&&!useTitles&&ids!=null&&(ids.length==1||useLinked)){
@@ -475,7 +477,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          }
          if(!ctx.mounted||token!=generation)return;
          final plan=linkedPlan;
-         final linked=plan==null?null:await aliasScopedResearch(plan,queryMode,input,omitted,nextLimit);
+         final linked=field!='body'?await fieldResearch(plan,ids,field,queryMode,input,omitted,nextLimit):plan==null?null:await aliasScopedResearch(plan,queryMode,input,omitted,nextLimit);
          final data=linked??(ids==null&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,'',input,nextLimit):ids!=null&&ids.length==1&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,ids.first.toString(),input,nextLimit):await scopedResearch(useTitles?'title':'page',queryMode,ids,input,omitted,nextLimit));
          if(!ctx.mounted||token!=generation)return;
          change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();limit=nextLimit;elapsedMs=timer.elapsedMilliseconds;linkedSearch=data['alias_search']==true;sourceLoaded=(data['source_loaded'] as int?)??results.length;skippedLinks=(data['skipped'] as int?)??0;missingLinkedBooks=(data['missing_books'] as int?)??0;snippets.clear();});
@@ -487,25 +489,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
      for(final entry in bookCounts.entries){final cat=byId[entry.key]?['book_category'];if(cat is int)categoryCounts[cat]=(categoryCounts[cat]??0)+entry.value;}
      final shown=studioSearchRows(results,byId,query:resultFilter,category:resultCategory,book:resultBook,sort:resultSort);
      final bookOptions=<StudioCategory>[for(final entry in bookCounts.entries)(id:entry.key,label:'${str(byId[entry.key]?['book_name']??'كتاب ${entry.key}')} — ${str(byId[entry.key]?['author_name'])} (${entry.key})',count:entry.value)]..sort((a,b)=>b.count.compareTo(a.count));
-     String snippet(Map<String,String> row)=>snippets.putIfAbsent(row['id']!,()=>excerpt(readableText(row['body']??''),submittedTerm));
+     String snippet(Map<String,String> row)=>snippets.putIfAbsent(row['id']!,()=>excerpt(studioSearchHitText(row),submittedTerm));
      Future<void> exportResults()async{
        if(exporting||busy||shown.isEmpty)return;
        final snapshot=List<Map<String,String>>.of(shown);
        final termSnapshot=submittedTerm,modeSnapshot=submittedMode,scopeSnapshot=submittedBooks==null?'كل المكتبة':'${submittedBooks!.length} كتاب';
        final countSnapshot=total,excludedSnapshot=submittedExclude;
-       final titlesSnapshot=submittedTitles,linkedSnapshot=linkedSearch;
+       final titlesSnapshot=submittedTitles,linkedSnapshot=linkedSearch,fieldSnapshot=submittedField;
        final skippedSnapshot=skippedLinks,missingBooksSnapshot=missingLinkedBooks;
        change(()=>exporting=true);
        try{
          final destination=await fs.getSaveLocation(suggestedName:'Shamela-search-${DateTime.now().millisecondsSinceEpoch}.txt',acceptedTypeGroups:[const fs.XTypeGroup(label:'Text UTF-8',extensions:['txt'])]);
          if(destination==null||!ctx.mounted)return;
          final target=File(destination.path);
-         final out=StringBuffer('نتائج بحث الشاملة — Shamela Studio\nالعبارة: $termSnapshot\nالنمط: $modeSnapshot\nالنطاق: $scopeSnapshot\nالكلمات المستبعدة: ${excludedSnapshot.isEmpty?'لا يوجد':excludedSnapshot}\nالمطابقات في الفهرس: $countSnapshot${linkedSnapshot?' وثيقة مصدر؛ قد ترتبط الوثيقة بأكثر من موضع.':''}\nروابط تعذر تتبعها: $skippedSnapshot\nكتب بلا ملف محلي في النطاق المرتبط: $missingBooksSnapshot\nالنتائج المصدرة: ${snapshot.length} من النتائج المحمّلة بعد التصفية\nنوع النتائج: ${titlesSnapshot?'عناوين الأبواب':'صفحات'}\nالمقتطفات من الحقل المخزن؛ تحقق من المصدر الكامل قبل الاستشهاد.\n\n');
+         final out=StringBuffer('نتائج بحث الشاملة — Shamela Studio\nالعبارة: $termSnapshot\nالنمط: $modeSnapshot\nالنطاق: $scopeSnapshot\nالكلمات المستبعدة: ${excludedSnapshot.isEmpty?'لا يوجد':excludedSnapshot}\nالمطابقات في الفهرس: $countSnapshot${linkedSnapshot?' وثيقة مصدر؛ قد ترتبط الوثيقة بأكثر من موضع.':''}\nروابط تعذر تتبعها: $skippedSnapshot\nكتب بلا ملف محلي في النطاق المرتبط: $missingBooksSnapshot\nالنتائج المصدرة: ${snapshot.length} من النتائج المحمّلة بعد التصفية\nنوع النتائج: ${titlesSnapshot?'عناوين الأبواب':studioSearchFieldLabel(fieldSnapshot)}\nالمقتطفات من الحقل المخزن؛ تحقق من المصدر الكامل قبل الاستشهاد.\n\n');
          for(final row in snapshot){
            final id=row['id']!,book=byId[studioResultBookId(id)];
            out.writeln('${str(book?['book_name']??'كتاب غير معروف')} — ${str(book?['author_name'])}');
            out.writeln('معرف الموضع: $id · معرف وثيقة الفهرس: ${row['source_id']??id}');
-           out.writeln(excerpt(readableText(row['body']??''),termSnapshot));out.writeln('\n────────────\n');
+           if(!titlesSnapshot)out.writeln('الحقل المطابق: ${studioSearchFieldLabel(row['matched_field']??'body')}');
+           out.writeln(excerpt(studioSearchHitText(row),termSnapshot));out.writeln('\n────────────\n');
          }
          await target.create(exclusive:true);
          await target.writeAsString(out.toString(),encoding:utf8,flush:true);
@@ -523,6 +526,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          OutlinedButton.icon(onPressed:busy?null:()async{final ids=await chooseSearchScope(ctx,chosenBooks??(scope.isEmpty?<int>{}:<int>{int.parse(scope)}));if(ids!=null&&ctx.mounted)change((){chosenBooks=ids;scope='';});},icon:const Icon(Icons.checklist),label:Text(chosenBooks==null?'اختيار عدة كتب وأقسام':'${chosenBooks!.length} كتابًا محددًا')),
          if(!busy)StudioCategoryMenu(label:'الأقسام العلمية',options:studioOptions,initial:chosenBooks==null?{}:{for(final o in studioOptions)if(books.where((b)=>b['book_category']==o.id).every((b)=>chosenBooks!.contains(b['book_id'])))o.id},onApply:(v)=>change((){scope='';chosenBooks=v.isEmpty?null:scienceBookIds(books,v);})),
          FilterChip(label:const Text('عناوين الأبواب'),selected:titlesOnly,onSelected:busy?null:(v)=>change(()=>titlesOnly=v)),
+         if(!titlesOnly)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{searchField},showSelectedIcon:false,onSelectionChanged:busy?null:(v)=>change(()=>searchField=v.first)),
          if(!titlesOnly&&chosenBooks!=null&&chosenBooks!.length>1)FilterChip(label:const Text('تضمين الصفحات المرتبطة'),selected:includeLinked,onSelected:busy?null:(v)=>change(()=>includeLinked=v)),
          FilledButton.icon(onPressed:busy?null:()=>run(),icon:const Icon(Icons.search),label:const Text('بحث')),
        ]),
@@ -532,7 +536,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
        if(message.isNotEmpty)SelectableText(message,style:TextStyle(color:message.startsWith('تعذر')?Theme.of(ctx).colorScheme.error:accent)),
        if(searchHistory.isNotEmpty&&!busy&&total==null)SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,children:searchHistory.take(8).map((q)=>Padding(padding:const EdgeInsetsDirectional.only(end:6),child:ActionChip(label:Text(q.length>32?'${q.substring(0,32)}…':q),onPressed:()=>change((){term=q;resultIndex++;})))).toList())),
        if(total!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(linkedSearch?'$total وثيقة مصدر مطابقة • حُمّلت $sourceLoaded وثيقة (حتى 500) • ${results.length} موضعًا في الكتب المحددة':'$total ${submittedTitles?'عنوانًا':'صفحة'} مطابقة في الفهرس • عرض ${results.length} نتيجة (حتى 500)${submittedBooks==null?' • جميع الكتب':' • نطاق ${submittedBooks!.length} كتاب'}')),
-       if(linkedSearch)Text('البحث في المتون بالمعرفات المرتبطة؛ لا يشمل الحواشي. روابط تعذر تتبعها: $skippedLinks. كتب بلا ملف محلي: $missingLinkedBooks. قد يتكرر النص في عدة مواضع.',style:TextStyle(color:muted,fontSize:12)),
+       if(total!=null&&!submittedTitles)Text('حقل البحث: ${studioSearchFieldLabel(submittedField)}${submittedField=='both'?' • العبارة أو جميع الكلمات يجب أن تتطابق داخل حقل واحد؛ لا ندمج كلمات الحقلين.':''}',style:TextStyle(color:muted,fontSize:12)),
+       if(linkedSearch)Text('البحث بالمعرفات المرتبطة؛ روابط تعذر تتبعها: $skippedLinks. كتب بلا ملف محلي: $missingLinkedBooks. قد يتكرر النص في عدة مواضع.',style:TextStyle(color:muted,fontSize:12)),
        if(!linkedSearch)Text('البحث المرتبط تلقائي لكتاب واحد، واختياري لعدة كتب (حتى 100 كتاب و250 ألف موضع). البحث العام والعناوين يستخدمان الفهرس المباشر.',style:TextStyle(color:muted,fontSize:12)),
        if(total!=null&&sourceLoaded<total!&&limit<500)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:busy?null:()=>run(more:true),icon:const Icon(Icons.expand_more),label:Text(linkedSearch?'تحميل 100 وثيقة مصدر إضافية':'تحميل 100 نتيجة إضافية'))),
        if(total!=null)Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
@@ -561,6 +566,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
              Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                Text(book==null?'كتاب غير معروف (${parts.first})':str(book['book_name']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontWeight:FontWeight.w700,color:ink)),
                Text(str(book?['author_name']),style:TextStyle(fontSize:12,color:muted)),
+               if(!submittedTitles)Text('التطابق: ${studioSearchFieldLabel(r['matched_field']??'body')}',style:TextStyle(fontSize:11,color:accent)),
                if(r['source_id']!=null&&r['source_id']!=r['id'])Text('موضع ${r['id']} ← مصدر ${r['source_id']}',style:TextStyle(fontSize:11,color:muted)),
                const SizedBox(height:7),
                Text.rich(marked(snippet(r),submittedTerm,TextStyle(fontSize:14,height:1.65,color:ink,fontFamilyFallback:studioArabicFallbacks)),maxLines:wide?3:5,overflow:TextOverflow.ellipsis),

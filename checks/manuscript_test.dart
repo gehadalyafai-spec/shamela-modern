@@ -27,6 +27,24 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('field search protocol preserves foot text and never relabels it body',(){
+    final foot=base64Encode(utf8.encode('حاشية'));
+    final body=base64Encode(utf8.encode('متن'));
+    final row=studioDecodeFieldHit('1-2\tfoot\t\t$foot','foot');
+    expect(row['body'],'');
+    expect(row['foot'],'حاشية');
+    expect(studioSearchHitText(row),'حاشية');
+    expect(studioSearchFieldLabel(row['matched_field']!),'الحواشي (foot)');
+    final both=studioDecodeFieldHit('1-2\tboth\t$body\t$foot','both');
+    expect(studioSearchHitText(both),'المتن:\nمتن\n\nالحواشي (foot):\nحاشية');
+    expect(()=>studioDecodeFieldHit('1-2\tbody\t$body\t','foot'),throwsFormatException);
+    expect(()=>studioDecodeFieldHit('1-2\tfoot\t$body\t$foot','both'),throwsFormatException);
+    final mapped=studioMapAliasHits([row],{'1-2':['23700-1']}).single;
+    expect(mapped['matched_field'],'foot');
+    expect(mapped['foot'],'حاشية');
+    expect(mapped['source_id'],'1-2');
+  });
+
   test('multi-book linked scopes merge shared exact sources and enforce position budget',(){
     final scope=StudioLinkedScope();
     scope.add({'1564-1':['23700-1'],'1564-2':['23700-2']});
