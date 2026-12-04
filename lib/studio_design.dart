@@ -491,7 +491,7 @@ extension StudioDesign on _LibraryScreenState{
      Text(startup.isEmpty?'تهيئة مساحة العمل العلمية':'تعذر تهيئة المكتبة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:17,fontWeight:FontWeight.w600)),
      const SizedBox(height:12),
      if(startup.isEmpty)LinearProgressIndicator(value:startupStage/4,color:accent,backgroundColor:line,minHeight:4),
-     if(startupTimings.isNotEmpty)Text('زمن المراحل المكتملة: ${startupTimings.entries.where((e)=>e.key!=\'ready\'&&e.key!=\'live reader warm\').fold<int>(0,(sum,e)=>sum+e.value)} ms',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11)),
+     if(startupTimings.isNotEmpty)Text('زمن المراحل المكتملة: ${startupTimings.entries.where((e)=>e.key!='ready'&&e.key!='live reader warm').fold<int>(0,(sum,e)=>sum+e.value)} ms',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11)),
      const SizedBox(height:14),
      for(var i=0;i<stages.length;i++)Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
        Icon(i<startupStage?Icons.check_circle_outline:i==startupStage&&startup.isNotEmpty?Icons.error_outline:Icons.circle_outlined,color:i<startupStage?accent:muted,size:19),const SizedBox(width:9),Expanded(child:Text(stages[i],style:TextStyle(color:ink,fontSize:13))),

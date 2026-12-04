@@ -27,6 +27,45 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('search cache key retains exact field scope exclusions and limit',(){
+    String key({Set<int>? books,String field='body',String term='العلم',String exclude='',int limit=100,bool titles=false})=>studioSearchCacheKey(term:term,mode:'phrase',field:field,titles:titles,exclude:exclude,books:books,limit:limit);
+    expect(key(books:{2,1}),key(books:{1,2}));
+    expect(key(),isNot(key(books:{})));
+    expect(key(),isNot(key(field:'foot')));
+    expect(key(),isNot(key(term:'العِلْم')));
+    expect(key(),isNot(key(exclude:'عمل')));
+    expect(key(),isNot(key(limit:200)));
+    expect(key(),isNot(key(titles:true)));
+  });
+  test('search cache retains immutable complete snapshots and expires by age',(){
+    var now=1000;
+    final cache=StudioSearchCache(now:()=>now,ttlMs:20);
+    final row=<String,String>{'id':'1-4','body':'نص','foot':''};
+    final data=<String,dynamic>{'count':1,'rows':[row]};
+    expect(cache.put('a',data,100,books:{1}),isTrue);
+    row['body']='تغيير';
+    final hit=cache.get('a')!;
+    final rows=(hit['rows'] as List).cast<Map<String,String>>();
+    expect(rows.single['body'],'نص');
+    expect(()=>rows.single['body']='تعديل',throwsUnsupportedError);
+    now+=20;expect(cache.get('a'),isNull);
+    expect(cache.hits,1);expect(cache.misses,1);
+  });
+  test('search cache rejects partial duplicates wrong scopes and alias results',(){
+    final cache=StudioSearchCache();
+    final row=<String,String>{'id':'1-4','body':'نص','foot':''};
+    expect(cache.put('partial',{'count':2,'rows':[row]},100),isFalse);
+    expect(cache.put('dup',{'count':2,'rows':[row,row]},100),isFalse);
+    expect(cache.put('scope',{'count':1,'rows':[row]},100,books:{2}),isFalse);
+    expect(cache.put('alias',{'count':1,'rows':[row],'alias_search':true},100),isFalse);
+    expect(cache.put('empty',{'count':0,'rows':<Map<String,String>>[]},100),isTrue);
+    cache.clear();expect(cache.length,0);expect(cache.weight,0);
+  });
+  test('search cache refuses oversized snapshots without truncation',(){
+    final cache=StudioSearchCache(budget:500);
+    expect(cache.put('large',{'count':1,'rows':[<String,String>{'id':'1-1','body':List.filled(600,'ن').join(),'foot':''}]},100),isFalse);
+    expect(cache.get('large'),isNull);
+  });
   test('full profile snapshot preserves all tables and refuses overwrite',()async{
     final dir=await Directory.systemTemp.createTemp('shamela_profile_test');
     final db=sql.sqlite3.openInMemory();

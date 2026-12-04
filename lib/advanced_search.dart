@@ -1,5 +1,47 @@
 part of 'main.dart';
 
+// Session-local cache of completed direct index searches only.
+// Linked searches are deliberately excluded: their requested-to-source mapping
+// can change independently of the text query.
+String studioSearchCacheKey({required String term,required String mode,required String field,required bool titles,required String exclude,required Set<int>? books,required int limit})=>jsonEncode([term,mode,field,titles,exclude,books==null?null:(books.toList()..sort()),limit]);
+typedef StudioCachedSearch=({Map<String,dynamic> data,int storedAt,int weight});
+class StudioSearchCache{
+ StudioSearchCache({int capacity=8,int budget=8*1024*1024,this.ttlMs=120000,int Function()? now})
+   :_now=now??(()=>DateTime.now().millisecondsSinceEpoch),
+    _cache=StudioMemoryCache<String,StudioCachedSearch>(capacity,maxWeight:budget,weigh:(e)=>e.weight);
+ final int ttlMs;
+ final int Function() _now;
+ final StudioMemoryCache<String,StudioCachedSearch> _cache;
+ int hits=0,misses=0;
+ int get length=>_cache.length;
+ int get weight=>_cache.weight;
+ Map<String,dynamic>? get(String key){
+   final entry=_cache.get(key);
+   final age=entry==null?-1:_now()-entry.storedAt;
+   if(entry==null||age<0||age>=ttlMs){misses++;return null;}
+   hits++;return entry.data;
+ }
+ bool put(String key,Map<String,dynamic> data,int limit,{Set<int>? books}){
+   final count=data['count'],raw=data['rows'];
+   if(data['alias_search']==true||count is! int||count<0||limit<1||raw is! List||raw.length!=(count<limit?count:limit))return false;
+   final seen=<String>{},rows=<Map<String,String>>[];
+   var weight=studioTextWeight(key)+256;
+   for(final row in raw){
+     if(row is! Map<String,String>)return false;
+     final id=row['id'],body=row['body'],foot=row['foot'];
+     if(id==null||body==null||foot==null||!RegExp(r'^[1-9][0-9]*-[1-9][0-9]*$').hasMatch(id)||!seen.add(id))return false;
+     if(books!=null&&!books.contains(studioResultBookId(id)))return false;
+     final copy=Map<String,String>.unmodifiable(row);
+     for(final e in copy.entries){weight+=studioTextWeight(e.key)+studioTextWeight(e.value);}
+     rows.add(copy);
+   }
+   final snapshot=Map<String,dynamic>.unmodifiable({...data,'rows':List<Map<String,String>>.unmodifiable(rows)});
+   _cache.put(key,(data:snapshot,storedAt:_now(),weight:weight));
+   return _cache.containsKey(key);
+ }
+ void clear()=>_cache.clear();
+}
+
 class StudioSearchCancelled implements Exception{
  const StudioSearchCancelled();
  @override String toString()=>'أُلغي البحث';

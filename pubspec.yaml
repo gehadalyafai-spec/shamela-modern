@@ -1,7 +1,7 @@
 name: shamela_modern
 description: Unofficial read-only Shamela desktop prototype.
 publish_to: 'none'
-version: 0.18.5+55
+version: 0.18.6+56
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:

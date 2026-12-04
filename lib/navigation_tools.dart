@@ -169,7 +169,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.18.5',
+     'Shamela Studio 0.18.6',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
@@ -180,6 +180,8 @@ extension DesktopNavigation on _LibraryScreenState {
      'مساعد البحث: ${researchReady?'جاهز':'غير جاهز'} • متعدد النطاق: ${scopedReady?'جاهز':'غير جاهز'}',
      'التخزين الشخصي: ${profile!=null&&profileWritable?'مفتوح':'غير متاح'}',
      'فهرس التصفح: ${studioCatalogIndex.indexed} سجلًا • إعادة استخدام: ${studioCatalogIndex.hits} • تصفية جديدة: ${studioCatalogIndex.misses} • آخر تصفية: ${studioCatalogIndex.lastMs} ms',
+     'ذاكرة نتائج البحث المباشر: ${studioSearchCache.length}/8 • ${studioCacheMiB(studioSearchCache.weight)} MiB تقريبًا / 8 • إعادة استخدام: ${studioSearchCache.hits} • عدم تطابق: ${studioSearchCache.misses}',
+     'طلبات البحث من الفهرس: $searchEngineRequests • إلغاء: $searchCancelledRequests • أخطاء: $searchFailedRequests • آخر طلب: ${lastSearchEngineMs??'غير مقاس'} ms',
      'ذاكرة الصفحات: ${pageCache.length} / 60 • ${studioCacheMiB(pageCache.weight)} MiB تقريبًا / 12 • استبعاد: ${pageCache.evictions}',
      'ذاكرة الأغلفة المضغوطة: ${coverCache.length} / 80 • ${studioCacheMiB(coverCache.weight)} MiB / 24 • استبعاد: ${coverCache.evictions}',
      'ذاكرة الحواشي والبدائل: ${studioCacheMiB(footCache.weight+footOnlyCache.weight)} MiB تقريبًا / 8',
@@ -203,6 +205,7 @@ extension DesktopNavigation on _LibraryScreenState {
      'هذه المؤشرات لا تثبت سلامة كل صفحات Lucene أو نجاح عرض PDF.',
    ].join('\n');
    await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تشخيص المكتبة'),content:SizedBox(width:650,height:420,child:SingleChildScrollView(child:SelectableText(report))),actions:[
+     TextButton.icon(onPressed:(){studioSearchCache.clear();Navigator.pop(d);notice('مُسحت النتائج المؤقتة فقط؛ لم تُحذف بيانات الباحث');},icon:const Icon(Icons.cleaning_services_outlined),label:const Text('مسح ذاكرة البحث')),
      TextButton.icon(onPressed:()async{
        try{final dest=await fs.getSaveLocation(suggestedName:'Shamela-diagnostic-${DateTime.now().millisecondsSinceEpoch}.txt',acceptedTypeGroups:const [fs.XTypeGroup(label:'Text',extensions:['txt'])]);if(dest==null)return;final f=File(dest.path);await f.create(exclusive:true);await f.writeAsString(report,flush:true);notice('حُفظ تقرير التشخيص محليًا');}catch(ex){notice('تعذر حفظ التقرير: $ex');}
      },icon:const Icon(Icons.save_alt),label:const Text('حفظ التقرير')),

@@ -55,6 +55,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
  String studioGalleryDensity='comfortable',studioCatalogMatch='phrase';
  final studioPinnedCategories=<int>{};
  final studioCatalogIndex=StudioCatalogIndex();
+ final studioSearchCache=StudioSearchCache();
+ int searchEngineRequests=0,searchCancelledRequests=0,searchFailedRequests=0;
+ int? lastSearchEngineMs;
  int studioLocalRevision=0;
  late final Map<int,int> studioLegacyCounts={for(final g in _legacyGroups)g.id:books.where(g.matches).length};
  double studioCatalogWidth=360;
@@ -329,7 +332,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;
@@ -564,6 +567,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    final scopeChoices=<String,Map<String,Object?>>{if(scopeBook!=null)str(scopeBook['book_id']):scopeBook};
    String message='',submittedTerm='',resultFilter='',resultSort='rank';int? total;int? resultCategory,resultBook;bool busy=false,exporting=false;int generation=0;String? activeHit;
    int? elapsedMs;
+   bool searchFromCache=false;
    bool linkedSearch=false,includeLinked=false,submittedIncludeLinked=false;
    StudioLinkedScope? linkedPlan;
    int sourceLoaded=0,skippedLinks=0,missingLinkedBooks=0;
@@ -571,7 +575,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    List<Map<String,String>> results=[];
    StudioSearchCancellation? activeSearch;
    try{await showDialog<void>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
-     Future<void> run({bool more=false})async{
+     Future<void> run({bool more=false,bool fresh=false})async{
        if((more?submittedTerm:term).trim().isEmpty||busy)return;
        final token=++generation;final input=more?submittedTerm:term.trim();final queryMode=more?submittedMode:mode;final queryScope=more?submittedScope:scope;
        final useTitles=more?submittedTitles:titlesOnly;
@@ -583,7 +587,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        final nextLimit=more?(limit+100).clamp(100,500).toInt():100;
        final timer=Stopwatch()..start();
        final cancellation=StudioSearchCancellation();activeSearch=cancellation;
-       change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;resultBook=null;resultSort='rank';resultField='all';selectedHits.clear();filterRevision++;activeHit=null;elapsedMs=null;linkedSearch=false;sourceLoaded=0;skippedLinks=0;missingLinkedBooks=0;linkedPlan=null;snippets.clear();}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;submittedBooks=ids;submittedExclude=omitted;submittedIncludeLinked=useLinked;submittedField=field;});
+       change((){busy=true;message='';if(!more){results=[];total=null;resultFilter='';resultCategory=null;resultBook=null;resultSort='rank';resultField='all';selectedHits.clear();filterRevision++;activeHit=null;elapsedMs=null;searchFromCache=false;linkedSearch=false;sourceLoaded=0;skippedLinks=0;missingLinkedBooks=0;linkedPlan=null;snippets.clear();}submittedTerm=input;submittedMode=queryMode;submittedScope=queryScope;submittedTitles=useTitles;submittedBooks=ids;submittedExclude=omitted;submittedIncludeLinked=useLinked;submittedField=field;});
        if(!more){searchHistory.remove(input);searchHistory.insert(0,input);if(searchHistory.length>20)searchHistory.removeLast();persist();}
        try{
          if(!more&&!useTitles&&ids!=null&&(ids.length==1||useLinked)){
@@ -593,13 +597,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
          }
          if(!ctx.mounted||token!=generation)return;
          final plan=linkedPlan;
-         final linked=field!='body'?await fieldResearch(plan,ids,field,queryMode,input,omitted,nextLimit,cancellation:cancellation):plan==null?null:await aliasScopedResearch(plan,queryMode,input,omitted,nextLimit,cancellation:cancellation);
-         cancellation.check();
-         final data=linked??(ids==null&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,'',input,nextLimit,cancellation:cancellation):ids!=null&&ids.length==1&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,ids.first.toString(),input,nextLimit,cancellation:cancellation):await scopedResearch(useTitles?'title':'page',queryMode,ids,input,omitted,nextLimit,cancellation:cancellation));
+         final cacheKey=studioSearchCacheKey(term:input,mode:queryMode,field:field,titles:useTitles,exclude:omitted,books:ids,limit:nextLimit);
+         final cached=plan==null&&!fresh?studioSearchCache.get(cacheKey):null;
+         Map<String,dynamic> data;
+         if(cached!=null){data=cached;}
+         else{
+           searchEngineRequests++;
+           final engineTimer=Stopwatch()..start();
+           try{
+             final linked=field!='body'?await fieldResearch(plan,ids,field,queryMode,input,omitted,nextLimit,cancellation:cancellation):plan==null?null:await aliasScopedResearch(plan,queryMode,input,omitted,nextLimit,cancellation:cancellation);
+             cancellation.check();
+             data=linked??(ids==null&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,'',input,nextLimit,cancellation:cancellation):ids!=null&&ids.length==1&&omitted.isEmpty?await research(useTitles?'title':'page',queryMode,ids.first.toString(),input,nextLimit,cancellation:cancellation):await scopedResearch(useTitles?'title':'page',queryMode,ids,input,omitted,nextLimit,cancellation:cancellation));
+             cancellation.check();
+             if(mounted&&plan==null)studioSearchCache.put(cacheKey,data,nextLimit,books:ids);
+           }finally{lastSearchEngineMs=engineTimer.elapsedMilliseconds;}
+         }
          cancellation.check();
          if(!ctx.mounted||token!=generation)return;
-         change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();limit=nextLimit;elapsedMs=timer.elapsedMilliseconds;linkedSearch=data['alias_search']==true;sourceLoaded=(data['source_loaded'] as int?)??results.length;skippedLinks=(data['skipped'] as int?)??0;missingLinkedBooks=(data['missing_books'] as int?)??0;snippets.clear();});
-       }catch(e){if(ctx.mounted&&token==generation)change(()=>message=cancellation.cancelled?'أُلغي البحث؛ لم تُضف نتائج غير مكتملة.':'تعذر البحث: $e');}
+         change((){total=data['count'] as int;results=(data['rows'] as List).cast<Map<String,String>>();limit=nextLimit;elapsedMs=timer.elapsedMilliseconds;searchFromCache=cached!=null;linkedSearch=data['alias_search']==true;sourceLoaded=(data['source_loaded'] as int?)??results.length;skippedLinks=(data['skipped'] as int?)??0;missingLinkedBooks=(data['missing_books'] as int?)??0;snippets.clear();});
+       }catch(e){if(cancellation.cancelled){searchCancelledRequests++;}else{searchFailedRequests++;}if(ctx.mounted&&token==generation)change(()=>message=cancellation.cancelled?'أُلغي البحث؛ لم تُضف نتائج غير مكتملة.':'تعذر البحث: $e');}
        finally{if(identical(activeSearch,cancellation))activeSearch=null;if(ctx.mounted&&token==generation)change(()=>busy=false);}
      }
      final bookCounts=studioResultBookCounts(results);
@@ -670,6 +686,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          if(!titlesOnly)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{searchField},showSelectedIcon:false,onSelectionChanged:busy?null:(v)=>change(()=>searchField=v.first)),
          if(!titlesOnly&&chosenBooks!=null&&chosenBooks!.length>1)FilterChip(label:const Text('تضمين الصفحات المرتبطة'),selected:includeLinked,onSelected:busy?null:(v)=>change(()=>includeLinked=v)),
          FilledButton.icon(onPressed:busy?null:()=>run(),icon:const Icon(Icons.search),label:const Text('بحث')),
+         OutlinedButton.icon(onPressed:busy?null:()=>run(fresh:true),icon:const Icon(Icons.refresh),label:const Text('بحث من الفهرس مباشرة')),
          if(busy)OutlinedButton.icon(onPressed:activeSearch?.cancelled==true?null:(){activeSearch?.cancel();change(()=>message='جارٍ إيقاف البحث...');},icon:const Icon(Icons.stop_circle_outlined),label:const Text('إلغاء البحث')),
          OutlinedButton.icon(onPressed:busy?null:chooseRecipe,icon:const Icon(Icons.bookmarks_outlined),label:Text('بحوث محفوظة (${searchRecipes.length})')),
          if(total!=null)OutlinedButton.icon(onPressed:busy?null:saveRecipe,icon:const Icon(Icons.bookmark_add_outlined),label:const Text('حفظ إعدادات البحث المنفذ')),
@@ -696,7 +713,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          if(shown.isNotEmpty)TextButton(onPressed:busy?null:()=>change((){if(selectedShown.length==shown.length){selectedHits.removeAll(shown.map((r)=>r['id']!));}else{selectedHits.addAll(shown.map((r)=>r['id']!));}}),child:Text(selectedShown.length==shown.length?'إلغاء تحديد الظاهر':'تحديد الظاهر')),
          if(selectedHits.isNotEmpty)TextButton(onPressed:busy?null:()=>change(()=>selectedHits.clear()),child:Text('مسح التحديد (${selectedHits.length})')),
          Text('${shown.length} نتيجة · ${bookCounts.length} كتابًا في الدفعة المحمّلة',style:TextStyle(color:muted,fontSize:12)),
-         if(elapsedMs!=null)Text('زمن آخر طلب: ${(elapsedMs!/1000).toStringAsFixed(2)} ث',style:TextStyle(color:muted,fontSize:11)),
+         if(elapsedMs!=null)Text('زمن آخر طلب: ${(elapsedMs!/1000).toStringAsFixed(2)} ث • ${searchFromCache?'نتائج محفوظة مؤقتًا':'بحث من الفهرس'}',style:TextStyle(color:muted,fontSize:11)),
        ]),
        Expanded(child:LayoutBuilder(builder:(ctx,bounds){
          final wide=bounds.maxWidth>=950;
