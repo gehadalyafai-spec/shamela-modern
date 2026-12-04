@@ -12,5 +12,8 @@ if not exist "shamela_modern.exe" (
   pause
   exit /b 1
 )
+if not exist "flutter_windows.dll" (echo Missing Flutter runtime DLL. & pause & exit /b 1)
+if not exist "data\flutter_assets" (echo Missing Flutter assets directory. & pause & exit /b 1)
 start "" "%~dp0shamela_modern.exe"
+if errorlevel 1 (echo Windows could not start the application. & pause & exit /b 1)
 exit /b 0

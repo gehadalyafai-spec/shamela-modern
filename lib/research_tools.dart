@@ -16,7 +16,7 @@ Future<int> studioCreateProfileSnapshot(Database source,String destination)async
 }
 List<Map<String,Object?>> studioMergeReadingHistory(List<Map<String,Object?>> current,Object? incoming,Set<int> knownBooks){
  final imported=studioReadingHistory(incoming,knownBooks:knownBooks);
- final all=[...current,...imported];
+ final all=[...studioReadingHistory(current,knownBooks:knownBooks),...imported];
  all.sort((a,b)=>DateTime.parse(str(b['at'])).compareTo(DateTime.parse(str(a['at']))));
  return studioReadingHistory(all,knownBooks:knownBooks);
 }
@@ -33,6 +33,7 @@ extension StudioProfileMaintenance on _LibraryScreenState{
        if(message.isNotEmpty)SelectableText(message),
      ])),actions:[
        TextButton(onPressed:busy?null:()=>Navigator.pop(d),child:const Text('إغلاق')),
+       TextButton(onPressed:busy?null:()async{await Clipboard.setData(ClipboardData(text:profilePath));if(mounted)notice('نُسخ مسار قاعدة بيانات المستخدم');},child:const Text('نسخ مسار البيانات')),
        FilledButton.icon(onPressed:busy?null:()async{
          change(()=>busy=true);
          try{

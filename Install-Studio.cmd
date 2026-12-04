@@ -12,6 +12,8 @@ set "SHAMELA_INSTALL=%LOCALAPPDATA%\Programs\ShamelaStudio\0.18.5"
 set "SHAMELA_INSTALL_ROOT=%~1"
 if defined SHAMELA_INSTALL_ROOT if not exist "%SHAMELA_INSTALL_ROOT%\database\master.db" (echo Library folder not found. & pause & exit /b 1)
 if exist "%SHAMELA_INSTALL%" (echo This version is already installed, or the folder exists. No files replaced. & pause & exit /b 1)
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $link=Join-Path ([Environment]::GetFolderPath('Programs')) 'Shamela Studio 0.18.5.lnk'; if(Test-Path -LiteralPath $link){throw 'Shortcut already exists; no shortcut replaced'}"
+if errorlevel 1 (echo Installation stopped before copying any files. & pause & exit /b 1)
 echo Install this release to "%SHAMELA_INSTALL%"?
 choice /C YN /M "Install for this user"
 if errorlevel 2 exit /b 0
