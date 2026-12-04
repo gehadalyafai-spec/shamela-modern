@@ -30,11 +30,11 @@ Map<String,String> readStoredZip(Uint8List bytes) {
 void main(){
   test('search grouping keeps books separate and preserves order inside groups',(){
     final rows=<Map<String,String>>[{'id':'2-4'},{'id':'1-3'},{'id':'2-8'},{'id':'3-1'}];
-    final books=<int,Map<String,Object?>>{1:{'book_name':'أ','author_id':9,'author_name':'مؤلف'},2:{'book_name':'ب','author_id':9,'author_name':'مؤلف'},3:{'book_name':'ج','author_id':10,'author_name':'مؤلف'}};
+    final books=<int,Map<String,Object?>>{1:{'book_name':'أ','main_author':9,'author_name':'مؤلف'},2:{'book_name':'ب','main_author':9,'author_name':'مؤلف'},3:{'book_name':'ج','main_author':10,'author_name':'مؤلف'}};
     final groups=studioGroupSearchHits(rows,books,'book');
     expect(groups.map((g)=>g.key),['book:2','book:1','book:3']);expect(groups.first.rows.map((r)=>r['id']),['2-4','2-8']);
     final authors=studioGroupSearchHits(rows,books,'author');
-    expect(authors.length,2);expect(authors.first.rows.map((r)=>r['id']),['2-4','1-3','2-8']);
+    expect(authors.length,2);expect(authors.first.key,'author:9');expect(authors.last.key,'author:10');expect(authors.first.rows.map((r)=>r['id']),['2-4','1-3','2-8']);
   });
   test('collapsing groups affects presentation but not selection or filtered results',(){
     final rows=<Map<String,String>>[{'id':'1-1'},{'id':'2-1'},{'id':'1-2'}];

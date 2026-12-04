@@ -760,6 +760,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          if(shown.isNotEmpty)TextButton(onPressed:busy?null:()=>change((){if(selectedShown.length==shown.length){selectedHits.removeAll(shown.map((r)=>r['id']!));}else{selectedHits.addAll(shown.map((r)=>r['id']!));}}),child:Text(selectedShown.length==shown.length?'إلغاء تحديد المصفّى':'تحديد المصفّى')),
          if(selectedHits.isNotEmpty)TextButton(onPressed:busy?null:()=>change(()=>selectedHits.clear()),child:Text('مسح التحديد (${selectedHits.length})')),
          Text('${shown.length} نتيجة مصفّاة · $shownBookCount كتابًا · ${navigable.length} نتيجة موسّعة',style:TextStyle(color:muted,fontSize:12)),
+         if(navigable.length<shown.length)Text('التصدير والتحديد يشملان المجموعات المطوية ضمن التصفية الحالية.',style:TextStyle(color:muted,fontSize:11)),
          if(elapsedMs!=null)Text('زمن آخر طلب: ${(elapsedMs!/1000).toStringAsFixed(2)} ث • ${searchFromCache?'نتائج محفوظة مؤقتًا':'بحث من الفهرس'}',style:TextStyle(color:muted,fontSize:11)),
        ]))),
        Expanded(child:LayoutBuilder(builder:(ctx,bounds){

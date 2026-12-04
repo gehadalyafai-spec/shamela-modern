@@ -125,16 +125,21 @@ List<StudioHitGroup> studioGroupSearchHits(List<Map<String,String>> rows,Map<int
  final groups=<String,List<Map<String,String>>>{},labels=<String,String>{};
  for(final row in rows){
    final id=studioResultBookId(row['id']??''),book=books[id];
-   final author=str(book?['author_name']).trim(),authorId=book?['author_id'];
+   final author=str(book?['author_name']).trim(),authorId=book?['main_author'];
    final key=mode=='book'?'book:$id':authorId is int&&authorId>0?'author:$authorId':author.isEmpty?'unknown:$id':'name:$author';
-   final label=mode=='book'?(book==null?'كتاب غير معروف ($id)':str(book['book_name'])):author.isEmpty?'مؤلف غير محدد · ${str(book?['book_name']??id)}':author;
+   final label=mode=='book'?(book==null?'كتاب غير معروف ($id)':str(book['book_name'])):author.isEmpty?'مؤلف غير محدد · ${str(book?['book_name']??id)}':authorId is int&&authorId>0?'$author · #$authorId':'$author (بحسب الاسم)';
    labels.putIfAbsent(key,()=>label);groups.putIfAbsent(key,()=>[]).add(row);
  }
  return [for(final e in groups.entries)(key:e.key,label:labels[e.key]!,rows:e.value)];
 }
 List<StudioHitEntry> studioSearchPresentation(List<Map<String,String>> rows,List<StudioHitGroup> groups,Set<String> collapsed){
  if(groups.isEmpty)return [for(final row in rows)(group:null,row:row)];
- return [for(final g in groups)...[(group:g,row:null),if(!collapsed.contains(g.key))for(final row in g.rows)(group:null,row:row)]];
+ final entries=<StudioHitEntry>[];
+ for(final group in groups){
+   entries.add((group:group,row:null));
+   if(!collapsed.contains(group.key)){for(final row in group.rows){entries.add((group:null,row:row));}}
+ }
+ return entries;
 }
 Set<String> studioToggleHitSelection(Set<String> selected,List<Map<String,String>> rows){
  final ids=rows.map((r)=>r['id']).whereType<String>().toSet();
