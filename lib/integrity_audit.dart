@@ -45,8 +45,24 @@ class AuditBookResult{
    if(failure.count==0){missing++;missingIds.add(failure.id);}
    else{duplicate++;duplicateIds.add(failure.id);}
  }
+ String get indexCoverage{
+   if(attempted==0)return 'not_checked';
+   if(errors>0||attempted!=pages||invalidIds>0)return 'incomplete_check';
+   if(duplicate>0)return 'duplicate_ids';
+   if(missing==pages&&pages>0)return 'no_documents';
+   if(missing>0)return 'partial_documents';
+   return 'all_ids_found';
+ }
+ String get coverageLabel=>switch(indexCoverage){
+   'not_checked'=>'النصوص لم تُفحص',
+   'incomplete_check'=>'فحص النصوص غير مكتمل',
+   'duplicate_ids'=>'معرفات مكررة',
+   'no_documents'=>'لا توجد وثائق مطابقة',
+   'partial_documents'=>'تغطية الفهرس جزئية',
+   _=>empty>0||footOnly>0?'المعرفات موجودة مع ملاحظات على الحقول':'جميع المعرفات موجودة',
+ };
  bool get flagged=>status!='ok'||footOnly+empty+errors+privateUse+replacement+invalidIds+missing+duplicate>0;
- Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
+ Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
 }
 
 extension StudioIntegrity on _LibraryScreenState{
@@ -191,7 +207,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      Wrap(spacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[FilterChip(label:const Text('الملاحظات فقط'),selected:issuesOnly,onSelected:(v)=>setState(()=>issuesOnly=v)),SizedBox(width:260,child:TextField(decoration:const InputDecoration(hintText:'ابحث في التقرير',prefixIcon:Icon(Icons.search)),onChanged:(v)=>setState(()=>query=v)))]),
      Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد نتائج معروضة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final r=shown[i];
-       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status} | صفحات ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | مفقودة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),for(final sample in r.samples)SelectableText(sample,textDirection:TextDirection.ltr),TextButton(onPressed:busy||exporting||r.id==0?null:(){Navigator.pop(context);widget.openBook(r.id);},child:const Text('فتح الكتاب'))]);
+       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | مفقودة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),for(final sample in r.samples)SelectableText(sample,textDirection:TextDirection.ltr),TextButton(onPressed:busy||exporting||r.id==0?null:(){Navigator.pop(context);widget.openBook(r.id);},child:const Text('فتح الكتاب'))]);
      })),
    ])))));
  }

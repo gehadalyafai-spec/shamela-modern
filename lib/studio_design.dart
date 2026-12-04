@@ -37,6 +37,11 @@ class StudioExactPageCountException implements Exception {
  final int count;
  @override String toString()=> '$id: ${count==0?'no exact document':'at least two exact documents'}';
 }
+String studioExactPageProblem(String error){
+ if(RegExp(r'\b\d+-\d+: no exact document\b').hasMatch(error)||RegExp(r'Expected one exact document for \d+-\d+, got 0\b').hasMatch(error))return 'missing';
+ if(RegExp(r'\b\d+-\d+: at least two exact documents\b').hasMatch(error)||RegExp(r'Expected one exact document for \d+-\d+, got 2\b').hasMatch(error))return 'duplicate';
+ return '';
+}
 ({String body,String foot}) studioDecodeLivePage(String line,String id){
  final fields=line.split('\t');
  if(fields.length==3&&fields[0]==id&&fields[1]=='ERR'){
@@ -685,17 +690,17 @@ extension StudioDesign on _LibraryScreenState{
    ]));
  }
  Widget studioPageProblem(){
-   final missing=studioMissingBody(error);
+   final missing=studioMissingBody(error),exactProblem=studioExactPageProblem(error);
    final book=selected;
    if(missing&&alternatePageText.isNotEmpty&&book!=null&&pages.isNotEmpty)return studioAlternatePage(book);
    return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Icon(missing?Icons.article_outlined:Icons.error_outline,size:44,color:muted),const SizedBox(height:12),
-     Text(missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
-     const SizedBox(height:10),Text(missing?'تم العثور على الموضع، لكن حقل النص الأصلي مفقود أو فارغ. قد تكون صفحة خالية أو ذات حواشٍ فقط أو نصها مخزنًا بصيغة أخرى. لم نستبدلها بنص من صفحة أخرى.':'يمكنك إعادة المحاولة أو فحص بيانات الموضع، دون تغيير ملفات المكتبة.',textAlign:TextAlign.center,style:TextStyle(color:muted,height:1.7)),
+     Text(exactProblem=='missing'?'هذا الموضع غير موجود في فهرس النصوص':exactProblem=='duplicate'?'توجد وثائق متعددة لهذا الموضع':missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
+     const SizedBox(height:10),Text(exactProblem=='missing'?'الموضع مسجل في ملف الكتاب، لكن الفهرس المحلي لم يرجع وثيقة بمعرفه. لا يعني ذلك بالضرورة فقدان النص من الشاملة الأصلية. استخدم النسخة المصورة المطابقة إن توفرت.':exactProblem=='duplicate'?'أوقفنا عرض النص لأن أكثر من وثيقة تحمل معرف الموضع نفسه. يلزم التحقق قبل الاستشهاد.':missing?'تم العثور على الموضع، لكن حقل النص الأصلي مفقود أو فارغ. قد تكون صفحة خالية أو ذات حواشٍ فقط أو نصها مخزنًا بصيغة أخرى. لم نستبدلها بنص من صفحة أخرى.':'يمكنك إعادة المحاولة أو فحص بيانات الموضع، دون تغيير ملفات المكتبة.',textAlign:TextAlign.center,style:TextStyle(color:muted,height:1.7)),
      if(book!=null&&pages.isNotEmpty)Padding(padding:const EdgeInsets.all(12),child:Text('${citation(book,pages[pos])}\nمعرف الموضع: $bookId-$currentPageId',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:13))),
      Wrap(alignment:WrapAlignment.center,spacing:8,runSpacing:8,children:[
        if(pages.isNotEmpty)FilledButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:18),label:const Text('فحص الصفحة والمواضع المجاورة')),
-       if(pages.isNotEmpty&&researchReady)OutlinedButton.icon(onPressed:showFootnotes,icon:const Icon(Icons.notes_outlined,size:18),label:const Text('عرض الحواشي فقط')),
+       if(pages.isNotEmpty&&researchReady&&exactProblem.isEmpty)OutlinedButton.icon(onPressed:showFootnotes,icon:const Icon(Icons.notes_outlined,size:18),label:const Text('عرض الحواشي فقط')),
        if(book!=null)OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:18),label:const Text('النسخة المصورة')),
        if(pos+1<pages.length)OutlinedButton.icon(onPressed:()=>loadPage(pos+1),icon:const Icon(Icons.chevron_left),label:const Text('الصفحة التالية')),
      ]),

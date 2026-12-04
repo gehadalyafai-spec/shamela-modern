@@ -33,6 +33,7 @@ extension ResearchWorkspace on _LibraryScreenState {
     if(worker!=null){
       ({String body,String foot})? stored;
       try{stored=await worker.read(key);liveReads++;}
+      on StudioExactPageCountException{rethrow;}
       catch(ex){liveReaderStatus='المسار الاحتياطي: $ex';worker.close();if(identical(liveReader,worker))liveReader=null;}
       if(stored!=null){
         final parsed=parseReaderPage(stored.body);

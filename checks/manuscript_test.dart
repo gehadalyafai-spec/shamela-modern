@@ -25,6 +25,29 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('exact-page absence and duplicates are distinct from missing body',(){
+    expect(studioExactPageProblem(const StudioExactPageCountException('23700-1',0).toString()),'missing');
+    expect(studioExactPageProblem(const StudioExactPageCountException('23700-1',2).toString()),'duplicate');
+    expect(studioExactPageProblem('java.io.IOException: Expected one exact document for 23700-1, got 0'),'missing');
+    expect(studioExactPageProblem('SHAMELA_NO_BODY 23700-1'),'');
+    expect(studioExactPageProblem('timeout'),'');
+  });
+  test('audit index coverage does not label structural success as complete index coverage',(){
+    final r=AuditBookResult(615,'كتاب',18)..pages=2..status='ok';
+    expect(r.indexCoverage,'not_checked');
+    r.recordCountFailure(const StudioExactPageCountException('615-1',0));
+    expect(r.indexCoverage,'incomplete_check');
+    r.accept('615-2','','حاشية');
+    expect(r.indexCoverage,'partial_documents');
+    final absent=AuditBookResult(284,'كتاب',36)..pages=1..status='ok';
+    absent.recordCountFailure(const StudioExactPageCountException('284-1',0));
+    expect(absent.indexCoverage,'no_documents');
+    final empty=AuditBookResult(83,'كتاب',30)..pages=1..status='ok';
+    empty.accept('83-39','','');
+    expect(empty.indexCoverage,'all_ids_found');
+    expect(empty.flagged,isTrue);
+  });
+
   test('audit scopes accept distinct positive IDs and reject malformed IDs',(){
     expect(auditScopeIds('83، 1144, 284 83'),{83,1144,284});
     expect(auditScopeIds(''),isNull);
