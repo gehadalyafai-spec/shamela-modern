@@ -60,6 +60,10 @@ String studioSearchFieldLabel(String field)=>switch(field){
  'both'=>'المتن والحواشي',
  _=>'المتن',
 };
+List<({String field,String text})> studioSearchStoredParts(Map<String,String> row){
+ final field=row['matched_field']??'body';
+ return [if(field=='body'||field=='both')(field:'body',text:readableText(row['body']??'')),if(field=='foot'||field=='both')(field:'foot',text:readableText(row['foot']??''))];
+}
 String studioSearchHitText(Map<String,String> row){
  final body=readableText(row['body']??''),foot=readableText(row['foot']??'');
  const unavailable='[الحقل مفهرس لكن نصه المخزن غير متاح]';

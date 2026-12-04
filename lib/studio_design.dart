@@ -811,7 +811,13 @@ extension StudioDesign on _LibraryScreenState{
        ]),
      ])),
      Divider(height:1,color:line),
-     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:SelectableText.rich(marked(studioSearchHitText(hit),term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,color:ink))))),
+     Expanded(child:SingleChildScrollView(key:ValueKey(hit['id']),padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       for(final part in studioSearchStoredParts(hit))...[
+         Row(children:[Expanded(child:Text(titles?'عنوان مفهرس':studioSearchFieldLabel(part.field),style:TextStyle(color:accent,fontWeight:FontWeight.bold))),IconButton(tooltip:'نسخ الحقل مع معرف المصدر',onPressed:busy||part.text.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:'${titles?'عنوان':studioSearchFieldLabel(part.field)}\n${part.text}\n\n${book==null?'كتاب غير معروف':citation(book,meta)}\nالموضع: ${hit['id']} · الفهرس: ${hit['source_id']??hit['id']}')),icon:const Icon(Icons.copy,size:17))]),
+         SelectableText.rich(marked(part.text.isEmpty?'[الحقل مفهرس لكن نصه المخزن غير متاح]':part.text,term,TextStyle(fontSize:22,height:1.9,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,color:ink))),
+         Divider(color:line),
+       ],
+     ]))),
    ]));
  }
  Widget studioPageProblem(){
@@ -822,10 +828,11 @@ extension StudioDesign on _LibraryScreenState{
      Icon(missing?Icons.article_outlined:Icons.error_outline,size:44,color:muted),const SizedBox(height:12),
      Text(exactProblem=='missing'?'هذا الموضع غير موجود في فهرس النصوص':exactProblem=='duplicate'?'توجد وثائق متعددة لهذا الموضع':missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
      const SizedBox(height:10),Text(exactProblem=='missing'?'الموضع مسجل في ملف الكتاب، لكن الفهرس المحلي لم يرجع وثيقة بمعرفه. لا يعني ذلك بالضرورة فقدان النص من الشاملة الأصلية. استخدم النسخة المصورة المطابقة إن توفرت.':exactProblem=='duplicate'?'أوقفنا عرض النص لأن أكثر من وثيقة تحمل معرف الموضع نفسه. يلزم التحقق قبل الاستشهاد.':missing?'تم العثور على الموضع، لكن حقل النص الأصلي مفقود أو فارغ. قد تكون صفحة خالية أو ذات حواشٍ فقط أو نصها مخزنًا بصيغة أخرى. لم نستبدلها بنص من صفحة أخرى.':'يمكنك إعادة المحاولة أو فحص بيانات الموضع، دون تغيير ملفات المكتبة.',textAlign:TextAlign.center,style:TextStyle(color:muted,height:1.7)),
-     if(book!=null&&pages.isNotEmpty)Padding(padding:const EdgeInsets.all(12),child:Text('${citation(book,pages[pos])}\nمعرف الموضع: $bookId-$currentPageId',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:13))),
+     if(book!=null&&currentPageId!=null)Padding(padding:const EdgeInsets.all(12),child:Text('${citation(book,pages[pos])}\nمعرف الموضع: $bookId-$currentPageId',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:13))),
+     if(readerRequestedPage!=null)Text('معرف الصفحة المطلوبة: $bookId-$readerRequestedPage',textAlign:TextAlign.center,style:TextStyle(color:muted)),
      Wrap(alignment:WrapAlignment.center,spacing:8,runSpacing:8,children:[
-       if(pages.isNotEmpty)FilledButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:18),label:const Text('فحص الصفحة والمواضع المجاورة')),
-       if(pages.isNotEmpty&&researchReady&&exactProblem.isEmpty)OutlinedButton.icon(onPressed:showFootnotes,icon:const Icon(Icons.notes_outlined,size:18),label:const Text('عرض الحواشي فقط')),
+       if(currentPageId!=null)FilledButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:18),label:const Text('فحص الصفحة والمواضع المجاورة')),
+       if(currentPageId!=null&&researchReady&&exactProblem.isEmpty)OutlinedButton.icon(onPressed:showFootnotes,icon:const Icon(Icons.notes_outlined,size:18),label:const Text('عرض الحواشي فقط')),
        if(book!=null)OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:18),label:const Text('النسخة المصورة')),
        if(pos+1<pages.length)OutlinedButton.icon(onPressed:()=>loadPage(pos+1),icon:const Icon(Icons.chevron_left),label:const Text('الصفحة التالية')),
      ]),
@@ -918,13 +925,13 @@ extension StudioDesign on _LibraryScreenState{
        for(final option in [('toc','الفهرس'),('foot','الحواشي'),('saved','الفوائد')])ChoiceChip(label:Text(option.$2),selected:readerInspectorTab==option.$1,onSelected:(_)=>refreshState(()=>readerInspectorTab=option.$1)),
      ])),
      Divider(color:line),
-     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:List.of(tocRows),pages:List.of(pages),current:pg,load:()=>research('title','titles','$id','',5000),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),load:()=>readStoredFoot('$id-$pg'),font:readerFont)):ListView(children:[
+     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:List.of(tocRows),pages:List.of(pages),current:pg,load:()=>loadStudioOutline(id),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),load:()=>readStoredFoot('$id-$pg'),font:readerFont,reference:'${citation(book,pages[pos])}\nمعرف الموضع: $id-$pg')):ListView(children:[
        Padding(padding:const EdgeInsets.all(12),child:OutlinedButton.icon(onPressed:loading||body.isEmpty?null:savePage,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('حفظ فائدة من الصفحة'))),
        if(!saved.any((v)=>v['book']==id))const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد فوائد محفوظة لهذا الكتاب.')),
        for(final v in saved.where((v)=>v['book']==id))ListTile(title:Text(str(v['title']).isEmpty?str(v['text']):str(v['title']),maxLines:3,overflow:TextOverflow.ellipsis),subtitle:Text(str(v['citation']),maxLines:2,overflow:TextOverflow.ellipsis),onTap:(){final ix=pages.indexWhere((p)=>p['id']==v['pageId']);if(ix>=0)loadPage(ix);}),
        TextButton(onPressed:showSaved,child:const Text('جميع المحفوظات')),
      ])),
-     Divider(color:line,height:1),Padding(padding:const EdgeInsets.all(10),child:Text(citation(book,pages.isEmpty?null:pages[pos]),maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
+     Divider(color:line,height:1),Padding(padding:const EdgeInsets.all(10),child:Text(citation(book,currentPageId==null?null:pages[pos]),maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
    ]));
  }
  Widget studioSelectionMenu(BuildContext ctx,EditableTextState editable){
@@ -945,6 +952,39 @@ extension StudioDesign on _LibraryScreenState{
 }
 
 
+int studioOutlineWeight(Map<String,dynamic> result){
+ final rows=result['rows'];if(rows is! List)return 128;
+ return rows.fold<int>(128,(sum,row)=>sum+(row is Map?studioTextWeight(str(row['body']))+studioTextWeight(str(row['id'])):64));
+}
+typedef StudioOutlineEntry=({int id,int? parent,int? index,int depth,String label,bool expandable});
+List<StudioOutlineEntry> studioOutlineEntries(List<Map<String,Object?>> rows,List<Map<String,Object?>> pages,Map<int,String> labels){
+ final positions={for(var i=0;i<pages.length;i++)pages[i]['id']:i};
+ final parents={for(final row in rows)if(row['id'] is int)(row['id'] as int):row['parent']};
+ final parentIds=parents.values.whereType<int>().toSet();
+ final result=<StudioOutlineEntry>[];
+ for(final row in rows){
+   if(row['id'] is! int)continue;
+   final id=row['id'] as int,parent=row['parent'];
+   int depth=0;final seen=<int>{id};Object? ancestor=parent;
+   while(ancestor is int&&ancestor>0&&parents.containsKey(ancestor)&&seen.add(ancestor)&&depth<6){depth++;ancestor=parents[ancestor];}
+   result.add((id:id,parent:parent is int&&parent>0?parent:null,index:positions[row['page']],depth:depth,label:labels[id]??'عنوان $id',expandable:parentIds.contains(id)));
+ }
+ return result;
+}
+List<StudioOutlineEntry> studioVisibleOutline(List<StudioOutlineEntry> rows,Set<int> collapsed,String query){
+ final q=norm(query.trim()),parents={for(final row in rows)row.id:row.parent};
+ if(q.isNotEmpty)return rows.where((r)=>norm(r.label).contains(q)||str(r.id)==q).toList();
+ return rows.where((r){final seen=<int>{r.id};var parent=r.parent;while(parent!=null&&seen.add(parent)){if(collapsed.contains(parent))return false;parent=parents[parent];}return true;}).toList();
+}
+int? studioAdjacentHeading(List<StudioOutlineEntry> rows,int? current,int direction){
+ if(current==null)return null;
+ int? best;
+ for(final r in rows){final ix=r.index;if(ix==null)continue;
+   if(direction<0&&ix<current&&(best==null||ix>best)){best=ix;}
+   if(direction>0&&ix>current&&(best==null||ix<best)){best=ix;}
+ }
+ return best;
+}
 class _StudioOutline extends StatefulWidget{
  const _StudioOutline({super.key,required this.rows,required this.pages,required this.current,required this.load,required this.onOpen});
  final List<Map<String,Object?>> rows,pages;
@@ -956,39 +996,62 @@ class _StudioOutline extends StatefulWidget{
 class _StudioOutlineState extends State<_StudioOutline>{
  late Future<Map<String,dynamic>> future;
  String query='';
- @override void initState(){super.initState();future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();}
+ final collapsed=<int>{};
+ Map<String,dynamic>? lastResult;
+ final labels=<int,String>{};
+ @override void initState(){super.initState();_reload();}
+ void _reload(){future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();lastResult=null;labels.clear();}
  @override Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(future:future,builder:(ctx,snap){
-   final labels=<int,String>{};
-   for(final hit in (snap.data?['rows'] as List? ?? [])){final id=int.tryParse(str(hit['id']).split('-').last);if(id!=null)labels[id]=readableText(str(hit['body']));}
-   final index={for(var i=0;i<widget.pages.length;i++)widget.pages[i]['id']:i};
-   final parents={for(final row in widget.rows)row['id']:row['parent']};
-   int depth(Object? id){int n=0;final visited=<Object?>{};var p=parents[id];while(p is int&&p>0&&visited.add(p)&&n<4){n++;p=parents[p];}return n;}
-   final rows=widget.rows.where((r)=>query.trim().isEmpty||norm(labels[r['id']]??'').contains(norm(query.trim()))).toList();
+   if(snap.hasData&&!identical(lastResult,snap.data)){
+     lastResult=snap.data;labels.clear();
+     for(final hit in (snap.data?['rows'] as List? ?? [])){final id=int.tryParse(str(hit['id']).split('-').last);if(id!=null)labels[id]=readableText(str(hit['body']));}
+   }
+   final all=studioOutlineEntries(widget.rows,widget.pages,labels),rows=studioVisibleOutline(all,collapsed,query);
+   final current=widget.pages.indexWhere((p)=>p['id']==widget.current);
+   final previous=studioAdjacentHeading(all,current<0?null:current,-1),next=studioAdjacentHeading(all,current<0?null:current,1);
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Padding(padding:const EdgeInsets.all(8),child:TextField(decoration:const InputDecoration(hintText:'ابحث في الأبواب',prefixIcon:Icon(Icons.search,size:17)),onChanged:(v)=>setState(()=>query=v))),
+     Wrap(spacing:4,runSpacing:3,children:[
+       IconButton(tooltip:'الباب السابق',onPressed:previous==null?null:()=>widget.onOpen(previous),icon:const Icon(Icons.chevron_right)),
+       IconButton(tooltip:'الباب التالي',onPressed:next==null?null:()=>widget.onOpen(next),icon:const Icon(Icons.chevron_left)),
+       IconButton(tooltip:'طي الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState(()=>collapsed.addAll(all.where((r)=>r.expandable).map((r)=>r.id))),icon:const Icon(Icons.unfold_less)),
+       IconButton(tooltip:'توسيع الفروع',onPressed:()=>setState(()=>collapsed.clear()),icon:const Icon(Icons.unfold_more)),
+       Text('${rows.length}/${all.length} عنوان',style:Theme.of(context).textTheme.bodySmall),
+     ]),
      if(snap.connectionState==ConnectionState.waiting)const LinearProgressIndicator(),
-     if(snap.hasError)Padding(padding:const EdgeInsets.all(8),child:Text('تعذر تحميل العناوين؛ يمكن التنقل بمعرفاتها.',style:Theme.of(context).textTheme.bodySmall)),
+     if(snap.hasError)Row(children:[const Expanded(child:Text('تعذر تحميل نص العناوين.')),IconButton(tooltip:'إعادة تحميل العناوين',onPressed:()=>setState(_reload),icon:const Icon(Icons.refresh))]),
      if(snap.hasData&&(snap.data!['count'] as int? ?? 0)>labels.length)const Padding(padding:EdgeInsets.all(8),child:Text('بعض العناوين لم تُحمّل.')),
      Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد عناوين مطابقة')):ListView.builder(itemCount:rows.length,itemBuilder:(_,i){
-       final row=rows[i],ix=index[row['page']],title=labels[row['id']]??'عنوان ${row['id']}';
-       return Padding(padding:EdgeInsetsDirectional.only(start:depth(row['id'])*9.0),child:ListTile(dense:true,selected:row['page']==widget.current,leading:const Icon(Icons.chevron_left,size:15),title:Text(title,maxLines:3,overflow:TextOverflow.ellipsis),onTap:ix==null?null:()=>widget.onOpen(ix)));
+       final r=rows[i],ix=r.index;
+       return Padding(padding:EdgeInsetsDirectional.only(start:r.depth*8.0),child:ListTile(dense:true,selected:ix!=null&&ix==current,leading:r.expandable?IconButton(tooltip:collapsed.contains(r.id)?'توسيع':'طي',onPressed:query.trim().isNotEmpty?null:()=>setState((){if(!collapsed.remove(r.id))collapsed.add(r.id);}),icon:Icon(collapsed.contains(r.id)?Icons.chevron_left:Icons.expand_more,size:17)):const Icon(Icons.segment,size:17),title:Text(r.label,maxLines:3,overflow:TextOverflow.ellipsis),subtitle:ix==null?const Text('الموضع غير موجود محليًا'):Text('ص ${widget.pages[ix]['page']??'—'}'),onTap:ix==null?null:()=>widget.onOpen(ix)));
      })),
    ]);
  });
 }
 class _StudioFootnotes extends StatefulWidget{
- const _StudioFootnotes({super.key,required this.load,required this.font});
- final String font;
+ const _StudioFootnotes({super.key,required this.load,required this.font,required this.reference});
+ final String font,reference;
  final Future<String> Function() load;
  @override State<_StudioFootnotes> createState()=>_StudioFootnotesState();
 }
 class _StudioFootnotesState extends State<_StudioFootnotes>{
  late Future<String> future;
+ String query='';
  @override void initState(){super.initState();future=widget.load();}
  @override Widget build(BuildContext context)=>FutureBuilder<String>(future:future,builder:(ctx,snap){
-   if(snap.hasError)return Padding(padding:const EdgeInsets.all(12),child:SelectableText('تعذر قراءة الحواشي: ${snap.error}'));
+   if(snap.hasError)return Column(children:[Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:SelectableText('تعذر قراءة الحواشي: ${snap.error}'))),TextButton.icon(onPressed:()=>setState(()=>future=widget.load()),icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة'))]);
    if(!snap.hasData)return const Center(child:CircularProgressIndicator());
-   final foot=snap.data!;
-   return SingleChildScrollView(padding:const EdgeInsets.all(14),child:SelectableText(foot.isEmpty?'لا توجد حاشية مخزنة لهذه الصفحة.':foot,style:TextStyle(fontFamily:widget.font,fontSize:21,height:1.8)));
+   final foot=snap.data!,ranges=studioArabicHighlightRanges(foot,query);
+   final spans=<TextSpan>[];int cursor=0;
+   for(final r in ranges){if(r.start>cursor)spans.add(TextSpan(text:foot.substring(cursor,r.start)));spans.add(TextSpan(text:foot.substring(r.start,r.end),style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e))));cursor=r.end;}
+   if(cursor<foot.length)spans.add(TextSpan(text:foot.substring(cursor)));
+   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.all(8),child:Text(widget.reference,maxLines:3,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.bodySmall)),
+     if(foot.isNotEmpty)...[
+       Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:TextField(decoration:const InputDecoration(hintText:'تمييز كلمات الحاشية',prefixIcon:Icon(Icons.search,size:17)),onChanged:(v)=>setState(()=>query=v))),
+       Wrap(spacing:4,children:[TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'حواشي الصفحة (foot)\n$foot\n\n${widget.reference}')),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ الحواشي والمصدر')),if(query.trim().isNotEmpty)Text('${ranges.length} تطابق',style:Theme.of(context).textTheme.bodySmall)]),
+     ],
+     Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(14),child:foot.isEmpty?const Text('لا توجد حاشية مخزنة لهذه الصفحة.'):SelectableText.rich(TextSpan(style:TextStyle(fontFamily:widget.font,fontFamilyFallback:studioArabicFallbacks,fontSize:21,height:1.8),children:spans)))),
+   ]);
  });
 }

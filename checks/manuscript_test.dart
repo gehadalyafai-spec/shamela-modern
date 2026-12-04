@@ -27,6 +27,31 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('tab cycling wraps and handles missing current tab',(){
+    expect(studioAdjacentTab([1,2,3],3,1),1);expect(studioAdjacentTab([1,2,3],1,-1),3);
+    expect(studioAdjacentTab([1,2],null,1),1);expect(studioAdjacentTab([],1,1),isNull);
+  });
+  test('outline preserves exact page links and collapsed descendants',(){
+    final pages=<Map<String,Object?>>[{'id':7},{'id':11},{'id':12}];
+    final rows=<Map<String,Object?>>[{'id':1,'page':7},{'id':2,'parent':1,'page':11},{'id':3,'parent':2,'page':12},{'id':4,'page':99}];
+    final all=studioOutlineEntries(rows,pages,{1:'باب',2:'فصل',3:'مطلب'});
+    expect(all.map((r)=>r.index),[0,1,2,null]);
+    expect(all[2].depth,2);expect(studioVisibleOutline(all,{1},'').map((r)=>r.id),[1,4]);
+    expect(studioVisibleOutline(all,{1},'مطلب').single.id,3);
+    expect(studioAdjacentHeading(all,1,-1),0);expect(studioAdjacentHeading(all,1,1),2);
+  });
+  test('outline tolerates cyclic parent records and missing pages',(){
+    final all=studioOutlineEntries([{'id':1,'parent':2,'page':4},{'id':2,'parent':1,'page':8}],[{'id':4}],{});
+    expect(all.first.depth,1);expect(all.last.index,isNull);
+    expect(studioVisibleOutline(all,{},'').length,2);
+    expect(studioAdjacentHeading(all,0,1),isNull);
+  });
+  test('search preview fields never substitute body for foot or the reverse',(){
+    final row={'matched_field':'foot','body':'غير مطابق','foot':'<p>حاشية</p>'};
+    expect(studioSearchStoredParts(row).single.field,'foot');expect(studioSearchStoredParts(row).single.text,'حاشية');
+    final both=studioSearchStoredParts({...row,'matched_field':'both','body':''});
+    expect(both.map((p)=>p.field),['body','foot']);expect(both.first.text,isEmpty);
+  });
   test('weighted cache evicts least recently used and handles oversized entries',(){
     final cache=StudioMemoryCache<String,String>(3,maxWeight:5,weigh:(v)=>v.length);
     cache.put('a','aa');cache.put('b','bb');expect(cache.get('a'),'aa');

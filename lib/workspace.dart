@@ -3,20 +3,32 @@ part of 'main.dart';
 // The workspace uses only read-only book connections and the existing Java page reader.
 extension ResearchWorkspace on _LibraryScreenState {
   String bookFile(int id)=>path('database\\book\\${(id%1000).toString().padLeft(3,'0')}\\$id.db');
+  Future<Map<String,dynamic>> loadStudioOutline(int id)async{
+    final cached=outlineCache.get(id);if(cached!=null)return cached;
+    return pendingOutlines.run(id,()async{
+      final result=await research('title','titles','$id','',5000);
+      if(mounted)outlineCache.put(id,result);
+      return result;
+    });
+  }
   List<Map<String,Object?>> listBookPages(int id){
+    final cached=bookMetadata.get(id);
+    if(cached!=null&&File(bookFile(id)).existsSync()){bookMetadataHits++;return cached.pages;}
     final db=sqlite3.open(bookFile(id),mode:OpenMode.readOnly);
     try{return db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.from(r)).toList();}
     finally{db.dispose();}
   }
   Map<String,Object?>? pageMeta(int book,int id){
+    final key='$book-$id',cached=sourcePageMetadata.get('$book-$id');if(cached!=null)return cached;
     try{final db=sqlite3.open(bookFile(book),mode:OpenMode.readOnly);
-      try{final rows=db.select('SELECT id,part,page FROM page WHERE id=?',[id]);return rows.isEmpty?null:Map<String,Object?>.from(rows.first);}
+      try{final rows=db.select('SELECT id,part,page FROM page WHERE id=?',[id]);if(rows.isEmpty)return null;final value=Map<String,Object?>.unmodifiable(rows.first);sourcePageMetadata.put(key,value);return value;}
       finally{db.dispose();}
     }catch(_){return null;}
   }
   int? titlePageId(int book,int title){
+    final key='$book-$title',cached=sourceTitlePages.get('$book-$title');if(cached!=null)return cached;
     try{final db=sqlite3.open(bookFile(book),mode:OpenMode.readOnly);
-      try{final rows=db.select('SELECT page FROM title WHERE id=?',[title]);return rows.isEmpty?null:rows.first['page'] as int?;}
+      try{final rows=db.select('SELECT page FROM title WHERE id=?',[title]);final value=rows.isEmpty?null:rows.first['page'] as int?;if(value!=null)sourceTitlePages.put(key,value);return value;}
       finally{db.dispose();}
     }catch(_){return null;}
   }

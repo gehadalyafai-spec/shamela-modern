@@ -25,6 +25,12 @@ List<Map<String,Object?>> studioReadingHistory(Object? raw,{required Set<int> kn
  }
  return result;
 }
+int? studioAdjacentTab(List<int> tabs,int? current,int delta){
+ if(tabs.isEmpty)return null;
+ final i=tabs.indexOf(current??-1);
+ if(i<0)return delta<0?tabs.last:tabs.first;
+ return tabs[(i+delta)%tabs.length];
+}
 extension DesktopNavigation on _LibraryScreenState {
  bool get readingActive=>ready&&!home&&!studioBrowsing&&selected!=null&&!loading&&pages.isNotEmpty;
  Map<ShortcutActivator,VoidCallback> desktopShortcuts()=>{
@@ -36,6 +42,9 @@ extension DesktopNavigation on _LibraryScreenState {
    const SingleActivator(LogicalKeyboardKey.keyB,control:true,shift:true):(){if(readingActive&&body.isNotEmpty)savePage();},
    const SingleActivator(LogicalKeyboardKey.pageDown,alt:true):(){if(readingActive&&pos+1<pages.length)loadPage(pos+1);},
    const SingleActivator(LogicalKeyboardKey.pageUp,alt:true):(){if(readingActive&&pos>0)loadPage(pos-1);},
+   const SingleActivator(LogicalKeyboardKey.keyT,control:true,shift:true):(){if(ready)reopenStudioTab();},
+   const SingleActivator(LogicalKeyboardKey.tab,control:true):(){if(ready)cycleStudioTabs(1);},
+   const SingleActivator(LogicalKeyboardKey.tab,control:true,shift:true):(){if(ready)cycleStudioTabs(-1);},
    const SingleActivator(LogicalKeyboardKey.f1):showShortcutHelp,
  };
  void rememberReading(){
@@ -147,6 +156,9 @@ extension DesktopNavigation on _LibraryScreenState {
      ['Ctrl + Shift + B','حفظ الصفحة الحالية'],
      ['Alt + Page Down','الصفحة التالية'],
      ['Alt + Page Up','الصفحة السابقة'],
+     ['Ctrl + Tab','التبويب التالي'],
+     ['Ctrl + Shift + Tab','التبويب السابق'],
+     ['Ctrl + Shift + T','استعادة تبويب مغلق'],
      ['F1','عرض الاختصارات'],
    ];
    await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('اختصارات لوحة المفاتيح'),content:SizedBox(width:600,height:390,child:ListView(children:[
@@ -156,7 +168,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.18.2',
+     'Shamela Studio 0.18.3',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
@@ -170,6 +182,9 @@ extension DesktopNavigation on _LibraryScreenState {
      'ذاكرة الأغلفة المضغوطة: ${coverCache.length} / 80 • ${studioCacheMiB(coverCache.weight)} MiB / 24 • استبعاد: ${coverCache.evictions}',
      'ذاكرة الحواشي والبدائل: ${studioCacheMiB(footCache.weight+footOnlyCache.weight)} MiB تقريبًا / 8',
      'المواضع المحفوظة في السجل: ${readingTrail.length} / 100',
+     'التبويبات: ${tabs.length}/60 • المغلقة في الجلسة: ${closedStudioTabs.length}/20',
+     'ذاكرة فهارس الأبواب: ${outlineCache.length}/6 • ${studioCacheMiB(outlineCache.weight)} MiB تقريبًا',
+     'ذاكرة مراجع النتائج: ${sourcePageMetadata.length}/240 • روابط العناوين: ${sourceTitlePages.length}/240',
      'ذاكرة فهارس الكتب: ${bookMetadata.length} / 8 • إصابات: $bookMetadataHits',
      'ذاكرة الحواشي: ${footCache.length} / 100 • إصابات: $footCacheHits • طلبات جارية: ${pendingFoot.length}',
      'آخر تحميل صفحة (ناجح أو فاشل): ${lastPageMs==null?'غير مقاس':'$lastPageMs ms'}',
