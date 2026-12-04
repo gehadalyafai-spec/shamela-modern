@@ -95,6 +95,7 @@ class StudioMemoryCache<K,V extends Object>{
  void _remove(K key){
    _values.remove(key);weight-=_weights.remove(key)??0;
  }
+ void remove(K key)=>_remove(key);
  void put(K key,V value){
    _remove(key);
    final cost=(weigh?.call(value)??1).clamp(0,0x7fffffff).toInt();

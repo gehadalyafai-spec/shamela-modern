@@ -18,10 +18,11 @@ class StudioSearchCache{
  Map<String,dynamic>? get(String key){
    final entry=_cache.get(key);
    final age=entry==null?-1:_now()-entry.storedAt;
-   if(entry==null||age<0||age>=ttlMs){misses++;return null;}
+   if(entry==null||age<0||age>=ttlMs){if(entry!=null)_cache.remove(key);misses++;return null;}
    hits++;return entry.data;
  }
  bool put(String key,Map<String,dynamic> data,int limit,{Set<int>? books}){
+   _cache.remove(key);
    final count=data['count'],raw=data['rows'];
    if(data['alias_search']==true||count is! int||count<0||limit<1||raw is! List||raw.length!=(count<limit?count:limit))return false;
    final seen=<String>{},rows=<Map<String,String>>[];
@@ -33,12 +34,14 @@ class StudioSearchCache{
      if(books!=null&&!books.contains(studioResultBookId(id)))return false;
      final copy=Map<String,String>.unmodifiable(row);
      for(final e in copy.entries){weight+=studioTextWeight(e.key)+studioTextWeight(e.value);}
+     if(weight>(_cache.maxWeight??0))return false;
      rows.add(copy);
    }
    final snapshot=Map<String,dynamic>.unmodifiable({...data,'rows':List<Map<String,String>>.unmodifiable(rows)});
    _cache.put(key,(data:snapshot,storedAt:_now(),weight:weight));
    return _cache.containsKey(key);
  }
+ void remove(String key)=>_cache.remove(key);
  void clear()=>_cache.clear();
 }
 

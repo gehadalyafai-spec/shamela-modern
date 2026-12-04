@@ -48,8 +48,9 @@ void main(){
     final rows=(hit['rows'] as List).cast<Map<String,String>>();
     expect(rows.single['body'],'نص');
     expect(()=>rows.single['body']='تعديل',throwsUnsupportedError);
-    now+=20;expect(cache.get('a'),isNull);
+    now+=20;expect(cache.get('a'),isNull);expect(cache.length,0);
     expect(cache.hits,1);expect(cache.misses,1);
+    expect(cache.put('a',data,100),isTrue);cache.remove('a');expect(cache.get('a'),isNull);
   });
   test('search cache rejects partial duplicates wrong scopes and alias results',(){
     final cache=StudioSearchCache();

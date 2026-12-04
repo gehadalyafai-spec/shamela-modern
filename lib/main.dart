@@ -598,6 +598,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          if(!ctx.mounted||token!=generation)return;
          final plan=linkedPlan;
          final cacheKey=studioSearchCacheKey(term:input,mode:queryMode,field:field,titles:useTitles,exclude:omitted,books:ids,limit:nextLimit);
+         if(fresh)studioSearchCache.remove(cacheKey);
          final cached=plan==null&&!fresh?studioSearchCache.get(cacheKey):null;
          Map<String,dynamic> data;
          if(cached!=null){data=cached;}
