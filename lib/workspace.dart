@@ -75,8 +75,8 @@ extension ResearchWorkspace on _LibraryScreenState {
         try{await inFlight;}catch(_){}
         final fromPage=footCache.get(key);
         if(fromPage!=null){footCacheHits++;return fromPage;}
-        final alternate=footOnlyCache.get(key);
-    if(alternate!=null){footCacheHits++;return alternate;}
+        final fromAlternate=footOnlyCache.get(key);
+        if(fromAlternate!=null){footCacheHits++;return fromAlternate;}
       }
       final source=studioAliases.resolve(key);
       final result=await research('page','page',source,'',1);

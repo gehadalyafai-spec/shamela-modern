@@ -275,7 +275,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final wanted=targetPage??pageRefs[id];
     final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);
     if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');
-    readerRequestedPage=null;
     await loadPage(ix>=0?ix:0);
   }catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
  }
@@ -283,7 +282,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   if(index<0||index>=pages.length||selected==null)return;
   final t=++ticket,id='${selected!['book_id']}-${pages[index]['id']}';
   final timer=Stopwatch()..start();
-  setState((){selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
+  setState((){readerRequestedPage=null;selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
   try{
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
     final text=await readPageText(id);
@@ -367,7 +366,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(mounted&&target!=null)await loadPage(target);
  }
  Widget reader(){
-   final page=pages.isEmpty?null:pages[pos];
+   final page=pages.isEmpty||readerRequestedPage!=null?null:pages[pos];
    final book=selected;
    return Column(children:[
      if(tabs.isNotEmpty&&!focus)tabStrip(),
@@ -411,7 +410,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          TextButton.icon(onPressed:!loading&&pos>0?()=>loadPage(pos-1):null,icon:const Icon(Icons.chevron_right),label:const Text('السابق')),
          Expanded(child:Column(mainAxisSize:MainAxisSize.min,children:[
            TextButton(onPressed:pages.isEmpty||loading?null:jump,child:Text(page==null?'—':'${pos+1} / ${pages.length}  ·  ${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:ink))),
-           if(pages.isNotEmpty)LinearProgressIndicator(value:(pos+1)/pages.length,minHeight:3,color:accent,backgroundColor:line,borderRadius:BorderRadius.circular(3)),
+           if(pages.isNotEmpty&&readerRequestedPage==null)LinearProgressIndicator(value:(pos+1)/pages.length,minHeight:3,color:accent,backgroundColor:line,borderRadius:BorderRadius.circular(3)),
          ])),
          TextButton.icon(onPressed:!loading&&pos+1<pages.length?()=>loadPage(pos+1):null,icon:const Icon(Icons.chevron_left),label:const Text('التالي')),
        ])),
