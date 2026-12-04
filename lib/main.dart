@@ -29,6 +29,7 @@ part 'personal_collections.dart';
 part 'reading_sessions.dart';
 part 'reading_programs.dart';
 part 'integrity_audit.dart';
+part 'release_workspace.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
 const green = Color(0xff234b40);
@@ -732,6 +733,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          if(!titlesOnly)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{searchField},showSelectedIcon:false,onSelectionChanged:busy?null:(v)=>change(()=>searchField=v.first)),
          if(!titlesOnly&&chosenBooks!=null&&chosenBooks!.length>1)FilterChip(label:const Text('تضمين الصفحات المرتبطة'),selected:includeLinked,onSelected:busy?null:(v)=>change(()=>includeLinked=v)),
          FilledButton.icon(onPressed:busy?null:()=>run(),icon:const Icon(Icons.search),label:const Text('بحث')),
+         if(!titlesOnly)OutlinedButton.icon(onPressed:busy?null:()=>showPagedSearch(parent:ctx,initialTerm:term,initialMode:mode,initialField:searchField,initialExclude:exclude,initialBooks:chosenBooks??(scope.isEmpty?null:<int>{int.parse(scope)})),icon:const Icon(Icons.view_list_outlined),label:const Text('بحث ممتد بلا حد 500')),
          OutlinedButton.icon(onPressed:busy?null:()=>run(fresh:true),icon:const Icon(Icons.refresh),label:const Text('بحث من الفهرس مباشرة')),
          if(busy)OutlinedButton.icon(onPressed:activeSearch?.cancelled==true?null:(){activeSearch?.cancel();change(()=>message='جارٍ إيقاف البحث...');},icon:const Icon(Icons.stop_circle_outlined),label:const Text('إلغاء البحث')),
          OutlinedButton.icon(onPressed:busy?null:chooseRecipe,icon:const Icon(Icons.bookmarks_outlined),label:Text('بحوث محفوظة (${searchRecipes.length})')),

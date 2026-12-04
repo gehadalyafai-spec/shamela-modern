@@ -23,6 +23,7 @@ flutter:
     - bridge/ScopedReader.class.gz.b64
     - bridge/AliasScopedReader.class.gz.b64
     - bridge/FieldSearchReader.class.gz.b64
+    - bridge/CursorReader.class.gz.b64
     - bridge/IndexProbe.class.gz.b64
     - bridge/ScienceReader.class.gz.b64
     - assets/fonts/tajawal-OFL.txt

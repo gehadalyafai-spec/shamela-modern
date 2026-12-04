@@ -88,6 +88,8 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showCommandPalette()async{
    final commands=<({String label,String hint,IconData icon,VoidCallback run})>[
+     (label:'دليل البرنامج ومركز البدء',hint:'المساعدة وطريقة الاستخدام',icon:Icons.help_outline,run:showStudioGuide),
+     (label:'البحث الممتد',hint:'تصفح كل صفحات نتائج الفهرس المباشر',icon:Icons.manage_search,run:()=>showPagedSearch()),
      (label:'قياس أداء القراءة',hint:'زمن قراءة صفحات الكتاب المفتوح والقراءة المتكررة',icon:Icons.speed,run:showReadingBenchmark),
      (label:'الصفحة الرئيسية',hint:'الرئيسية',icon:Icons.home_outlined,run:goHome),
      (label:'جميع الكتب',hint:'الفهرس',icon:Icons.library_books_outlined,run:()=>browseCollection(null)),
