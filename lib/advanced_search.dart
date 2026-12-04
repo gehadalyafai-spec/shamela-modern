@@ -304,9 +304,8 @@ extension AdvancedSearch on _LibraryScreenState {
             final history={...searchHistory,...(data['searchHistory'] as List).whereType<String>()}.take(20).toList();
             final recipes=studioMergeRecipes(searchRecipes,data['searchRecipes']);
             final last={...recent,...(data['recent'] as List).whereType<int>()}.where(byId.containsKey).take(12).toList();
-            final payload=jsonEncode({'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList(),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences});
             // Commit to SQLite first; do not alter UI state if writing fails.
-            profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[payload]);
+            writeProfile(overrides:{'recent':last,'favorites':fav.toList(),'pageRefs':refs.map((k,v)=>MapEntry('$k',v)),'saved':mergedSaved,'projects':mergedProjects,'searchHistory':history,'searchRecipes':recipes.map((r)=>r.toJson()).toList()});
             refreshState((){projects..clear()..addAll(mergedProjects);saved..clear()..addAll(mergedSaved);favorites..clear()..addAll(fav);pageRefs..clear()..addAll(refs);recent..clear()..addAll(last);searchHistory..clear()..addAll(history);searchRecipes..clear()..addAll(recipes);});
             change((){loaded=null;message='تم الدمج بنجاح. أضيفت $added فائدة دون حذف المحفوظات الموجودة.';});
           }catch(e){change(()=>message='تعذر الدمج: $e');}

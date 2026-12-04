@@ -66,7 +66,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  bool studioMotion=true,studioDense=false,restoreSession=false;
  int startupStage=0;
  bool initializing=false;
- int? studioPreviewId;
+ int? studioPreviewId,readerRequestedPage;
  final studioCategoryFilter=<int>{};
  final expandedStudioGroups=<String>{'القرآن وعلومه'};
  int order=0, tone=0;
@@ -82,7 +82,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final byId=<int,Map<String,Object?>>{};
  Database? coverDatabase;
  final coverIds=<int>{};
- final coverCache=<int,Uint8List>{};
+ final coverCache=StudioMemoryCache<int,Uint8List>(80,maxWeight:studioCoverBudget,weigh:(v)=>v.lengthInBytes);
  String coverStatus='';
  static const lecturesId=-6;
  final localFileStatus=<int,bool>{};
@@ -104,12 +104,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final projects=<Map<String,dynamic>>[];
  final searchHistory=<String>[];
  final searchRecipes=<StudioSearchRecipe>[];
- final pageCache=<String,ReaderPage>{};
+ final pageCache=StudioMemoryCache<String,ReaderPage>(60,maxWeight:studioPageBudget,weigh:studioPageWeight);
  late final StudioAliasResolver studioAliases=StudioAliasResolver(bookFile);
  final pendingPages=StudioReadQueue<String,String>();
  StudioLiveReader? liveReader;
- final footOnlyCache=<String,String>{};
- final footCache=StudioMemoryCache<String,String>(100);
+ final footOnlyCache=StudioMemoryCache<String,String>(60,maxWeight:studioFootBudget,weigh:studioTextWeight);
+ final footCache=StudioMemoryCache<String,String>(100,maxWeight:studioFootBudget,weigh:studioTextWeight);
  final pendingFoot=StudioPending<String,String>();
  final bookMetadata=StudioMemoryCache<int,StudioBookMetadata>(8);
  int bookMetadataHits=0,footCacheHits=0;
@@ -149,6 +149,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      for(final item in (state['projects'] as List? ?? [])){if(item is Map&&item['id'] is String&&item['name'] is String)projects.add(Map<String,dynamic>.from(item));}
      searchHistory.addAll((state['searchHistory'] as List? ?? []).whereType<String>().take(20));
      searchRecipes.addAll(studioMergeRecipes([],state['searchRecipes']));
+     readingTrail.addAll(studioReadingHistory(state['readingTrail'],knownBooks:byId.keys.toSet()));
      night=state['night']==true;
      tone=state['tone']==1?1:0;
      if(state['fontSize'] is num)size=(state['fontSize'] as num).clamp(16,44).toDouble();
@@ -162,14 +163,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
      if(restoreSession)tabs.addAll(prefs.tabs.where(byId.containsKey));
    }catch(e){profileWritable=false;profileError='تعذر تحميل البيانات الشخصية: $e';}
  }
+ Map<String,Object?> profilePayload()=>{'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
+   'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),
+   'readingTrail':readingTrail,'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
+ void writeProfile({Map<String,Object?> overrides=const {}}){
+   if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
+   profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({...profilePayload(),...overrides})]);
+   profileError='';
+ }
  void persist(){
    try{
      if(!profileWritable)return;
      if(profile==null){if(profileError.isEmpty)profileError='التخزين المحلي غير متاح';return;}
-     profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({
-       'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
-       'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences,
-     })]);
+     writeProfile();
    }catch(e){profileError='تعذر حفظ البيانات الشخصية: $e';}
  }
  // State updates from extension-based tools must enter through this State member.
@@ -244,7 +250,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final id=b['book_id'] as int;
   final t=++ticket;
   showLibrary=false;
-  setState((){selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  setState((){readerRequestedPage=targetPage;selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
   try{
     final file=bookFile(id),exists=await File(file).exists();
     if(!mounted||t!=ticket)return;
@@ -269,6 +275,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final wanted=targetPage??pageRefs[id];
     final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);
     if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');
+    readerRequestedPage=null;
     await loadPage(ix>=0?ix:0);
   }catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
  }
@@ -294,7 +301,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket)setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();footCache.clear();bookMetadata.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;
@@ -389,7 +396,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:muted,fontSize:11))]),
          if(studioAliasNote(book,page).isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(studioAliasNote(book,page),style:TextStyle(color:muted,fontSize:12))),
          const SizedBox(height:8),Divider(color:line),const SizedBox(height:16),
-         SelectableText.rich(formattedReaderText(),textAlign:TextAlign.start,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){if(selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=body.length){selectedQuote=body.substring(selection.start,selection.end);}}),
+         SelectableText.rich(formattedReaderText(),textAlign:TextAlign.start,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){selectedQuote=studioSelectedText(body,selection);}),
          const SizedBox(height:22),Divider(color:line),Text('الموضع ${pos+1} من الفهرس',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
        ]))))));
        if(!showPanel)return document;
@@ -398,7 +405,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
        ]);
      })),
      if(book!=null)...[
-       if(error.isNotEmpty&&!loading)TextButton.icon(onPressed:()=>pages.isEmpty?openBook(book):loadPage(pos),icon:const Icon(Icons.refresh),label:const Text('إعادة محاولة القراءة')),
+       if(error.isNotEmpty&&!loading)TextButton.icon(onPressed:()=>pages.isEmpty||readerRequestedPage!=null?openBook(book,targetPage:readerRequestedPage):loadPage(pos),icon:const Icon(Icons.refresh),label:const Text('إعادة محاولة القراءة')),
        Divider(color:line,height:1),
        Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:7),child:Row(children:[
          TextButton.icon(onPressed:!loading&&pos>0?()=>loadPage(pos-1):null,icon:const Icon(Icons.chevron_right),label:const Text('السابق')),

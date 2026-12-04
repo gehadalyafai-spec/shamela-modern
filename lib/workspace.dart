@@ -21,8 +21,8 @@ extension ResearchWorkspace on _LibraryScreenState {
     }catch(_){return null;}
   }
   Future<String> readPageText(String key,{bool background=false,bool Function()? stillWanted})async{
-    final cached=pageCache.remove(key);
-    if(cached!=null){pageCache[key]=cached;pageCacheHits++;return cached.text;}
+    final cached=pageCache.get(key);
+    if(cached!=null){pageCacheHits++;return cached.text;}
     if(footOnlyCache.containsKey(key))throw StateError('SHAMELA_NO_BODY $key');
     if(pendingPages.contains(key))sharedPageReads++;
     return pendingPages.run(key,()=>loadUncachedPage(key),background:background,stillWanted:stillWanted);
@@ -41,10 +41,10 @@ extension ResearchWorkspace on _LibraryScreenState {
         final foot=parseReaderPage(stored.foot).text;
         if(mounted)footCache.put(key,foot);
         if(parsed.text.trim().isEmpty){
-          if(mounted){footOnlyCache[key]=foot;if(footOnlyCache.length>60)footOnlyCache.remove(footOnlyCache.keys.first);}
+          if(mounted)footOnlyCache.put(key,foot);
           throw StateError('SHAMELA_NO_BODY $key');
         }
-        if(mounted){pageCache[key]=parsed;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);}
+        if(mounted)pageCache.put(key,parsed);
         return parsed.text;
       }
     }
@@ -58,7 +58,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       if(result[2]!=0)throw Exception(result[1]);
       final parsed=parseReaderPage((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
       if(parsed.text.trim().isEmpty)throw StateError('SHAMELA_NO_BODY $key body=empty after markup conversion');
-      if(mounted){pageCache[key]=parsed;if(pageCache.length>60)pageCache.remove(pageCache.keys.first);}
+      if(mounted)pageCache.put(key,parsed);
       return parsed.text;
     }catch(_){proc.kill();rethrow;}
   }
@@ -67,14 +67,16 @@ extension ResearchWorkspace on _LibraryScreenState {
   Future<String> readStoredFoot(String key)async{
     final cached=footCache.get(key);
     if(cached!=null){footCacheHits++;return cached;}
-    if(footOnlyCache.containsKey(key)){footCacheHits++;return footOnlyCache[key]!;}
+    final alternate=footOnlyCache.get(key);
+    if(alternate!=null){footCacheHits++;return alternate;}
     return pendingFoot.run(key,()async{
       final inFlight=pendingPages.existing(key);
       if(inFlight!=null){
         try{await inFlight;}catch(_){}
         final fromPage=footCache.get(key);
         if(fromPage!=null){footCacheHits++;return fromPage;}
-        if(footOnlyCache.containsKey(key)){footCacheHits++;return footOnlyCache[key]!;}
+        final alternate=footOnlyCache.get(key);
+    if(alternate!=null){footCacheHits++;return alternate;}
       }
       final source=studioAliases.resolve(key);
       final result=await research('page','page',source,'',1);
@@ -169,11 +171,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       owner:this,initial:initial,initialPage:currentPageId,
     ))));
   }
-  Future<void> findOnPage()async{
-    String q=highlight;
-    final result=await showDialog<String>(context:studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('تمييز كلمات في الصفحة'),content:TextFormField(initialValue:q,autofocus:true,onChanged:(v)=>q=v,onFieldSubmitted:(v)=>Navigator.pop(dialog,v)),actions:[TextButton(onPressed:()=>Navigator.pop(dialog,''),child:const Text('مسح التمييز')),FilledButton(onPressed:()=>Navigator.pop(dialog,q),child:const Text('تمييز'))])));
-    if(mounted&&result!=null){setting(()=>highlight=result);}
-  }
+  Future<void> findOnPage()=>showPageMatches();
   Future<void> showBookDetails()async{
     final book=selected;if(book!=null)await detailedBook(book);
   }

@@ -52,7 +52,42 @@ ReaderPage parseReaderPage(String source){
  return ReaderPage(text,List.unmodifiable(ranges));
 }
 
+String studioSelectedText(String text,TextSelection selection){
+ if(!selection.isValid||selection.isCollapsed||selection.start<0||selection.end>text.length)return '';
+ return text.substring(selection.start,selection.end);
+}
+typedef StudioPageMatch=({int start,int end,String before,String hit,String after});
+List<StudioPageMatch> studioPageMatches(String text,String query,{int contextChars=72,int limit=200}){
+ final results=<StudioPageMatch>[];
+ for(final range in studioArabicHighlightRanges(text,query).take(limit)){
+   var start=(range.start-contextChars).clamp(0,text.length).toInt();
+   if(start>0&&start<text.length&&text.codeUnitAt(start)>=0xdc00&&text.codeUnitAt(start)<=0xdfff)start--;
+   final end=studioSafeEnd(text,(range.end+contextChars).clamp(0,text.length).toInt());
+   results.add((start:range.start,end:range.end,before:text.substring(start,range.start),hit:text.substring(range.start,range.end),after:text.substring(range.end,end)));
+ }
+ return results;
+}
 extension ReaderEnhancements on _LibraryScreenState{
+ Future<void> showPageMatches()async{
+   final book=selected,pg=currentPageId,generation=ticket,text=body;
+   if(book==null||pg==null||loading||text.isEmpty)return;
+   final reference=citation(book,pages[pos]);
+   String term=highlight;
+   await showDialog<void>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     final matches=studioPageMatches(text,term);
+     return AlertDialog(title:const Text('البحث داخل الصفحة الحالية'),content:SizedBox(width:720,height:470,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Text(reference,style:TextStyle(color:muted,fontSize:12)),
+       const SizedBox(height:8),TextFormField(initialValue:term,autofocus:true,decoration:const InputDecoration(hintText:'كلمة أو عدة كلمات منفردة',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>term=v)),
+       const SizedBox(height:8),Text(matches.length==200?'أول 200 تطابق':'${matches.length} تطابقًا · مطابقة كلمات بعد التطبيع العربي'),
+       const Divider(),
+       Expanded(child:matches.isEmpty?const Center(child:Text('اكتب كلمة موجودة في الصفحة')):ListView.separated(itemCount:matches.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+         final m=matches[i];
+         return ListTile(title:Text.rich(TextSpan(children:[TextSpan(text:m.before),TextSpan(text:m.hit,style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e))),TextSpan(text:m.after)]),style:TextStyle(fontFamily:readerFont,fontSize:20,height:1.6)),subtitle:Text('التطابق ${i+1}'),trailing:IconButton(tooltip:'نسخ الكلمة الأصلية مع المصدر',onPressed:()=>Clipboard.setData(ClipboardData(text:'${m.hit}\n\n$reference')),icon:const Icon(Icons.copy,size:18)));
+       })),
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق')),FilledButton(onPressed:(){if(mounted&&ticket==generation&&bookId==book['book_id']&&currentPageId==pg)setting(()=>highlight=term.trim());Navigator.pop(d);},child:const Text('تمييز في الصفحة'))]);
+   })));
+ }
+
  TextSpan formattedReaderText(){
    final style=TextStyle(fontSize:size,height:spacing,color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks);
    final text=body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body;

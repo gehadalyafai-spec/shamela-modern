@@ -27,6 +27,34 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('weighted cache evicts least recently used and handles oversized entries',(){
+    final cache=StudioMemoryCache<String,String>(3,maxWeight:5,weigh:(v)=>v.length);
+    cache.put('a','aa');cache.put('b','bb');expect(cache.get('a'),'aa');
+    cache.put('c','cc');expect(cache.containsKey('b'),isFalse);expect(cache.weight,4);
+    cache.put('a','oversized');expect(cache.containsKey('a'),isFalse);expect(cache.oversized,1);expect(cache.weight,2);
+    cache.put('c','x');expect(cache.weight,1);cache.clear();expect(cache.weight,0);
+  });
+  test('history validation preserves exact IDs and bounds duplicates',(){
+    final raw=[{'book':1,'page':7,'reference':'مرجع','at':'2026-12-01T12:00:00'},{'book':1,'page':7,'reference':'قديم','at':'2026-11-01T12:00:00'},{'book':2,'page':7,'reference':'آخر','at':'bad'},{'book':3,'page':1,'reference':'غير موجود','at':'2026-12-01T12:00:00'}];
+    final result=studioReadingHistory(raw,knownBooks:{1,2});
+    expect(result.length,1);expect(result.single['reference'],'مرجع');
+    expect(studioReadingHistory(null,knownBooks:{1}),isEmpty);
+  });
+  test('collapsed or invalid reader selection never reuses previous text',(){
+    expect(studioSelectedText('نص كامل',const TextSelection(baseOffset:0,extentOffset:2)),'نص');
+    expect(studioSelectedText('نص كامل',const TextSelection.collapsed(offset:2)),isEmpty);
+    expect(studioSelectedText('نص',const TextSelection(baseOffset:-1,extentOffset:3)),isEmpty);
+    expect(studioSelectedText('نص',const TextSelection(baseOffset:0,extentOffset:99)),isEmpty);
+  });
+  test('page search matches retain original Arabic form and context',(){
+    const text='قبل 😀 العِلْمُ ثم العلم';
+    final matches=studioPageMatches(text,'العلم');
+    expect(matches.length,2);
+    expect(matches.first.hit,'العِلْمُ');
+    expect(matches.last.hit,'العلم');
+    expect(text.substring(matches.first.start,matches.first.end),matches.first.hit);
+    expect(studioPageMatches(text,'العلم',limit:1).length,1);
+  });
   test('gallery preferences round trip and reject unsupported choices',(){
     final p=StudioPreferences.fromJson({'browseLayout':'list','browseInspector':true,'galleryDensity':'compact','catalogMatch':'words','catalogOrder':3,'pinnedCategories':[4,4,7,-1,'9']});
     expect(p.browseLayout,'list');expect(p.browseInspector,isTrue);expect(p.galleryDensity,'compact');expect(p.catalogMatch,'words');expect(p.catalogOrder,3);expect(p.pinnedCategories,[4,7]);

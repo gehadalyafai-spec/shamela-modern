@@ -259,8 +259,8 @@ extension OriginalCovers on _LibraryScreenState {
     }
   }
   Uint8List? coverBytes(int id){
-    final cached=coverCache.remove(id);
-    if(cached!=null){coverCache[id]=cached;return cached;}
+    final cached=coverCache.get(id);
+    if(cached!=null)return cached;
     if(!coverIds.contains(id)||coverDatabase==null)return null;
     try{
       final rows=coverDatabase!.select('SELECT cover FROM cover WHERE id=?',[id]);
@@ -268,8 +268,7 @@ extension OriginalCovers on _LibraryScreenState {
       final raw=rows.first['cover'];
       if(raw is! Uint8List||raw.isEmpty||raw.length>8*1024*1024)return null;
       final copy=Uint8List.fromList(raw);
-      coverCache[id]=copy;
-      if(coverCache.length>80)coverCache.remove(coverCache.keys.first);
+      coverCache.put(id,copy);
       return copy;
     }catch(_){return null;}
   }

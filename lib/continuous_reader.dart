@@ -104,7 +104,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
      setState(()=>_entries[index]=entry);
      _scheduleTrack();
    }
-   if(_valid(generation))setState(()=>_loading=false);
+   if(_valid(generation)){setState(()=>_loading=false);_scheduleTrack();}
  }
  Future<void> _retry(int index)async{
    if(_retrying.contains(index))return;
@@ -145,7 +145,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
      }
      final found=studioVisibleReadingPosition(visible,anchor);
      if(found!=null){widget.onPosition(found);if(found!=_active)setState(()=>_active=found);}
-     if(!_loading&&_scroll.position.extentAfter<650&&_entries.length<_window.end-_window.start&&_entries.values.any((e)=>e.readable)){
+     if(!_loading&&_scroll.position.hasContentDimensions&&_scroll.position.extentAfter<650&&_entries.length<_window.end-_window.start&&_entries.values.any((e)=>e.readable)){
        unawaited(_append());
      }
    });

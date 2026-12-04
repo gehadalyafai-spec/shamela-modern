@@ -13,11 +13,24 @@ int commandScore(String title,String author,String query){
  return 0;
 }
 
+List<Map<String,Object?>> studioReadingHistory(Object? raw,{required Set<int> knownBooks}){
+ final result=<Map<String,Object?>>[],seen=<String>{};
+ if(raw is! List)return result;
+ for(final row in raw.take(1000)){
+   if(row is! Map)continue;
+   final book=row['book'],page=row['page'],reference=row['reference'],at=row['at'];
+   if(book is! int||!knownBooks.contains(book)||page is! int||page<=0||reference is! String||reference.trim().isEmpty||reference.length>4000||at is! String||DateTime.tryParse(at)==null)continue;
+   if(seen.add('$book-$page'))result.add({'book':book,'page':page,'reference':reference,'at':at});
+   if(result.length==100)break;
+ }
+ return result;
+}
 extension DesktopNavigation on _LibraryScreenState {
  bool get readingActive=>ready&&!home&&!studioBrowsing&&selected!=null&&!loading&&pages.isNotEmpty;
  Map<ShortcutActivator,VoidCallback> desktopShortcuts()=>{
    const SingleActivator(LogicalKeyboardKey.keyK,control:true):(){if(ready)showCommandPalette();},
    const SingleActivator(LogicalKeyboardKey.keyF,control:true,shift:true):(){if(ready)textSearch();},
+   const SingleActivator(LogicalKeyboardKey.keyF,control:true,alt:true):(){if(readingActive&&body.isNotEmpty)findOnPage();},
    const SingleActivator(LogicalKeyboardKey.keyH,control:true,shift:true):(){if(ready)showReadingTrail();},
    const SingleActivator(LogicalKeyboardKey.keyG,control:true,shift:true):(){if(readingActive)jumpPrinted();},
    const SingleActivator(LogicalKeyboardKey.keyB,control:true,shift:true):(){if(readingActive&&body.isNotEmpty)savePage();},
@@ -36,14 +49,14 @@ extension DesktopNavigation on _LibraryScreenState {
    final result=await showDialog<Map<String,Object?>>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final entries=readingTrail.where((r)=>norm(str(r['reference'])).contains(norm(q))).toList();
      return AlertDialog(title:const Text('سجل مواضع القراءة'),content:SizedBox(width:650,height:450,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       const Text('آخر 100 موضع تمت قراءته بنجاح خلال جلسة التشغيل الحالية.'),
+       const Text('آخر 100 موضع قُرئ متنه بنجاح، محفوظة محليًا بين جلسات التشغيل.'),
        TextField(autofocus:true,decoration:const InputDecoration(hintText:'ابحث في سجل المواضع',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>q=v)),
        const Divider(),
        Expanded(child:entries.isEmpty?const Center(child:Text('لا توجد مواضع مطابقة')):ListView.builder(itemCount:entries.length,itemBuilder:(_,i){
          final entry=entries[i];
-         return ListTile(leading:const Icon(Icons.history),title:Text(str(entry['reference'])),onTap:()=>Navigator.pop(d,entry));
+         return ListTile(leading:const Icon(Icons.history),title:Text(str(entry['reference'])),subtitle:Text(str(entry['at']).replaceFirst('T',' ').split('.').first),onTap:()=>Navigator.pop(d,entry));
        })),
-     ])),actions:[TextButton(onPressed:readingTrail.isEmpty?null:(){refreshState(()=>readingTrail.clear());change((){});},child:const Text('مسح سجل الجلسة')),TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
+     ])),actions:[TextButton(onPressed:readingTrail.isEmpty?null:(){setting(()=>readingTrail.clear());change((){});},child:const Text('مسح سجل القراءة')),TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))]);
    })));
    if(!mounted||result==null)return;
    final book=byId[result['book']];if(book!=null)await openBook(book,targetPage:result['page'] as int);
@@ -128,6 +141,7 @@ extension DesktopNavigation on _LibraryScreenState {
    const rows=[
      ['Ctrl + K','الوصول السريع إلى الكتب والوظائف'],
      ['Ctrl + Shift + F','البحث النصي'],
+     ['Ctrl + Alt + F','البحث داخل الصفحة الحالية'],
      ['Ctrl + Shift + H','سجل مواضع القراءة'],
      ['Ctrl + Shift + G','الانتقال للصفحة المطبوعة'],
      ['Ctrl + Shift + B','حفظ الصفحة الحالية'],
@@ -142,7 +156,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.18.1',
+     'Shamela Studio 0.18.2',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
@@ -152,7 +166,10 @@ extension DesktopNavigation on _LibraryScreenState {
      'مساعد البحث: ${researchReady?'جاهز':'غير جاهز'} • متعدد النطاق: ${scopedReady?'جاهز':'غير جاهز'}',
      'التخزين الشخصي: ${profile!=null&&profileWritable?'مفتوح':'غير متاح'}',
      'فهرس التصفح: ${studioCatalogIndex.indexed} سجلًا • إعادة استخدام: ${studioCatalogIndex.hits} • تصفية جديدة: ${studioCatalogIndex.misses} • آخر تصفية: ${studioCatalogIndex.lastMs} ms',
-     'ذاكرة الصفحات: ${pageCache.length} / 60 • ذاكرة الأغلفة: ${coverCache.length} / 80',
+     'ذاكرة الصفحات: ${pageCache.length} / 60 • ${studioCacheMiB(pageCache.weight)} MiB تقريبًا / 12 • استبعاد: ${pageCache.evictions}',
+     'ذاكرة الأغلفة المضغوطة: ${coverCache.length} / 80 • ${studioCacheMiB(coverCache.weight)} MiB / 24 • استبعاد: ${coverCache.evictions}',
+     'ذاكرة الحواشي والبدائل: ${studioCacheMiB(footCache.weight+footOnlyCache.weight)} MiB تقريبًا / 8',
+     'المواضع المحفوظة في السجل: ${readingTrail.length} / 100',
      'ذاكرة فهارس الكتب: ${bookMetadata.length} / 8 • إصابات: $bookMetadataHits',
      'ذاكرة الحواشي: ${footCache.length} / 100 • إصابات: $footCacheHits • طلبات جارية: ${pendingFoot.length}',
      'آخر تحميل صفحة (ناجح أو فاشل): ${lastPageMs==null?'غير مقاس':'$lastPageMs ms'}',

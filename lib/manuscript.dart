@@ -149,10 +149,7 @@ extension Manuscripts on _LibraryScreenState {
           final before=project['draft'];
           project['draft']=next.map((b)=>Map<String,dynamic>.from(b)).toList();
           try{
-            profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({
-              'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
-              'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences,
-            })]);
+            writeProfile();
           }catch(_){if(before==null){project.remove('draft');}else{project['draft']=before;}rethrow;}
           refreshState((){});
         },

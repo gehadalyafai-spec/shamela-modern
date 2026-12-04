@@ -77,21 +77,39 @@ class StudioReadQueue<K,V>{
 }
 // Bounded LRU, including cached empty strings. No failures are cached.
 class StudioMemoryCache<K,V extends Object>{
- StudioMemoryCache(this.capacity):assert(capacity>0);
+ StudioMemoryCache(this.capacity,{this.maxWeight,this.weigh}):assert(capacity>0),assert(maxWeight==null||maxWeight>0);
  final int capacity;
+ final int? maxWeight;
+ final int Function(V)? weigh;
  final _values=<K,V>{};
+ final _weights=<K,int>{};
+ int weight=0,evictions=0,oversized=0;
  int get length=>_values.length;
+ bool containsKey(K key)=>_values.containsKey(key);
+ V? operator [](K key)=>_values[key];
  V? get(K key){
    final value=_values.remove(key);
    if(value!=null)_values[key]=value;
    return value;
  }
- void put(K key,V value){
-   _values.remove(key);_values[key]=value;
-   while(_values.length>capacity){_values.remove(_values.keys.first);}
+ void _remove(K key){
+   _values.remove(key);weight-=_weights.remove(key)??0;
  }
- void clear()=>_values.clear();
+ void put(K key,V value){
+   _remove(key);
+   final cost=(weigh?.call(value)??1).clamp(0,0x7fffffff).toInt();
+   if(maxWeight!=null&&cost>maxWeight!){oversized++;return;}
+   _values[key]=value;_weights[key]=cost;weight+=cost;
+   while(_values.length>capacity||(maxWeight!=null&&weight>maxWeight!)){
+     _remove(_values.keys.first);evictions++;
+   }
+ }
+ void clear(){_values.clear();_weights.clear();weight=0;}
 }
+const studioPageBudget=12*1024*1024,studioCoverBudget=24*1024*1024,studioFootBudget=4*1024*1024;
+int studioTextWeight(String text)=>text.length*2+128;
+int studioPageWeight(ReaderPage page)=>studioTextWeight(page.text)+page.headings.length*32;
+String studioCacheMiB(int bytes)=>(bytes/1048576).toStringAsFixed(2);
 typedef StudioBookMetadata=({List<Map<String,Object?>> pages,List<Map<String,Object?>> headings});
 String studioExactStoredFoot(Map<String,dynamic> result,String key){
  if(!RegExp(r'^\d+-\d+$').hasMatch(key))throw const FormatException('Invalid page ID');
@@ -841,6 +859,7 @@ extension StudioDesign on _LibraryScreenState{
      OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:()=>openReaderPanel('toc'),icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
      OutlinedButton.icon(onPressed:!loading&&pages.isNotEmpty&&researchReady?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
      OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),
+     IconButton(tooltip:'البحث داخل الصفحة الحالية',onPressed:available?findOnPage:null,icon:const Icon(Icons.find_in_page_outlined,size:19)),
      OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
      Tooltip(message:readerFillWidth?'العودة إلى عرض الصفحة الورقية':'ملء العرض المتاح مع إبقاء القوائم',child:OutlinedButton.icon(style:readerFillWidth?OutlinedButton.styleFrom(backgroundColor:active,foregroundColor:ink):null,onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz,size:19),label:Text(readerFillWidth?'عرض ورقي':'العرض الكامل'))),
      PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
@@ -913,11 +932,12 @@ extension StudioDesign on _LibraryScreenState{
    final selection=editable.textEditingValue.selection;
    final text=editable.textEditingValue.text;
    if(body.isNotEmpty&&text==body&&selection.isValid&&!selection.isCollapsed&&selection.end<=text.length){
-     final quote=text.substring(selection.start,selection.end);
+     final quote=text.substring(selection.start,selection.end),sourceBook=bookId,sourcePage=currentPageId,generation=ticket;
+     bool validSource()=>mounted&&!loading&&ticket==generation&&bookId==sourceBook&&currentPageId==sourcePage&&body==text;
      return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:[
        ...items,
-       ContextMenuButtonItem(label:'حفظ فائدة',onPressed:(){editable.hideToolbar();selectedQuote=quote;saveSelection();}),
-       ContextMenuButtonItem(label:'بحث علمي',onPressed:(){editable.hideToolbar();selectedQuote=quote;researchSelection();}),
+       ContextMenuButtonItem(label:'حفظ فائدة',onPressed:(){editable.hideToolbar();if(validSource()){selectedQuote=quote;saveSelection();}}),
+       ContextMenuButtonItem(label:'بحث علمي',onPressed:(){editable.hideToolbar();if(validSource()){selectedQuote=quote;researchSelection();}}),
      ]);
    }
    return AdaptiveTextSelectionToolbar.buttonItems(anchors:editable.contextMenuAnchors,buttonItems:items);
