@@ -27,6 +27,31 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('multi-book linked scopes merge shared exact sources and enforce position budget',(){
+    final scope=StudioLinkedScope();
+    scope.add({'1564-1':['23700-1'],'1564-2':['23700-2']});
+    scope.add({'1564-1':['1564-1'],'950-1':['21514-1']},skippedPositions:1);
+    expect(scope.positions,4);
+    expect(scope.skipped,1);
+    expect(scope.bySource.length,3);
+    expect(scope.bySource['1564-1'],['23700-1','1564-1']);
+    final rows=studioMapAliasHits([{'id':'1564-1','body':'نص'}],scope.bySource);
+    expect(rows.map((r)=>r['id']),['23700-1','1564-1']);
+    expect(()=>scope.add({'950-2':['21514-2']},maxPositions:5),throwsFormatException);
+    expect(scope.positions,4);
+  });
+  test('ordinary local books can participate in a linked multi-book scope',(){
+    final dir=Directory.systemTemp.createTempSync('shamela-scope-test-');
+    try{
+      final db=sql.sqlite3.open('${dir.path}/1.db');
+      try{db.execute('CREATE TABLE page(id INTEGER PRIMARY KEY)');db.execute('INSERT INTO page VALUES (1),(2)');}finally{db.dispose();}
+      final resolver=StudioAliasResolver((id)=>'${dir.path}/$id.db');
+      expect(resolver.searchScope(1),isNull);
+      expect(resolver.searchScope(1,includeDirect:true)?.bySource,{'1-1':['1-1'],'1-2':['1-2']});
+      expect(resolver.searchScope(2,includeDirect:true),isNull);
+    }finally{dir.deleteSync(recursive:true);}
+  });
+
   test('linked search maps exact source hits to selected book positions only',(){
     final hits=<Map<String,String>>[{'id':'1564-1','body':'نص'}];
     final scope=<String,List<String>>{'1564-1':['23700-1','23700-2'],'1564-2':['23700-3']};

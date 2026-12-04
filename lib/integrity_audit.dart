@@ -81,10 +81,10 @@ class StudioAliasResolver{
  },trace:trace);
  /// Returns null for books without alias rows or without a local book file.
  /// Source candidates are exact IDs, never all pages of a source book.
- ({Map<String,List<String>> bySource,int skipped})? searchScope(int id){
+ ({Map<String,List<String>> bySource,int skipped})? searchScope(int id,{bool includeDirect=false}){
    if(!File(bookPath(id)).existsSync())return null;
    final b=_load(id);
-   if(b.links.isEmpty&&b.invalid.isEmpty)return null;
+   if(!includeDirect&&b.links.isEmpty&&b.invalid.isEmpty)return null;
    if(b.pages.length>250000)throw const FormatException('نطاق الكتاب يتجاوز الحد الآمن للبحث المرتبط');
    final bySource=<String,List<String>>{};
    var skipped=0;

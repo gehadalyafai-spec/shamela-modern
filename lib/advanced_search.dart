@@ -12,12 +12,41 @@ List<Map<String,String>> studioMapAliasHits(List<Map<String,String>> hits,Map<St
  }
  return rows;
 }
+/// Merge exact mappings from selected books without widening a source scope.
+class StudioLinkedScope{
+ final bySource=<String,List<String>>{};
+ int positions=0,skipped=0,missingBooks=0;
+ void add(Map<String,List<String>> mapping,{int skippedPositions=0,int maxPositions=250000}){
+   final added=mapping.values.fold<int>(0,(n,ids)=>n+ids.length);
+   if(positions+added+skipped+skippedPositions>maxPositions)throw const FormatException('النطاق المرتبط يتجاوز 250 ألف موضع؛ اختر مجموعة أصغر أو استخدم الفهرس المباشر.');
+   for(final entry in mapping.entries){
+     (bySource[entry.key]??=[]).addAll(entry.value);
+   }
+   positions+=added;skipped+=skippedPositions;
+ }
+}
 extension AdvancedSearch on _LibraryScreenState {
-  Future<Map<String,dynamic>?> aliasScopedResearch(int book,String mode,String term,String exclude,int limit)async{
-    final scope=studioAliases.searchScope(book);
-    if(scope==null)return null;
+  Future<StudioLinkedScope?> prepareLinkedSearch(Set<int> books,{required bool includeMultiple})async{
+    if(books.isEmpty)return null;
+    if(books.length==1&&!includeMultiple){
+      final scope=studioAliases.searchScope(books.first);
+      if(scope==null)return null;
+      return StudioLinkedScope()..add(scope.bySource,skippedPositions:scope.skipped);
+    }
+    if(books.length>100)throw const FormatException('البحث المرتبط يدعم حتى 100 كتاب في الطلب؛ اختر نطاقًا أصغر أو ألغ خيار تضمين الروابط.');
+    final merged=StudioLinkedScope();
+    for(final id in books.toList()..sort()){
+      final scope=studioAliases.searchScope(id,includeDirect:true);
+      if(scope==null){merged.missingBooks++;}
+      else{merged.add(scope.bySource,skippedPositions:scope.skipped);}
+      // Yield between books; no original database writes.
+      await Future<void>.delayed(Duration.zero);
+    }
+    return merged;
+  }
+  Future<Map<String,dynamic>> aliasScopedResearch(StudioLinkedScope scope,String mode,String term,String exclude,int limit)async{
     final sources=scope.bySource;
-    if(sources.isEmpty)return {'count':0,'rows':<Map<String,String>>[],'alias_search':true,'source_loaded':0,'skipped':scope.skipped};
+    if(sources.isEmpty)return {'count':0,'rows':<Map<String,String>>[],'alias_search':true,'source_loaded':0,'skipped':scope.skipped,'missing_books':scope.missingBooks};
     if(!researchReady||bridge==null||java==null||jars==null)throw StateError('محرك البحث غير جاهز');
     final temporary=await Directory.systemTemp.createTemp('shamela_alias_search_');
     Process? process;
@@ -44,7 +73,7 @@ extension AdvancedSearch on _LibraryScreenState {
         hits.add({'id':fields[0],'body':utf8.decode(base64Decode(fields[1])),'foot':''});
       }
       if(count==null||count<0||hits.length!=(count<limit?count:limit))throw const FormatException('Incomplete source search response');
-      return {'count':count,'rows':studioMapAliasHits(hits,sources),'alias_search':true,'source_loaded':hits.length,'skipped':scope.skipped};
+      return {'count':count,'rows':studioMapAliasHits(hits,sources),'alias_search':true,'source_loaded':hits.length,'skipped':scope.skipped,'missing_books':scope.missingBooks};
     }catch(_){process?.kill();rethrow;}
     finally{try{await temporary.delete(recursive:true);}catch(_){}}
   }
