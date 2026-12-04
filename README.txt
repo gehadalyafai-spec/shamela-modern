@@ -1,1 +1,1 @@
-Shamela Studio 0.15.3 — Full available reader width. Windows verification pending.
+Shamela Studio 0.16.0 — Local integrity audit, first phase. Run Check-Desktop.cmd.

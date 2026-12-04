@@ -25,6 +25,23 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('integrity distinguishes body, foot-only and empty raw fields',(){
+    expect(auditPageKind('متن','حاشية'),'body');
+    expect(auditPageKind(' ','حاشية'),'foot_only');
+    expect(auditPageKind('','  '),'empty');
+  });
+  test('integrity records private-use and replacement pages without modifying text',(){
+    final r=AuditBookResult(30100,'كتاب',3);
+    r.status='ok';
+    r.accept('30100-1','','نص\uE001');
+    r.accept('30100-2','نص\uFFFD','');
+    expect(r.checked,2);
+    expect(r.footOnly,1);
+    expect(r.privateUse,1);
+    expect(r.replacement,1);
+    expect(r.flagged,isTrue);
+  });
+
   test('live page protocol preserves UTF-8 and validates exact page identity',(){
     final body=base64Encode(utf8.encode('نص عربي')),foot=base64Encode(utf8.encode('حاشية'));
     final line='30100-3\tOK\t$body\t$foot';

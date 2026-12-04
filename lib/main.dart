@@ -20,6 +20,7 @@ part 'science_hub.dart';
 part 'reader_enhancements.dart';
 part 'scientific_indexes.dart';
 part 'studio_design.dart';
+part 'integrity_audit.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
 const green = Color(0xff234b40);
