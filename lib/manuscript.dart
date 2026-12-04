@@ -60,7 +60,7 @@ String manuscriptPlain(Map<String,dynamic> project,List<Map<String,dynamic>> blo
 String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false}){
   String e(Object? value)=>const HtmlEscape().convert(str(value));
   final refs=manuscriptReferences(blocks);
-  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2,h3,h4{color:#234b40}nav a{color:#234b40;text-decoration:none}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @media print{body{margin:0;max-width:none}blockquote{break-inside:avoid}}</style></head><body><h1>${e(project['name'])}</h1>');
+  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2,h3,h4{color:#234b40}nav a{color:#234b40;text-decoration:none}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @page{size:A4;margin:18mm} @media print{body{margin:0;max-width:none;padding:0}h2,h3,h4{break-after:avoid}blockquote{break-inside:avoid}}</style></head><body><h1>${e(project['name'])}</h1>');
   final outline=manuscriptOutline(blocks);
   final sections={for(final s in outline)s.index:s};
   if(includeOutline&&outline.isNotEmpty){
@@ -244,9 +244,10 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     if(blocks.isEmpty||!validDraft(blocks)){notify('أكمل المقاطع الفارغة قبل التصدير');return;}
     String type='docx',error='';bool busy=false,includeOutline=true,numbered=numberHeadings,footnotes=false;
     await showDialog<void>(context:context,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('تصدير مسودة البحث'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'docx',child:Text('Word — DOCX')),DropdownMenuItem(value:'html',child:Text('HTML — للطباعة أو الحفظ PDF من المتصفح')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:busy?null:(v){if(v!=null)change(()=>type=v);}),
+      DropdownButton<String>(value:type,items:const [DropdownMenuItem(value:'docx',child:Text('Word — DOCX')),DropdownMenuItem(value:'html',child:Text('HTML — للطباعة من المتصفح')),DropdownMenuItem(value:'pdf',child:Text('PDF — عبر المتصفح المحلي')),DropdownMenuItem(value:'txt',child:Text('نص UTF-8'))],onChanged:busy?null:(v){if(v!=null)change(()=>type=v);}),
       CheckboxListTile(value:includeOutline,onChanged:busy?null:(v)=>change(()=>includeOutline=v==true),title:const Text('إضافة فهرس المحتويات')),
       CheckboxListTile(value:numbered,onChanged:busy?null:(v)=>change(()=>numbered=v==true),title:const Text('ترقيم العناوين هرميًا')),
+      if(type=='pdf')const Text('يستخدم Edge أو Chrome المثبت محليًا لإنشاء PDF عربي من المسودة. تظهر المراجع نصيًا؛ لا يتطلب رفع البحث لأي موقع.'),
       if(type=='docx')CheckboxListTile(value:footnotes,onChanged:busy?null:(v)=>change(()=>footnotes=v==true),title:const Text('حواشٍ سفلية مرقمة في Word')),
       const Text('يتضمن الملف المسودة الحالية وترتيب الفصول والاقتباسات ومراجعها. لن يُستبدل ملف موجود.'),
       if(error.isNotEmpty)SelectableText(error),
@@ -258,7 +259,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
         final dest=File(location.path);
         if(!dest.path.toLowerCase().endsWith('.$type'))throw const FormatException('امتداد الملف غير مطابق');
         if(await dest.exists())throw StateError('الملف موجود، اختر اسمًا جديدًا');
-        final data=type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,footnotes:footnotes):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
+        final data=type=='pdf'?await studioRenderManuscriptPdf(manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)):type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,footnotes:footnotes):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
         await dest.create(exclusive:true);await dest.writeAsBytes(data,flush:true);
         if(ctx.mounted)Navigator.pop(d);notify('تم تصدير البحث: ${dest.path}');
       }catch(e){if(ctx.mounted)change(()=>error=str(e));}

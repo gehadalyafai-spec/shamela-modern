@@ -613,6 +613,8 @@ extension StudioDesign on _LibraryScreenState{
    final radius=menuAppearance.radius;
    final outline=RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius),side:BorderSide(color:line));
    return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:menuAppearance.family,fontFamilyFallback:const ['Studio Tajawal','Segoe UI','Arial'],dividerColor:line,
+     dividerTheme:DividerThemeData(color:line,space:16,thickness:1),
+     snackBarTheme:SnackBarThemeData(behavior:SnackBarBehavior.floating,backgroundColor:surface,contentTextStyle:TextStyle(color:ink),shape:outline),
      appBarTheme:AppBarTheme(backgroundColor:surface,foregroundColor:ink,elevation:0,scrolledUnderElevation:0),
      dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius+4),side:BorderSide(color:line))),
      popupMenuTheme:PopupMenuThemeData(color:surface,elevation:5,shape:outline),

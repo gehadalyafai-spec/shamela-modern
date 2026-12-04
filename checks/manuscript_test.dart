@@ -28,6 +28,36 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('cursor protocol accepts a final window and rejects scope drift',(){
+    final body=base64Encode(utf8.encode('متن'));
+    final output='TOTAL\t101\n2-1\tbody\t$body\t\nCURSOR\t99\t120:3f800000\n';
+    final page=studioDecodeCursorPage(output,field:'body',offset:100,expectedVersion:'99',books:{2});
+    expect(page.total,101);expect(page.next,'120:3f800000');expect(page.rows.single['body'],'متن');
+    expect(()=>studioDecodeCursorPage(output,field:'body',offset:100,expectedVersion:'98'),throwsFormatException);
+    expect(()=>studioDecodeCursorPage(output,field:'body',offset:100,expectedVersion:'99',books:{3}),throwsFormatException);
+  });
+  test('cursor protocol refuses incomplete windows',(){
+    expect(()=>studioDecodeCursorPage('TOTAL\t101\nCURSOR\t99\t\n',field:'body',offset:0,expectedVersion:''),throwsFormatException);
+    expect(studioDecodeCursorPage('TOTAL\t0\nCURSOR\t99\t\n',field:'body',offset:0,expectedVersion:'').rows,isEmpty);
+  });
+  test('PDF envelope checks both signature and end marker',(){
+    expect(studioPdfEnvelope(Uint8List.fromList(ascii.encode('%PDF-1.7\nsome bytes\n%%EOF\n'))),isTrue);
+    expect(studioPdfEnvelope(Uint8List.fromList(ascii.encode('%PDF-1.7\nmissing end'))),isFalse);
+  });
+  test('automatic root never overrides explicit or ambiguous paths',(){
+    expect(studioResolveLibraryRoot('X','D',['E'],(p)=>p=='E'),'X');
+    expect(studioResolveLibraryRoot(null,'D',['E'],(p)=>p=='E'),'E');
+    expect(studioResolveLibraryRoot(null,'D',['E','F'],(p)=>p!='D'),'D');
+  });
+  test('imported verse references preserve ambiguous textual matches and reject duplicates',(){
+    final refs=studioParseVerseReferences('1|1|بِسْمِ اللَّهِ\n2|3|بسم الله\n');
+    final rows=<ScienceRecord>[(id:'8',body:'بسم الله',extra:'',third:''),(id:'9',body:'نص مختلف',extra:'',third:'')];
+    final matches=studioMatchVerseReferences(rows,refs);
+    expect(matches['8'],['1:1','2:3']);expect(matches.containsKey('9'),isFalse);
+    expect(()=>studioParseVerseReferences('1|1|أ\n1|1|ب'),throwsFormatException);
+    expect(studioVerseKey('أ'),isNot(studioVerseKey('ا')));
+  });
+
   test('reading benchmark samples bounded positions and reports median',(){
     expect(studioBenchmarkIndices(0,0),isEmpty);
     expect(studioBenchmarkIndices(3,2),[0,1,2]);

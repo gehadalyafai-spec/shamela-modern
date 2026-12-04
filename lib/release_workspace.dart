@@ -138,3 +138,47 @@ extension ReleaseWorkspace on _LibraryScreenState{
    if(mounted&&chosen!=null)actions[chosen].run();
  }
 }
+
+// A conventional location is used only when the configured default is absent
+// and exactly one candidate exists. Explicit choices are never overridden.
+String studioResolveLibraryRoot(String? explicit,String fallback,List<String> candidates,bool Function(String) exists){
+ final configured=studioLibraryRoot(explicit,fallback);
+ if((explicit!=null&&explicit.trim().isNotEmpty)||exists(configured))return configured;
+ final found=candidates.where(exists).toSet();
+ return found.length==1?found.single:configured;
+}
+String studioDiscoverLibraryRoot(String? explicit,String fallback)=>studioResolveLibraryRoot(explicit,fallback,Platform.isWindows?[for(final drive in ['C','D','E','F'])'$drive:\\shamela']:const [],(p)=>File('$p\\database\\master.db').existsSync());
+
+// Local PDF generation using the installed browser's Arabic text shaping.
+bool studioPdfEnvelope(Uint8List bytes){
+ if(bytes.length<16)return false;
+ return ascii.decode(bytes.take(5).toList(),allowInvalid:true)=='%PDF-'&&latin1.decode(bytes.sublist(bytes.length>1024?bytes.length-1024:0)).trimRight().endsWith('%%EOF');
+}
+Future<Uint8List> studioRenderManuscriptPdf(String htmlText)async{
+ if(!Platform.isWindows)throw UnsupportedError('يتطلب إخراج PDF المحلي Edge أو Chrome على Windows');
+ final env=Platform.environment;
+ final dirs=<String>{for(final key in ['ProgramFiles(x86)','ProgramFiles','LOCALAPPDATA'])if(env[key]?.isNotEmpty==true)env[key]!};
+ String? browser;
+ for(final dir in dirs){
+   for(final relative in [r'Microsoft\Edge\Application\msedge.exe',r'Google\Chrome\Application\chrome.exe']){
+     final candidate='$dir\\$relative';
+     if(await File(candidate).exists()){browser=candidate;break;}
+   }
+   if(browser!=null)break;
+ }
+ if(browser==null)throw StateError('لم يُعثر على Edge أو Chrome. صدّر HTML وافتحه في متصفحك للطباعة إلى PDF.');
+ final temp=await Directory.systemTemp.createTemp('shamela_pdf_');
+ Process? process;
+ try{
+   final input=File('${temp.path}\\research.html'),output=File('${temp.path}\\research.pdf');
+   await input.writeAsString(htmlText,encoding:utf8,flush:true);
+   process=await Process.start(browser,['--headless','--disable-gpu','--no-first-run','--disable-sync','--disable-background-networking','--disable-extensions','--no-pdf-header-footer','--user-data-dir=${temp.path}\\browser','--print-to-pdf=${output.path}',input.uri.toString()]);
+   final data=await Future.wait<int>([process.stdout.fold<int>(0,(n,b)=>n+b.length),process.stderr.fold<int>(0,(n,b)=>n+b.length),process.exitCode]).timeout(const Duration(seconds:90));
+   if(data[2]!=0||!await output.exists())throw StateError('تعذر إنشاء PDF بواسطة المتصفح المحلي.');
+   if(await output.length()>128*1024*1024)throw StateError('ملف PDF أكبر من الحد الآمن.');
+   final bytes=await output.readAsBytes();
+   if(!studioPdfEnvelope(bytes))throw const FormatException('ملف PDF غير مكتمل');
+   return bytes;
+ }catch(_){process?.kill();rethrow;}
+ finally{try{await temp.delete(recursive:true);}catch(_){}}
+}

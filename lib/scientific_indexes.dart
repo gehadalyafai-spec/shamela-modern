@@ -18,6 +18,35 @@ String scienceFold(String value)=>norm(value).replaceAll(RegExp(r'[\u06D6-\u06ED
 }
 String verseDisplay(ScienceRecord row,String field)=>field=='majma'?row.extra:field=='amiri'?row.third:row.body;
 
+// Imported references are not a shipped or certified Quran edition.
+// Preserve letters; remove combining vowel/recitation marks only.
+String studioVerseKey(String value)=>value.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]'),'').replaceAll(RegExp(r'\s+'),' ').trim();
+typedef StudioVerseReference=({int surah,int ayah,String text});
+List<StudioVerseReference> studioParseVerseReferences(String content){
+ final result=<StudioVerseReference>[],seen=<String>{};
+ for(var raw in LineSplitter.split(content)){
+   raw=raw.replaceFirst('\uFEFF','').trim();if(raw.isEmpty||raw.startsWith('#'))continue;
+   final columns=raw.contains('\t')?raw.split('\t'):raw.split('|');
+   if(columns.length!=3)throw const FormatException('استخدم ثلاثة حقول: رقم السورة، رقم الآية، النص');
+   final s=int.tryParse(arabicDigits(columns[0].trim())),a=int.tryParse(arabicDigits(columns[1].trim())),text=columns[2].trim();
+   if(s==null||s<1||s>114||a==null||a<1||a>286||studioVerseKey(text).isEmpty||text.length>12000||!seen.add('$s:$a'))throw const FormatException('مرجع مكرر أو غير صالح');
+   result.add((surah:s,ayah:a,text:text));if(result.length>7000)throw const FormatException('عدد السجلات أكبر من الحد المسموح');
+ }
+ if(result.isEmpty)throw const FormatException('لم يُعثر على مراجع');
+ return result;
+}
+String studioVerseRefLabel(StudioVerseReference row)=>'${row.surah}:${row.ayah}';
+Map<String,List<String>> studioMatchVerseReferences(List<ScienceRecord> rows,List<StudioVerseReference> refs){
+ final byText=<String,Set<String>>{},out=<String,List<String>>{};
+ for(final ref in refs)(byText[studioVerseKey(ref.text)]??={}).add(studioVerseRefLabel(ref));
+ for(final row in rows){
+   final ids=<String>{};
+   for(final text in [row.body,row.extra,row.third]){final key=studioVerseKey(text);if(key.isNotEmpty)ids.addAll(byText[key]??const <String>{});}
+   if(ids.isNotEmpty)out[row.id]=ids.toList()..sort();
+ }
+ return out;
+}
+
 extension ScientificIndexes on _LibraryScreenState {
  Future<({int total,List<ScienceRecord> rows})> readScientificIndex(String kind,{String query=''})async{
    if(!['aya','esnad'].contains(kind))throw ArgumentError('Invalid index');
@@ -39,17 +68,32 @@ extension ScientificIndexes on _LibraryScreenState {
  }
  Future<void> showVerseIndex({BuildContext? parent})async{
    final future=readScientificIndex('aya');
-   String filter='',field='majma';bool exact=false;
+   String filter='',field='majma',referenceFile='',referenceError='';bool exact=false,importing=false;
+   Map<String,List<String>> referenceMatches={};
    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      return AlertDialog(title:const Text('فهرس الآيات القرآنية الأصلي'),content:SizedBox(width:900,height:570,child:FutureBuilder<({int total,List<ScienceRecord> rows})>(future:future,builder:(ctx,snap){
        if(snap.hasError)return SingleChildScrollView(child:SelectableText(str(snap.error)));
        if(!snap.hasData)return const Center(child:CircularProgressIndicator());
        final data=snap.data!,q=scienceFold(filter);
-       final shown=data.rows.where((r)=>q.isEmpty||r.id==arabicDigits(filter.trim())||[r.body,r.extra,r.third].any((v)=>exact?scienceFold(v)==q:scienceFold(v).contains(q))).toList();
+       final referenceQuery=RegExp(r'^\d{1,3}:\d{1,3}$').hasMatch(arabicDigits(filter.trim()))?arabicDigits(filter.trim()):null;
+       final refCounts=<String,int>{};for(final values in referenceMatches.values){for(final ref in values){refCounts[ref]=(refCounts[ref]??0)+1;}}
+       Future<void> importReferences()async{
+         if(importing)return;change((){importing=true;referenceError='';});
+         try{final picked=await fs.openFile(acceptedTypeGroups:const [fs.XTypeGroup(label:'TSV / TXT',extensions:['tsv','txt'])]);if(picked==null)return;
+           final file=File(picked.path);if(await file.length()>4*1024*1024)throw const FormatException('الملف أكبر من 4 MiB');
+           final refs=studioParseVerseReferences(await file.readAsString());final matches=studioMatchVerseReferences(data.rows,refs);
+           if(ctx.mounted)change((){referenceMatches=matches;referenceFile=picked.name;});
+         }catch(e){if(ctx.mounted)change(()=>referenceError=str(e));}
+         finally{if(ctx.mounted)change(()=>importing=false);}
+       }
+       final shown=data.rows.where((r)=>referenceQuery!=null?(referenceMatches[r.id]?.contains(referenceQuery)??false):q.isEmpty||r.id==arabicDigits(filter.trim())||[r.body,r.extra,r.third].any((v)=>exact?scienceFold(v)==q:scienceFold(v).contains(q))).toList();
        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          const Text('النصوص من فهرس الشاملة المحلي دون إعادة صياغة. الأرقام معرّفات داخلية وليست أرقام الآيات في السور. اختيار التفسير ينفذ بحثًا لفظيًا فقط.'),
          const SizedBox(height:8),
-         TextField(autofocus:true,decoration:const InputDecoration(hintText:'ابحث بجزء من الآية أو بالمعرف الداخلي',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
+         Wrap(spacing:10,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[OutlinedButton.icon(onPressed:importing?null:importReferences,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد مراجع السور والآيات')),if(referenceFile.isNotEmpty)Text('مطابقات نصية: ${referenceMatches.length} • $referenceFile'),if(referenceFile.isNotEmpty)TextButton(onPressed:importing?null:()=>change((){referenceMatches={};referenceFile='';}),child:const Text('إزالة المرجع'))]),
+         const Text('ملف محلي UTF-8: سورة | آية | نص (أو TSV). المطابقة النصية ليست اعتمادًا للمصدر؛ المراجع المتكررة تُعرض بوصفها ملتبسة.'),
+         if(referenceError.isNotEmpty)SelectableText(referenceError,maxLines:2),
+         TextField(autofocus:true,decoration:const InputDecoration(hintText:'نص الآية، المعرف الداخلي، أو سورة:آية بعد الاستيراد',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
          Row(children:[
            Expanded(child:Text('${shown.length} / ${data.total} سجل')),
            FilterChip(label:const Text('مطابقة النص كاملًا'),selected:exact,onSelected:(v)=>change(()=>exact=v)),
@@ -58,7 +102,7 @@ extension ScientificIndexes on _LibraryScreenState {
          const Divider(),
          Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد نتائج مطابقة')):ListView.separated(itemCount:shown.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
            final row=shown[i],text=verseDisplay(row,field);
-           return ListTile(title:SelectableText(text.isEmpty?'لا يوجد نص في الحقل المحدد':text,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:26,height:1.8)),subtitle:Text('معرف الفهرس: ${row.id}'),trailing:Wrap(children:[
+           return ListTile(title:SelectableText(text.isEmpty?'لا يوجد نص في الحقل المحدد':text,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:26,height:1.8)),subtitle:Text('معرف الفهرس: ${row.id}${referenceMatches[row.id]==null?'':' • مرجع مستورد ${referenceMatches[row.id]!.join('، ')}${referenceMatches[row.id]!.length>1||referenceMatches[row.id]!.any((r)=>(refCounts[r]??0)>1)?' (ملتبس)':' (مطابقة نصية)'}'}'),trailing:Wrap(children:[
              IconButton(tooltip:'نسخ النص كما هو',onPressed:text.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:text)),icon:const Icon(Icons.copy)),
              IconButton(tooltip:'بحث لفظي في كتب التفسير',onPressed:row.body.trim().isEmpty?null:()=>showScienceHub('quran',initialTerm:row.body),icon:const Icon(Icons.manage_search)),
            ]));

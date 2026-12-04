@@ -31,7 +31,7 @@ part 'reading_programs.dart';
 part 'integrity_audit.dart';
 part 'release_workspace.dart';
 
-final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
+final root = studioDiscoverLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
 const green = Color(0xff234b40);
 const paper = Color(0xfff8f5ed);
 String path(String suffix) => '$root\\$suffix';
