@@ -150,7 +150,9 @@ extension LibraryAtlas on _LibraryScreenState{
      ],
      if(homeSections.contains('collections'))...[
        studioSection('مجموعاتي الشخصية',link:'إدارة',action:showPersonalCollections),const SizedBox(height:8),
-       studioCollectionsHome(),const SizedBox(height:20),
+       studioCollectionsHome(),const SizedBox(height:12),
+       studioSection('جلسات القراءة',link:'إدارة',action:showReadingSessions),const SizedBox(height:8),
+       studioSessionsHome(),const SizedBox(height:20),
      ],
      if(homeSections.contains('pins')&&studioPinnedCategories.isNotEmpty)...[
        studioSection('أقسامي المثبتة',link:'إدارة',action:showLibraryAtlas),const SizedBox(height:8),

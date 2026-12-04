@@ -28,6 +28,29 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('session validation preserves ordered exact positions and selects existing active book',(){
+    final raw=[{'id':'s','name':'جلسة','note':'','active':99,'updated':'2026-12-01T00:00:00','tabs':[{'book':2,'page':77},{'book':1,'page':null},{'book':2,'page':9},{'book':99,'page':1},{'book':3,'page':0}]}];
+    final out=studioParseSessions(raw,{1,2,3});
+    expect(out.single.active,2);expect(out.single.tabs,[(book:2,page:77),(book:1,page:null)]);
+    expect(studioParseSessions(out.map((s)=>s.toJson()).toList(),{1,2,3}).single.toJson(),out.single.toJson());
+  });
+  test('tab targets reject invalid or unrelated book references',(){
+    expect(studioReadTabTargets({'1':44,'2':0,'3':9,'4':'8'}, {1,2,4}),{1:44});
+  });
+  test('session import preserves conflicts and repeated import is idempotent',(){
+    final one=StudioReadingSession(id:'s',name:'جلسة',note:'',active:1,tabs:[(book:1,page:4)],updated:'2026-12-01T00:00:00');
+    final two=StudioReadingSession(id:'s',name:'جلسة',note:'',active:1,tabs:[(book:1,page:8)],updated:'2026-12-02T00:00:00');
+    final merged=studioMergeSessions([one],[two.toJson()],{1});
+    expect(merged.length,2);expect(merged.first.tabs.single.page,4);expect(merged.last.tabs.single.page,8);
+    expect(studioMergeSessions(merged,[two.toJson()],{1}).length,2);
+  });
+  test('session limits do not alter original snapshots',(){
+    final ids=List.generate(70,(i)=>i+1);
+    final rows=List.generate(45,(i)=>{'id':'s$i','name':'جلسة $i','note':'','active':1,'updated':'2026-12-01T00:00:00','tabs':ids.map((id)=>{'book':id,'page':id+100}).toList()});
+    final result=studioParseSessions(rows,ids.toSet());
+    expect(result.length,studioSessionLimit);expect(result.first.tabs.length,studioSessionTabLimit);
+    expect((rows.first['tabs'] as List).length,70);
+  });
   test('home section visibility preserves defaults and intentionally empty layouts',(){
     expect(studioHomeVisibility(null),studioHomeSections.keys.toSet());
     expect(studioHomeVisibility([]),isEmpty);

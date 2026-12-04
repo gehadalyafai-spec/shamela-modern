@@ -26,6 +26,7 @@ part 'studio_design.dart';
 part 'library_atlas.dart';
 part 'page_marks.dart';
 part 'personal_collections.dart';
+part 'reading_sessions.dart';
 part 'integrity_audit.dart';
 
 final root = studioLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
@@ -80,6 +81,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  StudioMenuAppearance menuAppearance=const StudioMenuAppearance();
  final pageMarks=<Map<String,Object?>>[];
  final personalCollections=<StudioCollection>[];
+ final readingSessions=<StudioReadingSession>[];
+ final studioTabTargets=<int,int>{};
  final homeSections=<String>{...studioHomeSections.keys};
  String studioPaletteId='heritage';
  bool studioMotion=true,studioDense=false,restoreSession=false;
@@ -191,12 +194,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
      studioPinnedCategories.addAll(prefs.pinnedCategories.where((id)=>categories.any((c)=>c['category_id']==id)));
      studioPaletteId=prefs.palette;studioMotion=prefs.motion;studioDense=prefs.dense;restoreSession=prefs.restoreSession;
      railCollapsed=prefs.railCollapsed;studioCatalogWidth=prefs.catalogWidth;readerMeasure=prefs.readerMeasure;readerFillWidth=prefs.readerFillWidth;readerInspector=prefs.inspector;formatHeadings=prefs.headings;
-     if(restoreSession)tabs.addAll(prefs.tabs.where(byId.containsKey));
+     readingSessions.addAll(studioParseSessions(state['readingSessions'],byId.keys.toSet()));
+     if(restoreSession){tabs.addAll(prefs.tabs.where(byId.containsKey));studioTabTargets.addAll(studioReadTabTargets(state['tabTargets'],tabs.toSet()));}
    }catch(e){profileWritable=false;profileError='تعذر تحميل البيانات الشخصية: $e';}
  }
  Map<String,Object?> profilePayload()=>{'recent':recent,'favorites':favorites.toList(),'pageRefs':pageRefs.map((k,v)=>MapEntry('$k',v)),
    'saved':saved,'projects':projects,'searchHistory':searchHistory,'searchRecipes':searchRecipes.map((r)=>r.toJson()).toList(),
-   'readingTrail':readingTrail,'pageMarks':pageMarks,'personalCollections':personalCollections.map((x)=>x.toJson()).toList(),'homeSections':homeSections.toList(),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
+   'readingTrail':readingTrail,'pageMarks':pageMarks,'personalCollections':personalCollections.map((x)=>x.toJson()).toList(),'homeSections':homeSections.toList(),'readingSessions':readingSessions.map((s)=>s.toJson()).toList(),'tabTargets':studioTabTargets.map((k,v)=>MapEntry('$k',v)),'night':night,'tone':tone,'fontSize':size,'spacing':spacing,'font':readerFont,'studio':studioPreferences};
  void writeProfile({Map<String,Object?> overrides=const {}}){
    if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
    profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({...profilePayload(),...overrides})]);
@@ -301,8 +305,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final id=b['book_id'] as int;
   if(!tabs.contains(id)&&tabs.length>=60){notice('أغلق أحد التبويبات قبل فتح كتاب جديد (60 تبويبًا).');return;}
   final t=++ticket;
+  final requested=targetPage??studioTabTargets[id];
   showLibrary=false;
-  setState((){readerRequestedPage=targetPage;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  setState((){readerRequestedPage=requested;if(requested!=null)studioTabTargets[id]=requested;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
   try{
     final file=bookFile(id),exists=await File(file).exists();
     if(!mounted||t!=ticket)return;
@@ -324,9 +329,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final rows=metadata.pages,headings=metadata.headings;
     setState((){pages=rows;tocRows=headings;});
     if(rows.isEmpty)throw Exception('لا توجد صفحات محلية');
-    final wanted=targetPage??pageRefs[id];
+    final wanted=requested??pageRefs[id];
     final ix=wanted==null?-1:rows.indexWhere((r)=>r['id']==wanted);
-    if(targetPage!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');
+    if(requested!=null&&ix<0)throw Exception('لم يتم العثور على الصفحة المطلوبة في ملف الكتاب المحلي');
     await loadPage(ix>=0?ix:0);
   }catch(e){if(mounted&&t==ticket)setState((){error='$e';loading=false;});}
  }
@@ -334,7 +339,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   if(index<0||index>=pages.length||selected==null)return;
   final t=++ticket,id='${selected!['book_id']}-${pages[index]['id']}';
   final timer=Stopwatch()..start();
-  setState((){readerRequestedPage=null;selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
+  setState((){studioTabTargets[selected!['book_id'] as int]=pages[index]['id'] as int;readerRequestedPage=null;selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
   try{
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
     final text=await readPageText(id);
@@ -485,10 +490,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
    if(removed.isEmpty)return;
    for(final id in removed){
      closedStudioTabs.removeWhere((entry)=>entry.book==id);
-     closedStudioTabs.insert(0,(book:id,page:id==active?(readerRequestedPage??currentPageId??pageRefs[id]):pageRefs[id]));
+     closedStudioTabs.insert(0,(book:id,page:id==active?(readerRequestedPage??currentPageId??pageRefs[id]):(studioTabTargets[id]??pageRefs[id])));
    }
    if(closedStudioTabs.length>20)closedStudioTabs.removeRange(20,closedStudioTabs.length);
-   setting(()=>tabs.removeWhere(ids.contains));
+   setting((){tabs.removeWhere(ids.contains);studioTabTargets.removeWhere((id,_)=>ids.contains(id));});
    if(active!=null&&ids.contains(active)){
      if(tabs.isNotEmpty){final next=byId[tabs[oldIndex.clamp(0,tabs.length-1).toInt()]];if(next!=null)openBook(next);}
      else{ticket++;refreshState((){selected=null;pages=[];tocRows=[];body='';error='';alternatePageText='';alternatePageError='';selectedQuote='';readerRequestedPage=null;loading=false;home=true;focus=false;studioBrowsing=false;});}
@@ -516,7 +521,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
      return AlertDialog(title:Text('التبويبات المفتوحة (${tabs.length}/60)'),content:SizedBox(width:680,height:440,child:Column(children:[
        TextField(autofocus:true,decoration:const InputDecoration(hintText:'ابحث في التبويبات',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>query=v)),
        const SizedBox(height:8),Expanded(child:ListView.builder(itemCount:rows.length,itemBuilder:(_,i){final id=rows[i];return ListTile(selected:id==bookId,leading:const Icon(Icons.menu_book_outlined),title:Text(str(byId[id]?['book_name'])),subtitle:Text(str(byId[id]?['author_name'])),onTap:()=>Navigator.pop(d,id),trailing:IconButton(tooltip:'إغلاق التبويب',icon:const Icon(Icons.close),onPressed:(){if(id==bookId){Navigator.pop(d);closeStudioTab(id);}else{closeStudioTab(id);change((){});}}));})),
-     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق النافذة')),TextButton(onPressed:tabs.length<2||bookId==null?null:(){Navigator.pop(d);closeStudioTabs(tabs.where((id)=>id!=bookId).toSet());},child:const Text('إغلاق التبويبات الأخرى')),TextButton(onPressed:closedStudioTabs.isEmpty?null:(){Navigator.pop(d);reopenStudioTab();},child:const Text('استعادة آخر مغلق'))]);
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق النافذة')),TextButton(onPressed:(){Navigator.pop(d);showReadingSessions();},child:const Text('جلسات القراءة')),TextButton(onPressed:tabs.length<2||bookId==null?null:(){Navigator.pop(d);closeStudioTabs(tabs.where((id)=>id!=bookId).toSet());},child:const Text('إغلاق التبويبات الأخرى')),TextButton(onPressed:closedStudioTabs.isEmpty?null:(){Navigator.pop(d);reopenStudioTab();},child:const Text('استعادة آخر مغلق'))]);
    })));
    if(mounted&&result!=null)activateStudioTab(result);
  }
@@ -531,6 +536,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    })),
    IconButton(tooltip:'فتح كتاب آخر',onPressed:showCommandPalette,icon:const Icon(Icons.add,size:19)),
    IconButton(tooltip:'إدارة التبويبات',onPressed:showTabManager,icon:const Icon(Icons.view_list_outlined,size:19)),
+   IconButton(tooltip:'جلسات القراءة المحفوظة',onPressed:showReadingSessions,icon:const Icon(Icons.workspaces_outline,size:19)),
  ]));
  Future<Map<String,dynamic>> research(String index,String mode,String scope,String query,int limit,{StudioSearchCancellation? cancellation}) async {
    cancellation?.check();
