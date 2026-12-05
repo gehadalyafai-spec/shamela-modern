@@ -303,3 +303,5 @@ The launcher now checks the expected runtime files before starting. Installer ch
 - Five new authored tests (140 total); actual Windows build, analyzer and tests still unverified after 0.19.3. Preview designation is not release acceptance. No new dependencies, Actions, or distribution of books.
 
 - Extended direct search now includes index-level Lucene PhraseQuery slop (1–20, two to thirty tokens, same field only; transpositions may match). CursorReader.java compiled locally with javac --release 17 against compatible inherited source methods; class length 8661, SHA-256 8e09f467e2cdabb7d2d5a239d7d274c51c0f28ad5dc40482daf98b90b63c731f. Real local Lucene query and Flutter integration still require Windows verification.
+
+- Imported ordered narrator chains (TSV chain/position/narrator ID/name/topic/source) display shared-prefix trees, merging only exact explicit IDs, never equal names. Validate positions, metadata and ID/name consistency; display up to 100 matched chains. Not an automated hadith grading or narrator identity tool. One further authored test, 141 total.

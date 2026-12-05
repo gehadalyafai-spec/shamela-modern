@@ -51,6 +51,56 @@ Future<({String name,String content})?> studioOpenTextDataset()async{
  return (name:file.name,content:await source.readAsString());
 }
 
+typedef StudioNarrator=({String id,String name});
+typedef StudioNarratorChain=({String id,String topic,String source,List<StudioNarrator> narrators});
+List<StudioNarratorChain> studioParseNarratorChains(String content){
+ final metadata=<String,({String topic,String source})>{},positions=<String,Map<int,StudioNarrator>>{},names=<String,String>{};
+ var count=0;
+ for(final raw in LineSplitter.split(content)){
+   final line=raw.replaceFirst('\uFEFF','').trim();if(line.isEmpty||line.startsWith('#'))continue;
+   final p=line.split('\t');if(p.length!=6)throw const FormatException('ستة أعمدة: السند، الموضع، معرف الراوي، اسمه، الموضوع، المصدر');
+   final chain=p[0].trim(),position=int.tryParse(arabicDigits(p[1].trim())),id=p[2].trim(),name=p[3].trim(),topic=p[4].trim(),source=p[5].trim();
+   if(chain.isEmpty||chain.length>80||position==null||position<1||position>60||id.isEmpty||id.length>80||name.isEmpty||name.length>300||topic.isEmpty||topic.length>300||source.isEmpty||source.length>1000)throw const FormatException('مدخل إسناد غير صالح');
+   if(names.containsKey(id)&&names[id]!=name)throw const FormatException('تعارض اسم الراوي لمعرف واحد في الملف');
+   names[id]=name;
+   final previous=metadata[chain];
+   if(previous!=null&&(previous.topic!=topic||previous.source!=source))throw const FormatException('تعارض موضوع السند أو مصدره');
+   metadata[chain]=(topic:topic,source:source);
+   final rows=positions[chain]??=<int,StudioNarrator>{};
+   if(rows.containsKey(position))throw const FormatException('موضع راوٍ مكرر في السند');
+   rows[position]=(id:id,name:name);
+   if(++count>20000||positions.length>3000)throw const FormatException('الحد 20000 راوٍ في 3000 سند');
+ }
+ final result=<StudioNarratorChain>[];
+ for(final entry in positions.entries){
+   final rows=entry.value,info=metadata[entry.key]!;
+   if(List<int>.generate(rows.length,(i)=>i+1).any((i)=>!rows.containsKey(i)))throw const FormatException('ترقيم مواضع الرواة يجب أن يبدأ من 1 ويتتابع دون فجوات');
+   result.add((id:entry.key,topic:info.topic,source:info.source,narrators:[for(var i=1;i<=rows.length;i++)rows[i]!]));
+ }
+ if(result.isEmpty)throw const FormatException('لا توجد أسانيد');
+ return result;
+}
+class StudioNarratorNode{
+ StudioNarratorNode(this.narrator);
+ final StudioNarrator narrator;
+ final children=<String,StudioNarratorNode>{};
+ final ends=<StudioNarratorChain>[];
+ int count=0;
+}
+Map<String,StudioNarratorNode> studioNarratorTree(List<StudioNarratorChain> chains){
+ final roots=<String,StudioNarratorNode>{};
+ for(final chain in chains){
+   var children=roots;
+   StudioNarratorNode? node;
+   for(final narrator in chain.narrators){
+     node=children.putIfAbsent(narrator.id,()=>StudioNarratorNode(narrator));
+     node.count++;children=node.children;
+   }
+   node?.ends.add(chain);
+ }
+ return roots;
+}
+
 extension ScienceWorkspace on _LibraryScreenState{
  Future<void> showSourceLinks({BuildContext? parent,String initialTopic=''})async{
    String query=initialTopic,name='',error='';bool busy=false;
@@ -139,6 +189,45 @@ extension ScienceWorkspace on _LibraryScreenState{
      ]))));
    })));
  }
+ Future<void> showNarratorTree({BuildContext? parent})async{
+   String query='',fileName='',error='';bool busy=false;
+   List<StudioNarratorChain> chains=[];
+   await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
+     final matches=chains.where((c)=>norm('${c.topic} ${c.source} ${c.id}').contains(norm(query.trim()))).toList();
+     final selected=matches.take(100).toList(),roots=studioNarratorTree(selected);
+     Future<void> load()async{
+       change((){busy=true;error='';});
+       try{final file=await studioOpenTextDataset();if(file==null)return;final parsed=studioParseNarratorChains(file.content);
+         if(ctx.mounted)change((){chains=parsed;fileName=file.name;});
+       }catch(e){if(ctx.mounted)change(()=>error=str(e));}
+       finally{if(ctx.mounted)change(()=>busy=false);}
+     }
+     Widget branch(StudioNarratorNode node,String prefix){
+       final key='$prefix/${node.narrator.id}';
+       return ExpansionTile(key:ValueKey(key),leading:const Icon(Icons.person_outline),title:Text(node.narrator.name),subtitle:Text('معرف مستورد: ${node.narrator.id} · ${node.count} مسار ضمن المعروض'),
+         childrenPadding:const EdgeInsetsDirectional.only(start:12),
+         children:[
+           for(final end in node.ends)ListTile(leading:const Icon(Icons.article_outlined),title:Text(end.topic),subtitle:SelectableText('${end.source}\nمعرف السند المستورد: ${end.id}')),
+           for(final child in node.children.values)branch(child,key),
+         ]);
+     }
+     return Dialog.fullscreen(child:Scaffold(backgroundColor:surface,appBar:AppBar(title:const Text('شجرة الأسانيد المستوردة'),leading:IconButton(onPressed:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       studioBanner('مسارات الرواة','عرض شجري لطرق الإسناد كما ورد ترتيبها في الملف المرجعي.',Icons.account_tree_outlined),
+       const SizedBox(height:10),
+       const Text('استورد TSV بستة أعمدة: معرف السند، ترتيب الراوي (بدءًا من 1)، معرف الراوي، الاسم، الموضوع، المصدر. تُدمج البدايات المتطابقة بمعرفات صريحة فقط؛ لا يُستنتج اتصال أو صحة أو هوية راوٍ من تشابه الأسماء.'),
+       Wrap(spacing:10,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+         FilledButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد أسانيد موثقة')),
+         Text(fileName.isEmpty?'لم يستورد ملف':'$fileName • ${chains.length} سند'),
+         Text('عرض ${selected.length} من ${matches.length} مسار مطابق (حتى 100)'),
+       ]),
+       TextFormField(initialValue:query,decoration:const InputDecoration(labelText:'الموضوع أو المصدر أو معرف السند',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>query=v)),
+       if(busy)const LinearProgressIndicator(),if(error.isNotEmpty)SelectableText(error),
+       const Divider(),
+       Expanded(child:roots.isEmpty?const Center(child:Text('لا توجد مسارات مستوردة مطابقة.')):ListView.builder(itemCount:roots.length,itemBuilder:(_,i)=>branch(roots.values.elementAt(i),fileName))),
+     ]))));
+   })));
+ }
+
  Future<void> showParallelSources(String kind,{BuildContext? parent,String initialTerm=''})async{
    final allowed=scienceBookIds(books,scienceCategoryIds(kind,categories));
    final chosen=<int>{};String term=initialTerm,filter='',error='';bool busy=false;

@@ -88,6 +88,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showCommandPalette()async{
    final commands=<({String label,String hint,IconData icon,VoidCallback run})>[
+     (label:'شجرة الأسانيد المستوردة',hint:'مسارات الرواة والطرق من ملف موثق بمعرفات صريحة',icon:Icons.account_tree_outlined,run:()=>showNarratorTree()),
      (label:'مختبر المراجع العلمية',hint:'استيراد الشواهد والتفاسير والروايات والتراجم والتحقق النصي',icon:Icons.fact_check_outlined,run:()=>showSourceLinks()),
      (label:'الجذور والصيغ المستوردة',hint:'المعاجم والاشتقاقات من ملف مرجعي',icon:Icons.translate,run:()=>showLexiconWorkspace()),
      (label:'مقابلة التفاسير',hint:'البحث الموازي في أربعة مصادر',icon:Icons.compare_arrows,run:()=>showParallelSources('quran')),

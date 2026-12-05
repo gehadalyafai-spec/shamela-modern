@@ -74,6 +74,7 @@ extension ScienceHub on _LibraryScreenState{
          if(kind=='language')OutlinedButton.icon(onPressed:()=>showLexiconWorkspace(parent:ctx),icon:const Icon(Icons.translate),label:const Text('الجذور والصيغ')),
          if(kind=='quran')OutlinedButton(onPressed:()=>showVerseIndex(parent:ctx),child:const Text('فهرس الآيات الأصلي')),
          if(kind=='hadith')OutlinedButton(onPressed:()=>showIsnadIndex(parent:ctx),child:const Text('فهرس الأسانيد الأصلي')),
+         if(kind=='hadith')OutlinedButton.icon(onPressed:()=>showNarratorTree(parent:ctx),icon:const Icon(Icons.account_tree_outlined),label:const Text('شجرة الأسانيد المستوردة')),
          FilterChip(label:const Text('المفضلة فقط'),selected:favoritesFilter,onSelected:(v)=>change(()=>favoritesFilter=v)),
          Text('نطاق البحث: ${ids.length} كتابًا'),
          FilledButton.icon(onPressed:term.trim().isEmpty||ids.isEmpty?null:search,icon:const Icon(Icons.search),label:const Text('فتح البحث المتخصص')),

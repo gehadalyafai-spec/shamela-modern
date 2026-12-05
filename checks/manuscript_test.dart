@@ -28,6 +28,16 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('narrator tree merges identical IDs in shared prefixes, not equal names',(){
+    final rows=studioParseNarratorChains('a\t1\t1\tراوٍ\tموضوع\tمصدر أ\na\t2\t2\tآخر\tموضوع\tمصدر أ\nb\t1\t1\tراوٍ\tموضوع\tمصدر ب\nb\t2\t3\tآخر\tموضوع\tمصدر ب\nc\t1\t4\tراوٍ\tموضوع\tمصدر ج');
+    final tree=studioNarratorTree(rows);
+    expect(tree.keys,['1','4']);expect(tree['1']!.count,2);
+    expect(tree['1']!.children.keys,['2','3']);
+    expect(tree['1']!.children['2']!.ends.single.source,'مصدر أ');
+    expect(()=>studioParseNarratorChains('a\t2\t1\tراوٍ\tموضوع\tمصدر'),throwsFormatException);
+    expect(()=>studioParseNarratorChains('a\t1\t1\tراوٍ\tموضوع\tمصدر\na\t2\t1\tغيره\tموضوع\tمصدر'),throwsFormatException);
+  });
+
   test('draft history supports undo redo and clears redo on new edits',(){
     final history=StudioDraftHistory(capacity:3,budget:100);
     history.record('a');history.record('b');
