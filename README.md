@@ -339,3 +339,5 @@ The launcher now checks the expected runtime files before starting. Installer ch
 - Diagnostics show last metadata read, profile write and direct window seek count. 160 authored tests; new isolate integration test and actual Windows scroll/interaction performance still need verification. No claimed speedup percentage.
 
 - Reuse ThemeData until its palette, brightness, menu font or shape changes. Large page markup (65,536 UTF-16 code units across fields) uses the identical parser in a background isolate; short pages avoid isolate startup overhead. Added a second authored test for parity, 161 total. No actual speedup measured yet.
+
+- Windows build preflight: Run-Desktop.cmd checks the existing Debug/Release executable for write access before Flutter setup; check-only mode is unaffected. A locked target stops early with its path and matching process ID when available. No automatic process termination, file truncation, or change to the library. This is a preventive check, not a guarantee against locks arising later during compilation. Windows execution pending.

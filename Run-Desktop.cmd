@@ -3,6 +3,14 @@ setlocal
 cd /d "%~dp0"
 where flutter >nul 2>&1 || (echo Flutter was not found in PATH. Open VS Code terminal and run flutter doctor. & pause & exit /b 1)
 if not "%~1"=="" set "SHAMELA_ROOT=%~1"
+rem Check the target before copying files or running Flutter. Never kill a running reader.
+if "%SHAMELA_RELEASE%"=="1" (
+  powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Check-BuildLock.ps1" -Root "%~dp0." -Configuration Release
+  if errorlevel 1 goto locked
+) else if not "%SHAMELA_CHECK_ONLY%"=="1" (
+  powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Check-BuildLock.ps1" -Root "%~dp0." -Configuration Debug
+  if errorlevel 1 goto locked
+)
 if defined SHAMELA_ROOT if not exist "%SHAMELA_ROOT%\database\master.db" echo Shamela database not found. Select a folder in the app.
 if not exist "desktop\windows\CMakeLists.txt" (
   call flutter create --platforms=windows --project-name shamela_modern desktop
@@ -151,6 +159,10 @@ if errorlevel 1 goto failed
 echo Portable release built in "%SHAMELA_DIST%"
 echo Keep all DLLs and the data folder next to the EXE. Original books are not included.
 exit /b 0
+:locked
+echo Build preflight failed. Save your work and close the indicated application before retrying.
+pause
+exit /b 1
 :failed
 echo Build or launch failed. Copy the terminal error and send it for diagnosis.
 pause
