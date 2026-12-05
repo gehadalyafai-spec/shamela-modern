@@ -28,6 +28,16 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('verified registration selection separates workspaces even with identical account email',(){
+    final a={'client_id':'oaiapp_a','subject':'same','email':'same@example.test'};
+    final b={'client_id':'oaiapp_b','subject':'same','email':'same@example.test'};
+    final rows=studioConnectRegistrations([a,b,{'client_id':'oaiapp_pending'},{'client_id':'dynamic_agent_client','subject':'same'}],legacy:a);
+    expect(rows.length,2);
+    expect(rows.map((r)=>r['client_id']),containsAll(['oaiapp_a','oaiapp_b']));
+    expect(studioChatConsentKey('same:oaiapp_a'),isNot(studioChatConsentKey('same:oaiapp_b')));
+    expect(studioConnectError('التفويض',403,'{"error":"3p_login_workspace_scope_denied"}'),contains('مساحة عمل أخرى'));
+  });
+
   test('OAuth invalid grant permits one fresh authorization with issued registration only',(){
     final rejected=StudioConnectHttpError('استبدال رمز التفويض',400,'{"error":"invalid_grant","code":"SECRET"}');
     expect(studioConnectRetryGrant(rejected,0),isTrue);

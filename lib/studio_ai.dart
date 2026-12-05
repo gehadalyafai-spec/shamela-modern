@@ -318,9 +318,9 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    catch(e){if(mounted&&!cancelled)setState(()=>noticeText='$e');}
    finally{if(mounted)setState(()=>busy=false);}
  }
- Future<void> signIn({bool newAccount=false})=>accountAction(()async{
+ Future<void> signIn({bool newAccount=false,String? registrationId})=>accountAction(()async{
    final before=connect.consentKey;
-   await connect.signIn(newAccount:newAccount,onStage:(message){if(mounted&&!cancelled)setState(()=>noticeText=message);});
+   await connect.signIn(newAccount:newAccount,registrationId:registrationId,onStage:(message){if(mounted&&!cancelled)setState(()=>noticeText=message);});
    if(mounted&&!cancelled){
      setState((){
        model=connect.models.first.slug;noticeText='';
@@ -333,6 +333,27 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(mounted)focus.requestFocus();
    }
  });
+ Future<void> chooseAccount()async{
+   if(busy)return;
+   try{
+     final rows=await connect.savedRegistrations();
+     if(!mounted||busy)return;
+     final chosen=await showDialog<String>(context:context,builder:(d)=>AlertDialog(
+       title:const Text('اختيار حساب ChatGPT'),
+       content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+         const Text('كل تسجيل مرتبط بحساب ومساحة عمل محددين. اختر تسجيلًا محفوظًا أو ابدأ تسجيلًا مستقلًا.'),
+         const SizedBox(height:12),
+         for(var i=0;i<rows.length;i++)ListTile(leading:const Icon(Icons.account_circle_outlined),title:Text(str(rows[i]['email']??'حساب ChatGPT')),subtitle:Text('التسجيل المحفوظ رقم ${i+1}'),onTap:()=>Navigator.pop(d,rows[i]['client_id'] as String)),
+         const Divider(),
+         ListTile(leading:const Icon(Icons.person_add_alt_1_outlined),title:const Text('ربط حساب / مساحة عمل جديدة'),subtitle:const Text('لا يستخدم أي تسجيل سابق'),onTap:()=>Navigator.pop(d,'new')),
+       ]))),
+       actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء'))],
+     ));
+     if(!mounted||chosen==null||busy)return;
+     if(chosen=='new'){await signIn(newAccount:true);}
+     else{await signIn(registrationId:chosen);}
+   }catch(e){if(mounted)setState(()=>noticeText='$e');}
+ }
  Future<void> disconnect()=>accountAction(()async{
    try{await connect.disconnect();}
    finally{
@@ -425,7 +446,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
      focus.requestFocus();return;
    }
-   if(!connect.usable||chosen==null){await signIn();return;}
+   if(!connect.usable||chosen==null){await chooseAccount();return;}
    if(consentLoading||(!consented&&!explicitConsent))return;
    if(conversation.accountKey!=null&&conversation.accountKey!=connect.consentKey){setState(()=>noticeText='هذه المحادثة مرتبطة بحساب سابق. افتح محادثة جديدة قبل الإرسال.');return;}
    // Set busy before opening consent, preventing duplicate sends.
@@ -599,6 +620,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(consented)menuItem(title:'إلغاء موافقة إرسال البيانات',detail:'سيُطلب الإذن مجددًا عند البحث',icon:Icons.privacy_tip_outlined,onPressed:busy?null:revokeConsent),
      if(connect.connected)menuItem(title:'فصل الحساب',detail:'إنهاء الربط المحلي',icon:Icons.logout,onPressed:busy?null:disconnect),
      if(!connect.usable)menuItem(title:'ربط ChatGPT',detail:'استئناف التسجيل السابق إن وجد',icon:Icons.login,onPressed:busy?null:signIn),
+     menuItem(title:'اختيار حساب محفوظ',detail:'كل حساب ومساحة عمل بتسجيل مستقل',icon:Icons.switch_account_outlined,onPressed:busy?null:chooseAccount),
      menuItem(title:'ربط حساب آخر / تسجيل جديد',detail:'تفويض مستقل عن التسجيل السابق',icon:Icons.person_add_alt_1_outlined,onPressed:busy?null:()=>signIn(newAccount:true)),
      menuItem(title:'إلغاء الإذن من ChatGPT',detail:'إدارة التفويض لدى الخدمة الخارجية',icon:Icons.open_in_new,onPressed:busy?null:()=>accountAction(()=>studioConnectOpen(Uri.parse('https://chatgpt.com/settings')))),
    ],builder:(ctx,controller,child)=>InkWell(borderRadius:BorderRadius.circular(14),onTap:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
@@ -643,7 +665,12 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      const SizedBox(height:18),
      Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(30)),child:Text('${owner.books.length} سجل كتاب  ·  ${owner.categories.length} قسمًا',style:TextStyle(color:c.onSurfaceVariant,fontSize:13))),
      const SizedBox(height:30),
-     if(!connect.usable)FilledButton.icon(onPressed:busy?null:signIn,icon:const Icon(Icons.login),label:const Text('Continue with ChatGPT')),
+     if(!connect.usable)...[
+       FilledButton.icon(onPressed:busy?null:chooseAccount,icon:const Icon(Icons.login),label:const Text('Continue with ChatGPT')),
+       const SizedBox(height:8),
+       TextButton.icon(onPressed:busy?null:()=>signIn(newAccount:true),icon:const Icon(Icons.person_add_alt_1_outlined,size:18),label:const Text('تسجيل جديد — دون استخدام التسجيل السابق')),
+       if(busy)TextButton(onPressed:stop,child:const Text('إلغاء عملية الربط')),
+     ],
      if(connect.usable)Wrap(spacing:12,runSpacing:12,alignment:WrapAlignment.center,children:[
        for(final item in [('استكشف مسألة','ما أثر النية على صحة الأعمال؟',studioLucide.LucideIcons.bookOpen),('قارن الأقوال','ما أقوال العلماء في التلفظ بالنية؟',Icons.compare_arrows),('فهرس المكتبة','كم عدد الكتب وأقسام المكتبة؟',Icons.library_books_outlined)])
          SizedBox(width:216,child:Material(color:c.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:c.outlineVariant)),child:InkWell(borderRadius:BorderRadius.circular(16),onTap:busy?null:(){composer.text=item.$2;focus.requestFocus();},child:Padding(padding:const EdgeInsets.all(17),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(item.$3,color:c.primary,size:22),const SizedBox(height:10),Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:15)),const SizedBox(height:5),Text(item.$2,style:TextStyle(color:c.onSurfaceVariant,fontSize:13,height:1.5))]))))),
@@ -699,7 +726,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      Expanded(child:Column(children:[
        Container(height:72,padding:const EdgeInsets.symmetric(horizontal:22),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:c.outlineVariant))),child:Row(children:[
          IconButton(tooltip:'إظهار أو إخفاء المحادثات',onPressed:()=>setState(()=>showHistory=!showHistory),icon:const Icon(studioLucide.LucideIcons.panelRight,size:21)),
-         if(connect.usable)modelPicker()else TextButton(onPressed:busy?null:signIn,child:const Text('ربط ChatGPT')),
+         if(connect.usable)modelPicker()else TextButton(onPressed:busy?null:chooseAccount,child:const Text('ربط ChatGPT')),
          const Spacer(),
          if(box.maxWidth>=850)Text('مساحة البحث العلمي',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
          const SizedBox(width:12),

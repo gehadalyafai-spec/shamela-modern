@@ -73,6 +73,7 @@ String studioConnectError(String stage,int status,String body,{String? requestId
  final advice=switch(code){
    'invalid_grant'=>'انتهى رمز التفويض أو لم يعد صالحًا. ابدأ تفويضًا جديدًا.',
    'invalid_client'=>'التسجيل السابق غير صالح. اختر ربط حساب آخر / تسجيل جديد.',
+   '3p_login_workspace_scope_denied'=>'التسجيل مرتبط بمساحة عمل أخرى. ألغِ العملية واختر تسجيلًا جديدًا أو الحساب والمساحة الأصليين.',
    'subscription_sharing_user_not_eligible'=>'هذا الحساب أو مساحة العمل غير مؤهل لاستخدام حصة ChatGPT في التطبيق.',
    'subscription_sharing_usage_limit_exceeded'=>'بلغت حد الاستخدام المتاح للتطبيق. راجع إدارة الحصة.',
    _=>status==429?'بلغت حد الطلبات؛ راجع إدارة الحصة.':status==401?'أعد تفويض الحساب.':status==403?'تحقق من أهلية الحساب وإذن استخدام الحصة.':'راجع مرحلة الاتصال أو جرّب تسجيلًا جديدًا.',
@@ -90,6 +91,19 @@ class StudioConnectHttpError implements Exception{
 bool studioConnectRetryGrant(Object error,int attempt)=>attempt==0&&error is StudioConnectHttpError&&error.stage=='استبدال رمز التفويض'&&error.code=='invalid_grant';
 const _studioPendingRegistrationKey='shamela.ai.connect.pending-registration.v1';
 String? studioConnectIssuedClient(String? value)=>value!=null&&value!='dynamic_agent_client'&&RegExp(r'^[A-Za-z0-9_-]{1,200}$').hasMatch(value)?value:null;
+// Persist verified registrations independently by issued client ID, not email.
+// Never merge a pending or unverified registration into this list.
+const _studioVerifiedRegistrationsKey='shamela.ai.connect.verified-registrations.v2';
+List<Map<String,dynamic>> studioConnectRegistrations(Object? rows,{Map<String,dynamic>? legacy}){
+ final result=<String,Map<String,dynamic>>{};
+ for(final row in [...(rows is List?rows:const []),if(legacy!=null)legacy]){
+   if(row is! Map)continue;
+   final id=studioConnectIssuedClient(row['client_id'] is String?row['client_id'] as String:null),sub=row['subject'];
+   if(id==null||sub is! String||sub.isEmpty)continue;
+   result[id]={'client_id':id,'subject':sub,if(row['email'] is String)'email':row['email']};
+ }
+ return result.values.toList();
+}
 class StudioConnectClient{
  HttpClient? _http;
  HttpServer? _listener;
@@ -99,9 +113,9 @@ class StudioConnectClient{
  String get email=>str(_record?['email']??'حساب ChatGPT');
  bool get connected=>_record!=null;
  String? get consentKey{
-   final sub=_record?['subject'];
-   if(sub is! String||sub.isEmpty)return null;
-   return studioChatConsentKey(sub);
+   final sub=_record?['subject'],client=_record?['client_id'];
+   if(sub is! String||sub.isEmpty||client is! String||client.isEmpty)return null;
+   return studioChatConsentKey('$sub:$client');
  }
  Future<bool> hasResearchConsent()async{
    final key=consentKey;
@@ -156,11 +170,34 @@ class StudioConnectClient{
    final value=_studioConnectJson(raw);
    return studioConnectIssuedClient(value['client_id'] is String?value['client_id'] as String:null)==null?null:value;
  }
- Future<void> signIn({bool newAccount=false,void Function(String)? onStage})async{
+ Future<List<Map<String,dynamic>>> savedRegistrations()async{
+   final raw=await _studioStorage.read(key:_studioVerifiedRegistrationsKey);
+   return studioConnectRegistrations(raw==null?null:jsonDecode(raw),legacy:await _registration());
+ }
+ Future<void> _saveVerifiedRegistration(Map<String,dynamic> registration)async{
+   final prior=await savedRegistrations();
+   final merged=studioConnectRegistrations(prior,legacy:registration);
+   await _studioStorage.write(key:_studioVerifiedRegistrationsKey,value:jsonEncode(merged));
+   await _studioStorage.write(key:'shamela.ai.connect.registration.v1',value:jsonEncode(registration));
+ }
+ Future<void> signIn({bool newAccount=false,String? registrationId,void Function(String)? onStage})async{
    resetCancel();
    final host=await _host();
-   if(newAccount)await _studioStorage.delete(key:_studioPendingRegistrationKey);
-   Map<String,dynamic>? previous=newAccount?null:await _pendingRegistration()??await _registration();
+   // Pending IDs belong only to the attempt that issued them. They must
+   // never override a verified account when a new sign-in is initiated.
+   await _studioStorage.delete(key:_studioPendingRegistrationKey);
+   Map<String,dynamic>? previous;
+   if(!newAccount){
+     if(registrationId==null){previous=await _registration();}
+     else{
+       final rows=await savedRegistrations();
+       final matching=rows.where((r)=>r['client_id']==registrationId).toList();
+       if(matching.length!=1)throw StateError('لم يعد التسجيل المحفوظ متاحًا. اختر تسجيلًا جديدًا.');
+       previous=matching.single;
+     }
+   }
+   if(previous!=null&&studioConnectRegistrations([previous]).isEmpty)previous=null;
+   try{
    for(var attempt=0;attempt<2;attempt++){
      if(cancelled)throw const StudioSearchCancelled();
      try{
@@ -174,6 +211,10 @@ class StudioConnectClient{
        previous=await _pendingRegistration();
        if(previous==null)rethrow;
      }
+   }
+   }finally{
+     // Never let an incomplete attempt poison the next account selection.
+     await _studioStorage.delete(key:_studioPendingRegistrationKey);
    }
  }
  Future<void> _authorize(String host,Map<String,dynamic>? previous,{void Function(String)? onStage})async{
@@ -192,21 +233,22 @@ class StudioConnectClient{
    });
    try{
      final callback=Completer<Map<String,String>>();
+     var callbackClaimed=false;
      listener.listen((req)async{
        final q=req.uri.queryParameters;
-       final valid=req.method=='GET'&&req.uri.path=='/auth/callback'&&q['state']==state&&!callback.isCompleted;
+       final valid=req.method=='GET'&&req.uri.path=='/auth/callback'&&q['state']==state&&!callbackClaimed&&!callback.isCompleted;
+       if(valid)callbackClaimed=true;
        req.response.headers.set('Cache-Control','no-store');
        req.response.headers.contentType=ContentType('text','plain',charset:'utf-8');
        req.response.statusCode=valid?200:400;
        req.response.write(valid?'Authorization received. Return to Shamela Studio to check whether sign-in succeeded.':'Invalid or already received callback.');
-       if(valid&&!callback.isCompleted)callback.complete(Map.of(q));
-       await req.response.close();
+       try{await req.response.close();}finally{if(valid&&!callback.isCompleted)callback.complete(Map.of(q));}
      },onError:(Object e){if(!callback.isCompleted)callback.completeError(StateError('تعذر استقبال التفويض'));},onDone:(){if(!callback.isCompleted)callback.completeError(StateError('أغلق اتصال التفويض'));});
      // Attach error handling before opening the browser.
      final waiting=callback.future.timeout(const Duration(minutes:3));
      unawaited(waiting.then<void>((_){},onError:(Object _){}));
      await studioConnectOpen(uri);
-     final q=await waiting;
+     final q=await waiting.onError<TimeoutException>((_,__)=>throw StateError('لم يصل التفويض إلى البرنامج. إذا عرض المتصفح رفض مساحة العمل، أغلقه واختر تسجيلًا جديدًا من الباحث.'));
      if(cancelled)throw const StudioSearchCancelled();
      if(q.containsKey('error'))throw StateError(studioConnectError('التفويض في المتصفح',400,jsonEncode({'error':q['error']})));
      final code=q['code'],client=studioConnectIssuedClient(q['client_id']??savedClient);
@@ -227,7 +269,7 @@ class StudioConnectClient{
      onStage?.call('تحميل النماذج المتاحة للحساب');
      final catalog=await _catalog(token);
      if(cancelled)throw const StudioSearchCancelled();
-     await _studioStorage.write(key:'shamela.ai.connect.registration.v1',value:jsonEncode({'client_id':client,'subject':claims['sub'],'email':claims['email']}));
+     await _saveVerifiedRegistration({'client_id':client,'subject':claims['sub'],'email':claims['email']});
      if(cancelled)throw const StudioSearchCancelled();
      _record=record;models=catalog;
      await _studioStorage.delete(key:_studioPendingRegistrationKey);
@@ -246,17 +288,14 @@ class StudioConnectClient{
    return out;
  }
  Future<void> disconnect()async{
+   final consent=consentKey;
    cancel();
-   final r=_record;
-   // Local sign-out is independent of remote authorization revocation.
-   // Drop the active token set even when secure storage is unavailable.
    _record=null;models=[];
-   final saved=await _registration();
-   final subject=r?['subject']??saved?['subject'];
+   // Keep verified account/workspace mapping for a later sign-in.
+   // Clearing the local session is not remote revocation.
    try{
-     if(subject is String&&subject.isNotEmpty)await _studioStorage.delete(key:studioChatConsentKey(subject));
+     if(consent!=null)await _studioStorage.delete(key:consent);
    }finally{
-     await _studioStorage.delete(key:'shamela.ai.connect.registration.v1');
      await _studioStorage.delete(key:_studioPendingRegistrationKey);
    }
  }
