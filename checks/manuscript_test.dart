@@ -28,6 +28,26 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('4268-57 reference matches quoted Arabic words without changing stored text',(){
+    const sample=StudioReferenceSample('4268-57','1/63','body',['الفقه يدور على خمسة أحاديث','الدين النصيحة'],otherFieldEmpty:null);
+    const raw='وفي رواية أخرى عنه أنه قال: الفقه يدورُ على خمسةِ أحاديث: "الحلال بَيِّنٌ"، وقوله: "الدِّينُ النَّصيحةُ"، وقوله ﷺ:';
+    final result=studioCompareReference(sample,raw,'(¬١) حاشية');
+    expect(result['status'],'sample_match');
+    final details=result['anchor_results'] as List;
+    expect(details.length,2);
+    expect(details.every((r)=>r['expected_field_match']==true),isTrue);
+    expect(studioReferenceHasAnchors('«الدِّينُ النَّصيحةُ»',['الدين النصيحة']),isTrue);
+    expect(studioReferenceHasAnchors('“الدِّينُ النَّصيحةُ”',['الدين النصيحة']),isTrue);
+    expect(studioReferenceHasAnchors("'الدِّينُ النَّصيحةُ'",['الدين النصيحة']),isTrue);
+    expect(studioReferenceHasAnchors('الدين النصيحتان',['الدين النصيحة']),isFalse);
+    final split=studioCompareReference(sample,'الفقه يدورُ على خمسةِ أحاديث','"الدِّينُ النَّصيحةُ"');
+    expect(split['status'],'sample_difference');
+    final anchors=split['anchor_results'] as List;
+    expect(anchors[0]['expected_field_match'],isTrue);
+    expect(anchors[1]['other_field_match'],isTrue);
+    expect(raw,contains('"الدِّينُ النَّصيحةُ"'));
+  });
+
   test('reference requests paginate without losing or repeating later candidates',(){
     final a=AuditBookResult(1,'أ',1),b=AuditBookResult(2,'ب',2);
     for(var i=1;i<=3;i++)a.accept('1-$i','','حاشية');

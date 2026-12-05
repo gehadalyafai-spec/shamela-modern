@@ -146,7 +146,8 @@ const studioReferenceSamples=<StudioReferenceSample>[
 ];
 // Normalize only comparison copies, never the stored source.
 String studioReferenceNormalize(String plain)=>norm(studioReadingDisplay(plain,expandHonorifics:true))
- .replaceAll(RegExp(r'[\s،؛:!?؟.,«»()\[\]{}﴿﴾_\-–—*]+'),' ').trim();
+ // Quotes are separators too: keep word boundaries without changing source.
+ .replaceAll(RegExp(r'[\s،؛:!?؟.,«»()\[\]{}﴿﴾_\-–—*\u0022\u0027\u2018-\u201F\u2039\u203A\u2026]+'),' ').trim();
 bool studioReferenceHasAnchors(String plain,List<String> anchors){
  final text=' ${studioReferenceNormalize(plain)} ';
  return anchors.isNotEmpty&&anchors.every((anchor){
@@ -157,15 +158,22 @@ bool studioReferenceHasAnchors(String plain,List<String> anchors){
 Map<String,Object?> studioCompareReference(StudioReferenceSample sample,String rawBody,String rawFoot){
  final body=readableText(rawBody),foot=readableText(rawFoot);
  final expected=sample.field=='body'?body:foot,other=sample.field=='body'?foot:body;
- final expectedMatch=studioReferenceHasAnchors(expected,sample.anchors);
- final otherMatch=studioReferenceHasAnchors(other,sample.anchors);
+ final anchorResults=<Map<String,Object?>>[
+   for(final anchor in sample.anchors){
+     'anchor':anchor,
+     'expected_field_match':studioReferenceHasAnchors(expected,[anchor]),
+     'other_field_match':studioReferenceHasAnchors(other,[anchor]),
+   }
+ ];
+ final expectedMatch=anchorResults.isNotEmpty&&anchorResults.every((r)=>r['expected_field_match']==true);
+ final otherMatch=anchorResults.isNotEmpty&&anchorResults.every((r)=>r['other_field_match']==true);
  final kind=auditPageKind(body,foot);
  final status=expectedMatch
    ?(sample.otherFieldEmpty==null||sample.otherFieldEmpty==other.trim().isEmpty?'sample_match':'field_layout_differs')
    :otherMatch?'other_field':'sample_difference';
  return {'requested_id':sample.key,'printed_page':sample.printedPage,'url':sample.url,
    'reference_field':sample.field,'reference_other_field_empty':sample.otherFieldEmpty,
-   'anchors':sample.anchors,'raw_kind':auditPageKind(rawBody,rawFoot),'visible_kind':kind,
+   'anchors':sample.anchors,'anchor_results':anchorResults,'raw_kind':auditPageKind(rawBody,rawFoot),'visible_kind':kind,
    'expected_field_match':expectedMatch,'other_field_match':otherMatch,'status':status};
 }
 /// Import explicitly supplied reference data, never a URL or executable code.
@@ -447,7 +455,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){message='تعذر بدء الفحص المرجعي: $ex';}
    finally{worker?.close();worker=null;referenceFinishedAt=DateTime.now().toIso8601String();if(mounted)setState(()=>busy=false);}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v8','reference_audit':{'source':referenceOrigin,'retrieved_date':referenceOrigin.startsWith('builtin')?'2026-12-05':null,'comparison':'normalized excerpt presence and field layout; not full text','started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':referenceSamples.length,'reference_books':[for(final id in referenceSamples.map((s)=>studioPageKey(s.key).book).toSet()){'id':id,'catalog_present':widget.catalog.any((b)=>b['book_id']==id)}],'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v8','reference_audit':{'source':referenceOrigin,'retrieved_date':referenceOrigin.startsWith('builtin')?'2026-12-05':null,'comparison':'normalized excerpt presence and field layout; not full text','normalization_version':2,'started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':referenceSamples.length,'reference_books':[for(final id in referenceSamples.map((s)=>studioPageKey(s.key).book).toSet()){'id':id,'catalog_present':widget.catalog.any((b)=>b['book_id']==id)}],'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
  Future<void> importReferences()async{
    if(busy||exporting)return;
    setState(()=>exporting=true);
@@ -515,7 +523,11 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      if(referenceResults.isNotEmpty)Text('المتوافق: ${referenceResults.where((r)=>r['status']=='sample_match').length} · مواضع تحتاج مراجعة: ${referenceResults.where((r)=>r['status']!='sample_match').length}'),
      if(referenceResults.isNotEmpty)ExpansionTile(
        title:Text('العينات المرجعية: ${referenceResults.length}/${referenceSamples.length} · المتوافقة: ${referenceResults.where((r)=>r['status']=='sample_match').length}'),
-       children:[SizedBox(height:240,child:ListView(children:[for(final r in referenceResults)ListTile(dense:true,title:Text("${r['requested_id']} · ${studioReferenceStatus(r['status'])}"),subtitle:SelectableText("${r['url']}\n${r['error']??r['visible_kind']??r['reference_field']}"),trailing:IconButton(tooltip:'نسخ رابط المرجع',onPressed:()=>Clipboard.setData(ClipboardData(text:str(r['url']))),icon:const Icon(Icons.copy)))]))],
+       children:[SizedBox(height:240,child:ListView(children:[for(final r in referenceResults)ListTile(dense:true,title:Text("${r['requested_id']} · ${studioReferenceStatus(r['status'])}"),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+         SelectableText("${r['url']}\n${r['error']??r['visible_kind']??r['reference_field']}"),
+         for(final anchor in (r['anchor_results'] as List? ?? const []))
+           Text("${anchor['expected_field_match']==true?'✓':anchor['other_field_match']==true?'↔':'✗'} ${anchor['anchor']}",style:TextStyle(color:anchor['expected_field_match']==true?null:theme.colorScheme.error)),
+       ]),trailing:IconButton(tooltip:'نسخ رابط المرجع',onPressed:()=>Clipboard.setData(ClipboardData(text:str(r['url']))),icon:const Icon(Icons.copy)))]))],
      ),
      if(deep)const Padding(padding:EdgeInsets.symmetric(vertical:6),child:Text('الفحص العميق يستمر عند غياب وثيقة أو تكرار معرفها، ويتوقف عند تعطل الاتصال بالمحرك. اترك المعرفات فارغة للفحص الشامل (قد يستغرق وقتًا طويلًا).')),
      if(total>0)LinearProgressIndicator(value:done/total),
