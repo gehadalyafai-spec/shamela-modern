@@ -28,6 +28,28 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('tafsir source newlines are not doubled by synthetic heading breaks',(){
+    final page=parseReaderPage('<span data-type="title" id=toc-189>سورة الأسراء</span>\n\uFDFD\n\n<span data-type="title" id=toc-190>[سورة الإسراء (١٧) : الآيات ٨٠ الى ٨٢]</span>\nنص \uFDFA');
+    expect(page.text,'سورة الأسراء\n\uFDFD\n\n[سورة الإسراء (١٧) : الآيات ٨٠ الى ٨٢]\nنص \uFDFA');
+    expect(page.headings.length,2);
+    expect(page.text.substring(page.headings.first.start,page.headings.first.end),'سورة الأسراء');
+    expect(page.sourceRed,isEmpty);
+    expect(studioReadingSymbols.allMatches(page.text).map((m)=>m.group(0)),[studioBasmalaGlyph,studioSalawatGlyph]);
+    expect(studioReadingDisplay(page.text),contains('$studioFullBasmala\n\n'));
+    expect(studioReadingDisplay(page.text),contains(studioSalawatGlyph));
+  });
+  test('tafsir outline preserves recorded cross-surah parents and exposes only active branch',(){
+    final all=studioOutlineEntries(
+      [{'id':147,'page':284,'parent':0},{'id':151,'page':290,'parent':147},{'id':189,'page':347,'parent':0},{'id':190,'page':347,'parent':189},{'id':191,'page':350,'parent':189}],
+      [{'id':284},{'id':290},{'id':347},{'id':350}],
+      {147:'سورة الأنفال',151:'[سورة التوبة (٩) : آية ٤٦]',189:'سورة الأسراء',190:'[سورة الإسراء (١٧) : الآيات ٨٠ الى ٨٢]',191:'[سورة الإسراء (١٧) : آية ٨٢]'});
+    final active=studioActiveOutlineIds(all,2);
+    expect(active,{189,190});
+    expect(studioVisibleOutline(all,studioOutlineCollapsed(all,active),'').map((r)=>r.id),[147,189,190,191]);
+    expect(studioVisibleOutline(all,studioOutlineCollapsed(all,active,follow:false),'').map((r)=>r.id),[147,189]);
+    expect(studioVisibleOutline(all,{147,189},'التوبة').single.parent,147);
+  });
+
   test('outline orders children under exact stored parents and folds other branches',(){
     final rows=<Map<String,Object?>>[
       {'id':1,'page':10,'parent':0},{'id':2,'page':20,'parent':0},

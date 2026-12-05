@@ -127,7 +127,7 @@ extension DesktopNavigation on _LibraryScreenState {
      if(readingActive)(label:'تشخيص شجرة الفهرس',hint:'روابط العناوين الأصلية والأب والعمق',icon:Icons.account_tree_outlined,run:showOutlineEvidence),
      if(readingActive)(label:'تشخيص البسملة وتنسيق الصفحة',hint:'Unicode والترميز الخام للمتن والحواشي',icon:Icons.text_fields,run:showPageTypography),
      (label:'قياس سلاسة الواجهة',hint:'إطارات البناء والرسم أثناء القراءة',icon:Icons.speed,run:showFrameDiagnostics),
-     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.7')),
+     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.8')),
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'مجموعات الكتب الشخصية',hint:'تنظيم الكتب والبحث في مجموعة محددة',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections),
@@ -266,7 +266,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.99.7',
+     'Shamela Studio 0.99.8',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'وضع التشغيل: $studioBuildMode',readerFrameSamples.report,
      'مسار المكتبة: $root',

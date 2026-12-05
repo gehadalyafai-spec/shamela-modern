@@ -136,6 +136,8 @@ Future<StudioParsedFields> studioParseFieldsAsync(String body,String foot)async{
 }
 typedef StudioTextRange=({int start,int end});
 const studioBasmalaGlyph='\uFDFD';
+const studioSalawatGlyph='\uFDFA';
+final studioReadingSymbols=RegExp('[\uFDFD\uFDFA]');
 const studioFullBasmala='بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
 // Only the standardized Unicode Basmala ligature is expanded for display.
 // No PUA glyph, ordinary word, or unidentified legacy code is substituted.
@@ -210,6 +212,14 @@ ReaderPage parseReaderPage(String source){
    // a source <br> or a block boundary in a subsequent paragraph.
    if(syntheticHeadingBreak){
      syntheticHeadingBreak=false;
+     // The original page already supplies this newline. Remove only the
+     // extra break we inserted after the heading, keeping source whitespace.
+     if(value.startsWith('\n')&&atLineStart){
+       final prior=out.toString();
+       if(prior.endsWith('\n')&&headings.isNotEmpty&&headings.last.end==prior.length-1){
+         out.clear();out.write(prior.substring(0,prior.length-1));atLineStart=false;
+       }
+     }
      final punctuation=RegExp(r'^[ \t]*[؟?!،؛:…]+').firstMatch(value);
      if(punctuation!=null&&headings.isNotEmpty&&atLineStart){
        final prior=out.toString();
@@ -218,7 +228,7 @@ ReaderPage parseReaderPage(String source){
          final prefix=punctuation.group(0)!;out.write(prefix);
          final heading=headings.removeLast();headings.add((start:heading.start,end:out.length));
          final rest=value.substring(prefix.length);
-         if(rest.isNotEmpty){out.write('\n');out.write(rest);atLineStart=rest.endsWith('\n');}
+         if(rest.isNotEmpty){if(!rest.startsWith('\n'))out.write('\n');out.write(rest);atLineStart=rest.endsWith('\n');}
          return;
        }
      }
@@ -238,7 +248,7 @@ ReaderPage parseReaderPage(String source){
        if(src.isNotEmpty&&images.length<12&&imageChars+src.length<=studioImageSourceLimit){imageChars+=src.length;images.add((source:src,alt:alt.length<=500?alt:alt.substring(0,500)));}
        return;
      }
-     if(tag=='br'){append('\n');return;}
+     if(tag=='br'){syntheticHeadingBreak=false;append('\n');return;}
      if(tag=='hr'){boundary();return;}
      final isHeading=headingTags.contains(tag)||node.attributes['data-type']=='title';
      final block=blocks.contains(tag)||isHeading;
@@ -353,17 +363,20 @@ extension ReaderEnhancements on _LibraryScreenState{
    final spans=<TextSpan>[];
    void append(String segment,TextStyle segmentStyle){
      if(segment.isEmpty)return;
-     if(!segment.contains(studioBasmalaGlyph)){spans.add(marked(segment,term,segmentStyle));return;}
+     if(!studioReadingSymbols.hasMatch(segment)){spans.add(marked(segment,term,segmentStyle));return;}
      int from=0;
-     while(true){
-       final index=segment.indexOf(studioBasmalaGlyph,from);
-       if(index<0){if(from<segment.length)spans.add(marked(segment.substring(from),term,segmentStyle));break;}
-       if(index>from)spans.add(marked(segment.substring(from,index),term,segmentStyle));
-       spans.add(marked(studioFullBasmala,term,segmentStyle.copyWith(color:heritage?red:documentColors.heading,fontWeight:FontWeight.w600)));
-       from=index+1;
+     for(final match in studioReadingSymbols.allMatches(segment)){
+       if(match.start>from)spans.add(marked(segment.substring(from,match.start),term,segmentStyle));
+       final symbol=match.group(0)!;
+       final appearance=segmentStyle.copyWith(color:heritage?red:documentColors.heading,fontWeight:FontWeight.w600);
+       // The diagnostic confirms these two standard symbols. Only the
+       // Basmala is expanded; salawat keeps the original single codepoint.
+       spans.add(marked(symbol==studioBasmalaGlyph?studioFullBasmala:symbol,term,appearance));
+       from=match.end;
      }
+     if(from<segment.length)spans.add(marked(segment.substring(from),term,segmentStyle));
    }
-   if(headings.isEmpty&&sourceRed.isEmpty&&!text.contains(studioBasmalaGlyph))return marked(text,term,style);
+   if(headings.isEmpty&&sourceRed.isEmpty&&!studioReadingSymbols.hasMatch(text))return marked(text,term,style);
    final boundaries=<int>{0,text.length,for(final h in headings)...[h.start,h.end],for(final h in sourceRed)...[h.start,h.end]}.toList()..sort();
    int hi=0,ri=0;
    for(int i=0;i+1<boundaries.length;i++){

@@ -1199,11 +1199,11 @@ class _StudioOutlineState extends State<_StudioOutline>{
      Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Wrap(spacing:0,runSpacing:0,crossAxisAlignment:WrapCrossAlignment.center,children:[
        IconButton(visualDensity:VisualDensity.compact,tooltip:'الباب السابق',onPressed:previous==null?null:()=>widget.onOpen(previous),icon:const Icon(Icons.chevron_right,size:19)),
        IconButton(visualDensity:VisualDensity.compact,tooltip:'الباب التالي',onPressed:next==null?null:()=>widget.onOpen(next),icon:const Icon(Icons.chevron_left,size:19)),
-       IconButton(visualDensity:VisualDensity.compact,tooltip:'طي جميع الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=false;opened.clear();closed.clear();}),icon:const Icon(Icons.unfold_less,size:19)),
+       IconButton(visualDensity:VisualDensity.compact,tooltip:'العناوين الرئيسية فقط — طي جميع الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=false;opened.clear();closed.clear();}),icon:const Icon(Icons.unfold_less,size:19)),
        IconButton(visualDensity:VisualDensity.compact,tooltip:'توسيع جميع الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=false;closed.clear();opened.addAll(all.where((r)=>r.expandable).map((r)=>r.id));}),icon:const Icon(Icons.unfold_more,size:19)),
        IconButton(visualDensity:VisualDensity.compact,tooltip:'اتبع موضع القراءة وأظهر فرعه',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=true;opened.clear();closed.clear();_reveal=true;}),icon:Icon(Icons.my_location,size:18,color:follow?color.primary:color.onSurfaceVariant)),
      ])),
-     Padding(padding:const EdgeInsets.fromLTRB(10,0,10,5),child:Text('${rows.length} من ${all.length} عنوانًا · ${query.trim().isNotEmpty?'بحث في كل الفروع':follow?'متابعة القراءة':'عرض يدوي'}',style:theme.textTheme.bodySmall)),
+     Padding(padding:const EdgeInsets.fromLTRB(10,0,10,5),child:Text('${rows.length} من ${all.length} عنوانًا · ${query.trim().isNotEmpty?'بحث في كل الفروع':follow?'متابعة القراءة':opened.isEmpty?'العناوين الرئيسية':'عرض يدوي'}',style:theme.textTheme.bodySmall)),
      if(snap.connectionState==ConnectionState.waiting)const LinearProgressIndicator(),
      if(snap.hasError)Row(children:[const Expanded(child:Text('تعذر تحميل نص العناوين.')),IconButton(tooltip:'إعادة تحميل العناوين',onPressed:()=>setState(_reload),icon:const Icon(Icons.refresh))]),
      if(snap.hasData&&(snap.data!['count'] as int? ?? 0)>labels.length)const Padding(padding:EdgeInsets.all(8),child:Text('بعض العناوين لم تُحمّل.')),
@@ -1212,7 +1212,7 @@ class _StudioOutlineState extends State<_StudioOutline>{
        final searching=query.trim().isNotEmpty;
        final label=r.label.replaceAll(RegExp(r'\s+'),' ').trim();
        final page=ix==null?'غير مرتبط':str(widget.pages[ix]['page']);
-       return Padding(padding:const EdgeInsets.symmetric(horizontal:5,vertical:1),child:Material(color:selected?color.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(5),child:InkWell(borderRadius:BorderRadius.circular(5),onTap:ix==null?null:()=>widget.onOpen(ix),child:Padding(padding:EdgeInsetsDirectional.only(start:searching?4:(r.depth*12.0).clamp(0.0,60.0).toDouble(),end:6),child:Row(children:[
+       return Padding(padding:const EdgeInsets.symmetric(horizontal:5,vertical:1),child:Material(color:selected?color.primaryContainer:ancestor&&folded?color.primaryContainer.withAlpha(100):Colors.transparent,borderRadius:BorderRadius.circular(5),child:InkWell(borderRadius:BorderRadius.circular(5),onTap:ix==null?null:()=>widget.onOpen(ix),child:Padding(padding:EdgeInsetsDirectional.only(start:searching?4:(r.depth*12.0).clamp(0.0,60.0).toDouble(),end:6),child:Row(children:[
          SizedBox(width:26,child:r.expandable?IconButton(padding:EdgeInsets.zero,constraints:const BoxConstraints(),tooltip:folded?'توسيع الفرع':'طي الفرع',onPressed:searching?null:()=>setState((){
            if(folded){closed.remove(r.id);opened.add(r.id);}else{opened.remove(r.id);closed.add(r.id);}
          }),icon:Icon(folded?Icons.chevron_left:Icons.expand_more,size:17)):const SizedBox.shrink()),
