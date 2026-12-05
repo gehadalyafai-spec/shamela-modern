@@ -320,7 +320,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
            return ListTile(leading:book==null?const Icon(Icons.article_outlined):SizedBox(width:36,height:48,child:coverArt(book,compact:true)),title:Text('${page*studioCursorPageSize+i+1}. ${str(book?['book_name']??id)}'),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
              Text('$id · ${str(book?['author_name'])} · ${titles?'عنوان مفهرس':studioSearchFieldLabel(row['matched_field']!)}'),
              Text.rich(marked(excerpt(studioSearchHitText(row),term),term,TextStyle(color:ink,height:1.5)),maxLines:4,overflow:TextOverflow.ellipsis),
-           ]),trailing:IconButton(tooltip:'معاينة المصدر',onPressed:busy||book==null?null:()async{final pageId=titles?titlePageId(bookId,rawId):rawId;if(pageId==null){notice('لا يوجد ربط محلي لهذا العنوان');return;}await previewHit(ctx,book,pageId,pageMeta(bookId,pageId),term);},icon:const Icon(Icons.visibility_outlined)));
+           ]),trailing:IconButton(tooltip:'معاينة المصدر',onPressed:busy||book==null?null:()async{final pageId=titles?titlePageId(bookId,rawId):rawId;if(pageId==null){notice('لا يوجد ربط محلي لهذا العنوان');return;}await previewHit(ctx,book,pageId,pageMeta(bookId,pageId),term,matchedField:titles?'body':row['matched_field']??'body');},icon:const Icon(Icons.visibility_outlined)));
          })),
        ]))));
      })));
@@ -334,6 +334,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
      (title:'القرآن والتفسير',detail:'فهرس الآيات والنطاقات العلمية.',icon:Icons.menu_book,run:()=>showScienceHub('quran')),
      (title:'الحديث وعلومه',detail:'الأسانيد والبحث في المصادر دون أحكام آلية.',icon:Icons.hub_outlined,run:()=>showScienceHub('hadith')),
      (title:'اللغة والمعاجم',detail:'البحث اللفظي في المصادر اللغوية.',icon:Icons.translate,run:()=>showScienceHub('language')),
+     (title:'لوحة الأدلة متعددة العبارات',detail:'جمع نتائج عدة عبارات من الفهرس مع توثيق الحقول والمصادر.',icon:Icons.fact_check_outlined,run:()=>showEvidenceBoard()),
      (title:'مركز الباحث',detail:'المشروعات والاقتباسات والتأليف والتصدير.',icon:Icons.edit_note,run:showResearchCenter),
      (title:'قياس الأداء',detail:'قياس صفحات الكتاب المفتوح.',icon:Icons.speed,run:showReadingBenchmark),
      (title:'فحص تكامل المحرك',detail:'اختبار البحث والقراءة على بياناتك الفعلية.',icon:Icons.fact_check_outlined,run:showEngineAcceptance),

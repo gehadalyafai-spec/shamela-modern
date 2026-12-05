@@ -34,6 +34,7 @@ part 'reading_programs.dart';
 part 'integrity_audit.dart';
 part 'release_workspace.dart';
 part 'science_workspace.dart';
+part 'evidence_board.dart';
 
 String root = studioDiscoverLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
 const green = Color(0xff234b40);
@@ -830,7 +831,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                const SizedBox(height:7),
                Text.rich(marked(snippet(r),submittedTerm,TextStyle(fontSize:14,height:1.65,color:ink,fontFamilyFallback:studioArabicFallbacks)),maxLines:wide?3:5,overflow:TextOverflow.ellipsis),
              ])),
-             if(!wide&&book!=null)IconButton(tooltip:'معاينة المصدر',onPressed:busy?null:(){final pageId=submittedTitles?titlePageId(int.parse(parts.first),int.parse(parts.last)):int.parse(parts.last);if(pageId!=null)previewHit(dialog,book,pageId,pageMeta(book['book_id'] as int,pageId),submittedTerm);},icon:const Icon(Icons.visibility_outlined,size:19))else Icon(Icons.chevron_left,color:muted,size:18),
+             if(!wide&&book!=null)IconButton(tooltip:'معاينة المصدر',onPressed:busy?null:(){final pageId=submittedTitles?titlePageId(int.parse(parts.first),int.parse(parts.last)):int.parse(parts.last);if(pageId!=null)previewHit(dialog,book,pageId,pageMeta(book['book_id'] as int,pageId),submittedTerm,matchedField:submittedTitles?'body':r['matched_field']??'body');},icon:const Icon(Icons.visibility_outlined,size:19))else Icon(Icons.chevron_left,color:muted,size:18),
            ]))));
          });
          if(!wide)return list;

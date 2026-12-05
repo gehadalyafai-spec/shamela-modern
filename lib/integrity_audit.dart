@@ -116,9 +116,10 @@ String auditPageKind(String body,String foot){
 }
 /// Fixed excerpts retrieved from the Shamela connector; no runtime network.
 class StudioReferenceSample {
- const StudioReferenceSample(this.key,this.printedPage,this.field,this.anchors);
+ const StudioReferenceSample(this.key,this.printedPage,this.field,this.anchors,{this.otherFieldEmpty=true});
  final String key,printedPage,field;
  final List<String> anchors;
+ final bool? otherFieldEmpty;
  String get url {final p=studioPageKey(key);return 'https://shamela.ws/book/${p.book}/${p.page}';}
 }
 const studioReferenceSamples=<StudioReferenceSample>[
@@ -134,6 +135,14 @@ const studioReferenceSamples=<StudioReferenceSample>[
    'أعانهم على ذلك خيانة، وحقد دفين، مع ضعف في أواصر الأمة',
    'دخل التتار العراق، وقتلوا الخليفة المستعصم بالله',
  ]),
+ StudioReferenceSample('13012-2178','2/290','body',['الفقه يدور على خمسة أحاديث','إنما الأعمال بالنيات'],otherFieldEmpty:null),
+ StudioReferenceSample('13012-2179','2/290','body',['يدخل هذا الحديث','في سبعين بابا من الفقه'],otherFieldEmpty:null),
+ StudioReferenceSample('17350-86','1/18','body',['الفقه يدور على خمسة أحاديث','لا ضرر ولا ضرار'],otherFieldEmpty:null),
+ StudioReferenceSample('17350-87','1/19','body',['يدخل هذا الحديث في سبعين بابا من الفقه','يستحبون استفتاح المصنفات بهذا الحديث'],otherFieldEmpty:null),
+ StudioReferenceSample('4268-57','1/63','body',['الفقه يدور على خمسة أحاديث','الدين النصيحة'],otherFieldEmpty:null),
+ StudioReferenceSample('4268-58','1/64','body',['الأعمال صحيحة','الأعمال الشرعية المفتقرة إلى النية'],otherFieldEmpty:null),
+ StudioReferenceSample('199-1361','2/630','body',['فهذه خمسة أشياء','مدخل الصدق ومخرج الصدق'],otherFieldEmpty:null),
+ StudioReferenceSample('9856-1576','3/400','body',['فأعلى مراتب الصدق مرتبة الصديقية','كمال الانقياد للرسول'],otherFieldEmpty:null),
 ];
 // Normalize only comparison copies, never the stored source.
 String studioReferenceNormalize(String plain)=>norm(studioReadingDisplay(plain,expandHonorifics:true))
@@ -152,12 +161,57 @@ Map<String,Object?> studioCompareReference(StudioReferenceSample sample,String r
  final otherMatch=studioReferenceHasAnchors(other,sample.anchors);
  final kind=auditPageKind(body,foot);
  final status=expectedMatch
-   ?(other.trim().isEmpty?'sample_match':'field_layout_differs')
+   ?(sample.otherFieldEmpty==null||sample.otherFieldEmpty==other.trim().isEmpty?'sample_match':'field_layout_differs')
    :otherMatch?'other_field':'sample_difference';
  return {'requested_id':sample.key,'printed_page':sample.printedPage,'url':sample.url,
-   'reference_field':sample.field,'reference_other_field_empty':true,
+   'reference_field':sample.field,'reference_other_field_empty':sample.otherFieldEmpty,
    'anchors':sample.anchors,'raw_kind':auditPageKind(rawBody,rawFoot),'visible_kind':kind,
    'expected_field_match':expectedMatch,'other_field_match':otherMatch,'status':status};
+}
+/// Import explicitly supplied reference data, never a URL or executable code.
+List<StudioReferenceSample> studioParseReferencePack(String content){
+ if(content.length>2000000)throw const FormatException('حزمة مرجعية كبيرة جدًا');
+ final data=jsonDecode(content);
+ if(data is! Map||data['format']!='shamela-reference-pack-v1'||data['samples'] is! List)throw const FormatException('صيغة الحزمة غير معروفة');
+ final rows=data['samples'] as List;
+ if(rows.isEmpty||rows.length>500)throw const FormatException('الحد من ١ إلى ٥٠٠ عينة');
+ final seen=<String>{},out=<StudioReferenceSample>[];
+ for(final row in rows){
+   if(row is! Map)throw const FormatException('سجل مرجعي غير صالح');
+   final key=row['id'],page=row['printed_page'],field=row['field'],anchors=row['anchors'],other=row['other_field_empty'];
+   if(key is! String||page is! String||page.trim().isEmpty||page.length>80||
+      (field!='body'&&field!='foot')||anchors is! List||anchors.isEmpty||anchors.length>8||
+      (other!=null&&other is! bool))throw const FormatException('حقول العينة غير صالحة');
+   studioPageKey(key);
+   if(!seen.add(key))throw const FormatException('معرف عينة مكرر');
+   final phrases=<String>[];
+   for(final anchor in anchors){
+     if(anchor is! String||anchor.length>500||studioReferenceNormalize(anchor).length<8)throw const FormatException('عبارة مرجعية غير صالحة');
+     phrases.add(anchor);
+   }
+   out.add(StudioReferenceSample(key,page,field as String,List.unmodifiable(phrases),otherFieldEmpty:other as bool?));
+ }
+ return List.unmodifiable(out);
+}
+Map<String,Object?> studioReferencePack(List<StudioReferenceSample> samples)=>{'format':'shamela-reference-pack-v1','samples':[for(final s in samples){'id':s.key,'printed_page':s.printedPage,'field':s.field,'anchors':s.anchors,'other_field_empty':s.otherFieldEmpty}]};
+
+/// Bounded diagnostic handoff: no local text, paths or personal data.
+Map<String,Object?> studioReferenceRequests(List<AuditBookResult> books,{int limit=500}){
+ if(limit<1||limit>500)throw ArgumentError.value(limit);
+ final rows=<Map<String,Object?>>[],seen=<String>{};
+ var candidates=0;
+ for(final b in books){
+   for(final group in [('missing_document',b.missingIds),('duplicate_document',b.duplicateIds),('empty',b.emptyIds),('foot_only',b.footOnlyIds)]){
+     for(final id in group.$2){
+       if(!seen.add(id))continue;
+       candidates++;
+       if(rows.length>=limit)continue;
+       final p=studioPageKey(id);
+       rows.add({'id':id,'book_id':p.book,'page_id':p.page,'reason':group.$1,'url':'https://shamela.ws/book/${p.book}/${p.page}'});
+     }
+   }
+ }
+ return {'format':'shamela-reference-requests-v1','total_candidates':candidates,'truncated':candidates>rows.length,'requests':rows};
 }
 String studioReferenceStatus(Object? value)=>switch(value){
  'sample_match'=>'العينة متوافقة',
@@ -256,6 +310,8 @@ class _IntegrityAudit extends StatefulWidget{
 class _IntegrityAuditState extends State<_IntegrityAudit>{
  final results=<AuditBookResult>[];
  final referenceResults=<Map<String,Object?>>[];
+ List<StudioReferenceSample> referenceSamples=List.of(studioReferenceSamples);
+ String referenceOrigin='builtin_shamela_2026-12-05';
  String referenceStartedAt='',referenceFinishedAt='';
  bool referenceComplete=false;
  final categories=<Object?,int>{};
@@ -366,7 +422,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      worker=StudioLiveReader(exe,args);
      await worker!.warm();
      final aliases=StudioAliasResolver(widget.bookPath);
-     for(final sample in studioReferenceSamples){
+     for(final sample in referenceSamples){
        if(stop||!mounted)break;
        final row=<String,Object?>{'requested_id':sample.key,'url':sample.url,'printed_page':sample.printedPage,'reference_field':sample.field};
        try{
@@ -383,12 +439,38 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
        setState(()=>referenceResults.add(row));
        await Future<void>.delayed(Duration.zero);
      }
-     referenceComplete=!stop&&referenceResults.length==studioReferenceSamples.length;
+     referenceComplete=!stop&&referenceResults.length==referenceSamples.length;
      message=referenceComplete?'انتهت مراجعة العينات؛ المطابقة لا تشمل كامل الصفحات.':'لم يكتمل فحص العينات.';
    }catch(ex){message='تعذر بدء الفحص المرجعي: $ex';}
    finally{worker?.close();worker=null;referenceFinishedAt=DateTime.now().toIso8601String();if(mounted)setState(()=>busy=false);}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v6','reference_audit':{'source':'Shamela connector fixed excerpts','retrieved_date':'2026-12-05','comparison':'normalized excerpt presence and field layout; not full text','started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':studioReferenceSamples.length,'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v7','reference_audit':{'source':referenceOrigin,'retrieved_date':referenceOrigin.startsWith('builtin')?'2026-12-05':null,'comparison':'normalized excerpt presence and field layout; not full text','started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':referenceSamples.length,'reference_books':[for(final id in referenceSamples.map((s)=>studioPageKey(s.key).book).toSet()){'id':id,'catalog_present':widget.catalog.any((b)=>b['book_id']==id)}],'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Future<void> importReferences()async{
+   if(busy||exporting)return;
+   setState(()=>exporting=true);
+   try{
+     final file=await fs.openFile(acceptedTypeGroups:const [fs.XTypeGroup(label:'JSON',extensions:['json'])]);
+     if(file==null||!mounted)return;
+     if(await file.length()>2000000)throw const FormatException('حزمة مرجعية كبيرة جدًا');
+     final samples=studioParseReferencePack(await file.readAsString());
+     if(!mounted)return;
+     setState((){referenceSamples=samples;referenceOrigin='imported_unverified_pack';referenceResults.clear();referenceComplete=false;referenceStartedAt='';referenceFinishedAt='';message='استوردت ${samples.length} عينة؛ لم تُتحقق أصالة الحزمة الخارجية.';});
+   }catch(ex){if(mounted)setState(()=>message='تعذر استيراد الحزمة: $ex');}
+   finally{if(mounted)setState(()=>exporting=false);}
+ }
+ Future<void> exportReferenceData({required bool requests})async{
+   if(busy||exporting)return;
+   setState(()=>exporting=true);
+   try{
+     final data=requests?studioReferenceRequests(results):studioReferencePack(referenceSamples);
+     final target=await fs.getSaveLocation(suggestedName:requests?'Shamela-reference-requests.json':'Shamela-reference-pack.json',acceptedTypeGroups:const [fs.XTypeGroup(label:'JSON',extensions:['json'])]);
+     if(target==null||!mounted)return;
+     final file=File(target.path);await file.create(exclusive:true);
+     await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data),flush:true);
+     if(mounted)setState(()=>message='حُفظ الملف: ${file.path}');
+   }catch(ex){if(mounted)setState(()=>message='تعذر التصدير: $ex');}
+   finally{if(mounted)setState(()=>exporting=false);}
+ }
  Future<void> export()async{
    if(busy||exporting||(results.isEmpty&&referenceResults.isEmpty))return;
    setState(()=>exporting=true);
@@ -416,12 +498,17 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
        FilledButton.icon(onPressed:busy||exporting?null:scan,icon:const Icon(Icons.play_arrow),label:const Text('ابدأ التدقيق')),
        OutlinedButton.icon(onPressed:busy&&!stop?()=>setState(()=>stop=true):null,icon:const Icon(Icons.stop),label:const Text('إيقاف بعد الطلب الحالي')),
        OutlinedButton.icon(onPressed:busy||exporting?null:scanReferences,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص عينات الشاملة المرجعية')),
+       OutlinedButton.icon(onPressed:busy||exporting?null:importReferences,icon:const Icon(Icons.file_upload_outlined),label:const Text('استيراد حزمة مرجعية')),
+       TextButton(onPressed:busy||exporting?null:()=>exportReferenceData(requests:false),child:const Text('تصدير الحزمة')),
+       TextButton(onPressed:busy||exporting||results.isEmpty?null:()=>exportReferenceData(requests:true),child:const Text('تصدير طلبات التحقق')),
+       TextButton(onPressed:busy||exporting||referenceOrigin.startsWith('builtin')?null:()=>setState((){referenceSamples=List.of(studioReferenceSamples);referenceOrigin='builtin_shamela_2026-12-05';referenceResults.clear();referenceComplete=false;referenceStartedAt='';referenceFinishedAt='';}),child:const Text('استعادة العينات الأصلية')),
        OutlinedButton.icon(onPressed:busy||exporting||(results.isEmpty&&referenceResults.isEmpty)?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير JSON')),
      ]),
-     const Padding(padding:EdgeInsets.symmetric(vertical:4),child:Text('الفحص المرجعي يقارن ٣ عينات ثابتة من الشاملة بتاريخ ٥ ديسمبر ٢٠٢٦ بلا إنترنت. لا يعدّل الحقول ولا يثبت تطابق النص الكامل.')),
+     Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text('الفحص المرجعي: ${referenceSamples.length} عينة · ${referenceOrigin.startsWith('builtin')?'من الشاملة بتاريخ ٥ ديسمبر ٢٠٢٦':'حزمة مستوردة غير موثقة تلقائيًا'}. يعمل دون إنترنت ولا يعدّل المصادر.')),
+     if(referenceResults.isNotEmpty)Text('المتوافق: ${referenceResults.where((r)=>r['status']=='sample_match').length} · مواضع تحتاج مراجعة: ${referenceResults.where((r)=>r['status']!='sample_match').length}'),
      if(referenceResults.isNotEmpty)ExpansionTile(
-       title:Text('العينات المرجعية: ${referenceResults.length}/${studioReferenceSamples.length} · المتوافقة: ${referenceResults.where((r)=>r['status']=='sample_match').length}'),
-       children:[for(final r in referenceResults)ListTile(dense:true,title:Text("${r['requested_id']} · ${studioReferenceStatus(r['status'])}"),subtitle:SelectableText("${r['url']}\n${r['error']??r['visible_kind']??r['reference_field']}"),trailing:IconButton(tooltip:'نسخ رابط المرجع',onPressed:()=>Clipboard.setData(ClipboardData(text:str(r['url']))),icon:const Icon(Icons.copy)))],
+       title:Text('العينات المرجعية: ${referenceResults.length}/${referenceSamples.length} · المتوافقة: ${referenceResults.where((r)=>r['status']=='sample_match').length}'),
+       children:[SizedBox(height:240,child:ListView(children:[for(final r in referenceResults)ListTile(dense:true,title:Text("${r['requested_id']} · ${studioReferenceStatus(r['status'])}"),subtitle:SelectableText("${r['url']}\n${r['error']??r['visible_kind']??r['reference_field']}"),trailing:IconButton(tooltip:'نسخ رابط المرجع',onPressed:()=>Clipboard.setData(ClipboardData(text:str(r['url']))),icon:const Icon(Icons.copy)))]))],
      ),
      if(deep)const Padding(padding:EdgeInsets.symmetric(vertical:6),child:Text('الفحص العميق يستمر عند غياب وثيقة أو تكرار معرفها، ويتوقف عند تعطل الاتصال بالمحرك. اترك المعرفات فارغة للفحص الشامل (قد يستغرق وقتًا طويلًا).')),
      if(total>0)LinearProgressIndicator(value:done/total),

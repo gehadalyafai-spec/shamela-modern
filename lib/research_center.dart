@@ -141,6 +141,7 @@ class _StudioResearchCenterState extends State<_StudioResearchCenter>{
    final projectRows=projects.where((p)=>norm('${str(p['name'])} ${str(p['description'])}').contains(q)).toList();
    final inboxRows=inbox.where((item)=>studioSavedMatch(item,_filter,'')).toList();
    return Scaffold(backgroundColor:owner.canvas,appBar:AppBar(title:const Text('مركز الباحث العلمي'),leading:IconButton(tooltip:'إغلاق المركز',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),actions:[
+     IconButton(tooltip:'لوحة الأدلة متعددة العبارات',onPressed:()=>_open(()=>owner.showEvidenceBoard(parent:context)),icon:const Icon(Icons.fact_check_outlined)),
      IconButton(tooltip:'البحث العلمي',onPressed:()=>_open(()=>owner.textSearch()),icon:const Icon(Icons.search)),
      IconButton(tooltip:'النسخة الاحتياطية',onPressed:()=>_open(owner.backupResearch),icon:const Icon(Icons.backup_outlined)),
    ]),body:SafeArea(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

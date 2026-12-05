@@ -28,6 +28,33 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reference packs round trip and reject duplicate or invalid IDs',(){
+    final data=jsonEncode(studioReferencePack(studioReferenceSamples));
+    final parsed=studioParseReferencePack(data);
+    expect(parsed.length,studioReferenceSamples.length);
+    expect(parsed.last.otherFieldEmpty,isNull);
+    expect(parsed.first.url,'https://shamela.ws/book/23606/347');
+    expect(()=>studioParseReferencePack(jsonEncode(studioReferencePack([parsed.first,parsed.first]))),throwsFormatException);
+    expect(()=>studioParseReferencePack('{"format":"unknown"}'),throwsFormatException);
+  });
+  test('reference requests are bounded and contain no local text',(){
+    final book=AuditBookResult(30100,'كتاب',null);
+    for(var i=1;i<=3;i++){book.accept('30100-$i','','نص خاص');}
+    final data=studioReferenceRequests([book],limit:2);
+    expect(data['total_candidates'],3);
+    expect(data['truncated'],isTrue);
+    expect((data['requests'] as List).length,2);
+    expect(jsonEncode(data),isNot(contains('نص خاص')));
+  });
+  test('evidence deduplicates page and field, keeping independent field provenance',(){
+    final rows=[{'id':'10-20','matched_field':'both','body':'متن','foot':'حاشية'}];
+    final hits=studioMergeEvidence({'أول':rows,'ثان':[{'id':'10-20','matched_field':'foot','body':'','foot':'حاشية'}]});
+    expect(hits.length,2);
+    expect(hits.first.field,'foot');
+    expect(hits.first.phrases.length,2);
+    expect(studioEvidencePhrases('عبارة\nعبارة\nأخرى'),['عبارة','أخرى']);
+  });
+
   test('reference samples allow display normalization but never merge fields',(){
     const sample=StudioReferenceSample('23606-347','360','body',['بسم الله الرحمن الرحيم','مدخل الصدق، ومخرج الصدق']);
     const body='<span data-type="title">عنوان</span> ﷽ مَدْخَل الصِّدق، ومَخرج الصِّدق';
