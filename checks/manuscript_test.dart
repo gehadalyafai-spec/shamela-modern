@@ -28,6 +28,18 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('AI browser handoff requires verified evidence and checks imported quotes',(){
+    final e=StudioAiEvidence(id:'4268-57',field:'body',text:'الدين النصيحة حديث عظيم',citation:'مصدر',book:'كتاب',author:'مؤلف',pageMapped:true,terms:['الدين النصيحة']);
+    expect(()=>studioAiWebPrompt('اشرح الحديث',[e]),throwsFormatException);
+    e.exactLocalVerified=true;
+    expect(studioAiWebPrompt('اشرح الحديث',[e]),contains('4268-57:body'));
+    expect(studioAiWebProviders['ChatGPT'],'https://chatgpt.com/');
+    expect(studioAiWebProviders['Claude'],'https://claude.ai/');
+    const json='{"statements":[{"comment":"تعليق","source":"4268-57:body","quote":"الدين النصيحة حديث عظيم"}]}';
+    expect(studioAiValidateDraft(studioAiDecodeWebDraft(json),[e]).length,1);
+    expect(()=>studioAiValidateDraft(studioAiDecodeWebDraft(json.replaceAll('حديث عظيم','حديث صحيح')),[e]),throwsFormatException);
+  });
+
   test('AI excerpt chooses a literal window near a matching phrase',(){
     final text=List.filled(1500,'كلمة').join(' ')+'\nالدِّينُ النَّصيحةُ حديث عظيم\n'+List.filled(500,'كلمة').join(' ');
     final excerpt=studioAiExcerpt(text,['الدين النصيحة'],limit:200);
