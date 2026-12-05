@@ -46,6 +46,8 @@ void main(){
     final project=<String,dynamic>{'name':'بحث'};
     final html=manuscriptHtml(project,blocks,coverDetails:'باحث <اسم>');
     expect(html,contains('break-after:page'));expect(html,contains('&lt;اسم&gt;'));
+    expect(manuscriptHtml(project,blocks,includeCover:true),contains('break-after:page'));
+    expect(readStoredZip(manuscriptDocx(project,blocks,includeCover:true))['word/document.xml'],contains('w:type="page"'));
     final zip=readStoredZip(manuscriptDocx(project,blocks,coverDetails:'باحث <اسم>'));
     expect(zip['word/document.xml'],contains('w:type="page"'));
     expect(zip['word/document.xml'],contains('&lt;اسم&gt;'));

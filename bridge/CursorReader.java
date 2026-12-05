@@ -1,13 +1,23 @@
 import java.nio.file.*;
 import java.util.*;
+import java.util.regex.*;
 
-/** Read-only source-document cursor. No alias expansion. */
+/** Read-only direct index cursor, with optional Lucene phrase slop. */
 public class CursorReader extends FieldSearchReader {
+ static Object nearQuery(String field,String text,int slop)throws Exception {
+  List<String> tokens=new ArrayList<>();Matcher m=Pattern.compile("[\\p{L}\\p{N}]+").matcher(normalize(text));
+  while(m.find()){String t=m.group();tokens.add(t.equals("ابن")?"بن":t);}
+  if(tokens.size()<2||tokens.size()>30||slop<1||slop>20)throw new IllegalArgumentException("Proximity requires 2 to 30 words and slop 1 to 20");
+  Object b=make("search.PhraseQuery$Builder",types());
+  call("search.PhraseQuery$Builder",b,"setSlop",types(int.class),slop);
+  for(String t:tokens)call("search.PhraseQuery$Builder",b,"add",types(c("index.Term")),term(field,t));
+  return call("search.PhraseQuery$Builder",b,"build",types());
+ }
  public static void main(String[] a) throws Exception {
-  if(a.length!=10 || !Set.of("phrase","all","any").contains(a[1]) || !Set.of("body","foot","both").contains(a[6]) || !Set.of("all","books").contains(a[7])) throw new IllegalArgumentException("Invalid cursor arguments");
-  int limit=Integer.parseInt(a[4]); if(limit<1||limit>100)throw new IllegalArgumentException("Invalid page size");
-  boolean bodyEnabled=!a[6].equals("foot"),footEnabled=!a[6].equals("body");
-  Object body=bodyEnabled?textQuery(a[3],a[1]):null,foot=footEnabled?footQuery(a[3],a[1]):null;
+  if(a.length!=11 || !Set.of("phrase","all","any","near").contains(a[1]) || !Set.of("body","foot","both").contains(a[6]) || !Set.of("all","books").contains(a[7])) throw new IllegalArgumentException("Invalid cursor arguments");
+  int limit=Integer.parseInt(a[4]),slop=Integer.parseInt(a[10]); if(limit<1||limit>100)throw new IllegalArgumentException("Invalid page size");
+  boolean bodyEnabled=!a[6].equals("foot"),footEnabled=!a[6].equals("body"),near=a[1].equals("near");
+  Object body=bodyEnabled?(near?nearQuery("body",a[3],slop):textQuery(a[3],a[1])):null,foot=footEnabled?(near?nearQuery("foot",a[3],slop):footQuery(a[3],a[1])):null;
   Object b=make("search.BooleanQuery$Builder",types()); add(b,bodyEnabled&&footEnabled?either(body,foot):bodyEnabled?body:foot,"MUST");
   Set<String> books=new HashSet<>();
   if(a[7].equals("books")){books.addAll(Files.readAllLines(Path.of(a[2])));add(b,scopeFilter(Path.of(a[2])),"FILTER");}

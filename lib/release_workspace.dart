@@ -26,14 +26,14 @@ StudioCursorPage studioDecodeCursorPage(String output,{required String field,req
 }
 
 extension ReleaseWorkspace on _LibraryScreenState{
- Future<StudioCursorPage> cursorResearch({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required String cursor,required String version,required int offset,required StudioSearchCancellation cancellation,bool titles=false})async{
+ Future<StudioCursorPage> cursorResearch({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required String cursor,required String version,required int offset,required StudioSearchCancellation cancellation,bool titles=false,int slop=4})async{
    cancellation.check();
    if(!researchReady||!scopedReady||java==null||jars==null||bridge==null)throw StateError('محرك البحث غير جاهز');
    if(books!=null&&books.isEmpty)throw const FormatException('حدد نطاقًا غير فارغ');
    final temp=await Directory.systemTemp.createTemp('shamela_cursor_');
    Process? process;
    try{
-     for(final helper in [('FieldSearchReader',7929),('CursorReader',7286)]){
+     for(final helper in [('FieldSearchReader',7929),('CursorReader',8661)]){
        final bytes=gzip.decode(base64Decode((await rootBundle.loadString('bridge/${helper.$1}.class.gz.b64')).trim()));
        if(bytes.length!=helper.$2)throw const FormatException('Invalid cursor helper');
        await File('${temp.path}\\${helper.$1}.class').writeAsBytes(bytes,flush:true);
@@ -43,7 +43,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
        final file=File('${temp.path}\\scope.txt');await file.writeAsString((books.toList()..sort()).join('\n'),flush:true);scope=file.path;
      }
      cancellation.check();
-     process=await Process.start(java!,['-Xmx768m','-cp','${temp.path};${bridge!.path};$jars\\*','CursorReader',path(titles?r'database\store\title':r'database\store\page'),mode,scope,term,'$studioCursorPageSize',exclude,field,books==null?'all':'books',cursor,version]);
+     process=await Process.start(java!,['-Xmx768m','-cp','${temp.path};${bridge!.path};$jars\\*','CursorReader',path(titles?r'database\store\title':r'database\store\page'),mode,scope,term,'$studioCursorPageSize',exclude,field,books==null?'all':'books',cursor,version,'$slop']);
      cancellation.attach(process);
      final data=await Future.wait<Object>([process.stdout.transform(utf8.decoder).join(),process.stderr.transform(utf8.decoder).join(),process.exitCode]).timeout(const Duration(seconds:120));
      cancellation.check();if(data[2]!=0)throw StateError(str(data[1]));
@@ -54,7 +54,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
  Future<void> showPagedSearch({BuildContext? parent,String initialTerm='',String initialMode='phrase',String initialField='body',String initialExclude='',Set<int>? initialBooks,bool initialTitles=false})async{
    String term=initialTerm,mode=initialMode,field=initialField,exclude=initialExclude,error='';
    Set<int>? scope=initialBooks==null?null:Set<int>.of(initialBooks);
-   StudioCursorPage? result;int page=-1;bool busy=false,titles=initialTitles;
+   StudioCursorPage? result;int page=-1,slop=4;bool busy=false,titles=initialTitles;
    if(titles)field='body';
    final starts=<String>[''];
    StudioSearchCancellation? active;
@@ -69,7 +69,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
          final version=result?.version??'';
          change((){busy=true;error='';});
          try{
-           final response=await cursorResearch(term:term.trim(),mode:mode,field:field,exclude:exclude.trim(),books:scope,cursor:cursor,version:version,offset:target*studioCursorPageSize,cancellation:token,titles:titles);
+           final response=await cursorResearch(term:term.trim(),mode:mode,field:field,exclude:exclude.trim(),books:scope,cursor:cursor,version:version,offset:target*studioCursorPageSize,cancellation:token,titles:titles,slop:slop);
            if(!ctx.mounted)return;
            if(result!=null&&result!.total!=response.total)throw const FormatException('تغير عدد المطابقات؛ ابدأ بحثًا جديدًا');
            change((){if(target==starts.length)starts.add(cursor);page=target;result=response;});
@@ -85,18 +85,20 @@ extension ReleaseWorkspace on _LibraryScreenState{
            TextFormField(initialValue:term,enabled:!busy,autofocus:true,decoration:const InputDecoration(labelText:'عبارة البحث',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>term=v),onFieldSubmitted:(_)=>run(0)),
            const SizedBox(height:8),
            Wrap(spacing:10,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
-             SegmentedButton<String>(segments:const [ButtonSegment(value:'phrase',label:Text('عبارة')),ButtonSegment(value:'all',label:Text('كل الكلمات')),ButtonSegment(value:'any',label:Text('أي كلمة'))],selected:{mode},onSelectionChanged:busy?null:(v)=>change(()=>mode=v.first)),
+             SegmentedButton<String>(segments:const [ButtonSegment(value:'phrase',label:Text('عبارة')),ButtonSegment(value:'all',label:Text('كل الكلمات')),ButtonSegment(value:'any',label:Text('أي كلمة')),ButtonSegment(value:'near',label:Text('تقارب'))],selected:{mode},onSelectionChanged:busy?null:(v)=>change(()=>mode=v.first)),
+             if(mode=='near')DropdownButton<int>(value:slop,items:[for(final n in [1,2,4,6,10,15,20])DropdownMenuItem(value:n,child:Text('مسافة Lucene $n'))],onChanged:busy?null:(v){if(v!=null)change(()=>slop=v);}),
              FilterChip(label:const Text('عناوين الأبواب'),selected:titles,onSelected:busy?null:(v)=>change((){titles=v;if(v)field='body';})),
              if(!titles)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{field},onSelectionChanged:busy?null:(v)=>change(()=>field=v.first)),
              OutlinedButton.icon(onPressed:busy?null:()async{final picked=await chooseSearchScope(ctx,scope??<int>{});if(ctx.mounted&&picked!=null)change(()=>scope=picked);},icon:const Icon(Icons.library_books_outlined),label:Text(scope==null?'كل المكتبة':'${scope!.length} كتاب')),
              TextButton(onPressed:busy?null:()=>change(()=>scope=null),child:const Text('كل المكتبة')),
              FilledButton.icon(onPressed:busy||term.trim().isEmpty?null:()=>run(0),icon:const Icon(Icons.search),label:const Text('بحث')),
            ]),
+           if(mode=='near')const Text('التقارب هو مسافة مواقع Lucene (Phrase slop)، وليس عدد الكلمات الفاصلة دائمًا؛ قد يسمح بتبديل ترتيب الكلمات.'),
            const SizedBox(height:8),
            TextFormField(initialValue:exclude,enabled:!busy,decoration:const InputDecoration(labelText:'استبعاد كلمات (اختياري)'),onChanged:(v)=>exclude=v),
          ]else...[
            Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
-             Text('$term • ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)} • ${scope==null?'كل المكتبة':'${scope!.length} كتاب'}',style:const TextStyle(fontWeight:FontWeight.bold)),
+             Text('$term${mode=='near'?' • تقارب $slop':''} • ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)} • ${scope==null?'كل المكتبة':'${scope!.length} كتاب'}',style:const TextStyle(fontWeight:FontWeight.bold)),
              OutlinedButton.icon(onPressed:busy?null:()=>change((){result=null;page=-1;starts..clear()..add('');error='';}),icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
              IconButton(tooltip:'الصفحة السابقة',onPressed:busy||page<=0?null:()=>run(page-1),icon:const Icon(Icons.chevron_right)),
              Text('${page+1} / ${current.total==0?1:(current.total+studioCursorPageSize-1)~/studioCursorPageSize}'),

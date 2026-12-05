@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Session-only bounded undo/redo. No persistent schema changes.
 class StudioDraftHistory{
- StudioDraftHistory({this.capacity=24,this.budget=2*1024*1024});
+ StudioDraftHistory({this.capacity=24,this.budget=2*1024*1024}):assert(capacity>0),assert(budget>0);
  final int capacity,budget;
  final _undo=<String>[],_redo=<String>[];
  bool get canUndo=>_undo.isNotEmpty;
@@ -87,10 +87,10 @@ String manuscriptPlain(Map<String,dynamic> project,List<Map<String,dynamic>> blo
   if(refs.isNotEmpty){out.writeln('المواضع والمراجع');for(var i=0;i<refs.length;i++){out.writeln('[${i+1}] ${refs[i]}');}}
   return out.toString();
 }
-String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false,String coverDetails=''}){
+String manuscriptHtml(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false,String coverDetails='',bool includeCover=false}){
   String e(Object? value)=>const HtmlEscape().convert(str(value));
   final refs=manuscriptReferences(blocks);
-  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2,h3,h4{color:#234b40}nav a{color:#234b40;text-decoration:none}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @page{size:A4;margin:18mm} @media print{body{margin:0;max-width:none;padding:0}h2,h3,h4{break-after:avoid}blockquote{break-inside:avoid}}</style></head><body>${coverDetails.trim().isEmpty?'<h1>${e(project['name'])}</h1>':'<section style="text-align:center;padding:90px 0;break-after:page"><h1>${e(project['name'])}</h1><p>${e(coverDetails.trim())}</p></section>'}');
+  final out=StringBuffer('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(project['name'])}</title><style>body{font-family:Arial,sans-serif;font-size:17px;line-height:1.9;color:#202c25;max-width:800px;margin:40px auto;padding:24px}h1,h2,h3,h4{color:#234b40}nav a{color:#234b40;text-decoration:none}h1{text-align:center}p,blockquote{white-space:pre-wrap}blockquote{margin:16px 0;padding:12px 20px;border-right:3px solid #326b54;background:#f5f6f1}cite{font-size:13px;font-style:normal} @page{size:A4;margin:18mm} @media print{body{margin:0;max-width:none;padding:0}h2,h3,h4{break-after:avoid}blockquote{break-inside:avoid}}</style></head><body>${!includeCover&&coverDetails.trim().isEmpty?'<h1>${e(project['name'])}</h1>':'<section style="text-align:center;padding:90px 0;break-after:page"><h1>${e(project['name'])}</h1><p>${e(coverDetails.trim())}</p></section>'}');
   final outline=manuscriptOutline(blocks);
   final sections={for(final s in outline)s.index:s};
   if(includeOutline&&outline.isNotEmpty){
@@ -135,12 +135,12 @@ String manuscriptFootnotes(List<Map<String,dynamic>> blocks){
  return '$out</w:footnotes>';
 }
 
-Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false,bool footnotes=false,String coverDetails=''}){
+Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false,bool footnotes=false,String coverDetails='',bool includeCover=false}){
   var footnoteId=0;
   final refs=manuscriptReferences(blocks);
   final xml=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>');
   xml.write(docParagraph(str(project['name']),heading:true));
-  if(coverDetails.trim().isNotEmpty){for(final line in LineSplitter.split(coverDetails.trim())){xml.write(docParagraph(line));}xml.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');}
+  if(includeCover||coverDetails.trim().isNotEmpty){for(final line in LineSplitter.split(coverDetails.trim())){xml.write(docParagraph(line));}xml.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');}
   final outline=manuscriptOutline(blocks);
   final sections={for(final s in outline)s.index:s};
   if(includeOutline&&outline.isNotEmpty){
@@ -308,7 +308,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
         final dest=File(location.path);
         if(!dest.path.toLowerCase().endsWith('.$type'))throw const FormatException('امتداد الملف غير مطابق');
         if(await dest.exists())throw StateError('الملف موجود، اختر اسمًا جديدًا');
-        final data=type=='pdf'?await studioRenderManuscriptPdf(manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,coverDetails:cover?coverDetails:'')):type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,footnotes:footnotes,coverDetails:cover?coverDetails:''):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,coverDetails:cover?coverDetails:''):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
+        final data=type=='pdf'?await studioRenderManuscriptPdf(manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,coverDetails:cover?coverDetails:'',includeCover:cover)):type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,footnotes:footnotes,coverDetails:cover?coverDetails:'',includeCover:cover):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,coverDetails:cover?coverDetails:'',includeCover:cover):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
         await dest.create(exclusive:true);await dest.writeAsBytes(data,flush:true);
         if(ctx.mounted)Navigator.pop(d);notify('تم تصدير البحث: ${dest.path}');
       }catch(e){if(ctx.mounted)change(()=>error=str(e));}
