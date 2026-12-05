@@ -28,6 +28,19 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('known religious ligatures expand optionally while exact source offsets survive',(){
+    const source='قبل \uFDFF ثم \uFDFA ثم \uFDFD \uE001 بعد';
+    final display=studioReadingDisplay(source,expandHonorifics:true);
+    expect(display,'قبل عز وجل ثم صلى الله عليه وسلم ثم $studioFullBasmala \uE001 بعد');
+    final begin=display.indexOf('عز وجل'),finish=display.indexOf(' وسلم')+5;
+    expect(studioOriginalDisplaySelection(source,TextSelection(baseOffset:begin,extentOffset:finish),expandHonorifics:true),'\uFDFF ثم \uFDFA');
+    expect(studioOriginalDisplaySelection(source,TextSelection(baseOffset:0,extentOffset:display.length),expandHonorifics:true),source);
+    expect(studioReadingDisplay('\uFDFB \uFDFE \uFDFF'),'\uFDFB \uFDFE \uFDFF');
+    expect(studioReadingDisplay('\uFDFB \uFDFE \uFDFF',expandHonorifics:true),'جل جلاله سبحانه وتعالى عز وجل');
+    expect(StudioReaderAppearance.fromJson({}).expandHonorifics,isTrue);
+    expect(StudioReaderAppearance.fromJson(const StudioReaderAppearance(expandHonorifics:false).toJson()).expandHonorifics,isFalse);
+  });
+
   test('snapshot inspection rejects non-profile database and preserves counts',()async{
     final dir=await Directory.systemTemp.createTemp('studio-inspect-profile');
     try{

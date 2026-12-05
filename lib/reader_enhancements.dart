@@ -2,15 +2,15 @@ part of 'main.dart';
 
 const studioReaderThemes=['follow','cream','white','sepia','night','contrast','heritageReader'];
 class StudioReaderAppearance{
- const StudioReaderAppearance({this.theme='follow',this.margin=36,this.justified=false});
+ const StudioReaderAppearance({this.theme='follow',this.margin=36,this.justified=false,this.expandHonorifics=true});
  final String theme;
  final double margin;
- final bool justified;
+ final bool justified,expandHonorifics;
  factory StudioReaderAppearance.fromJson(Object? raw){
    final map=raw is Map?raw:const <String,Object?>{},value=raw is Map?raw['margin']:null;
-   return StudioReaderAppearance(theme:studioReaderThemes.contains(map['theme'])?str(map['theme']):'follow',margin:value is num&&value.isFinite?value.clamp(12,64).toDouble():36,justified:map['justified']==true);
+   return StudioReaderAppearance(theme:studioReaderThemes.contains(map['theme'])?str(map['theme']):'follow',margin:value is num&&value.isFinite?value.clamp(12,64).toDouble():36,justified:map['justified']==true,expandHonorifics:map['expandHonorifics']!=false);
  }
- Map<String,Object?> toJson()=>{'theme':theme,'margin':margin,'justified':justified};
+ Map<String,Object?> toJson()=>{'theme':theme,'margin':margin,'justified':justified,'expandHonorifics':expandHonorifics};
  TextAlign get align=>justified?TextAlign.justify:TextAlign.start;
 }
 typedef StudioReadingColors=({Color paper,Color ink,Color muted,Color line,Color heading});
@@ -137,28 +137,33 @@ Future<StudioParsedFields> studioParseFieldsAsync(String body,String foot)async{
 typedef StudioTextRange=({int start,int end});
 const studioBasmalaGlyph='\uFDFD';
 const studioSalawatGlyph='\uFDFA';
-final studioReadingSymbols=RegExp('[\uFDFD\uFDFA]');
+final studioReadingSymbols=RegExp('[\uFDFD\uFDFA\uFDFB\uFDFE\uFDFF]');
 const studioFullBasmala='بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
-// Only the standardized Unicode Basmala ligature is expanded for display.
-// No PUA glyph, ordinary word, or unidentified legacy code is substituted.
-String studioReadingDisplay(String text)=>text.replaceAll(studioBasmalaGlyph,studioFullBasmala);
-String studioOriginalDisplaySelection(String source,TextSelection selection){
+// Unicode 15.1 named religious ligatures only. No PUA guesses or insertion.
+const studioHonorifics={
+ '\uFDFA':'صلى الله عليه وسلم',
+ '\uFDFB':'جل جلاله',
+ '\uFDFE':'سبحانه وتعالى',
+ '\uFDFF':'عز وجل',
+};
+String studioDisplaySymbol(String symbol,{bool expandHonorifics=false})=>symbol==studioBasmalaGlyph?studioFullBasmala:expandHonorifics?(studioHonorifics[symbol]??symbol):symbol;
+String studioReadingDisplay(String text,{bool expandHonorifics=false})=>text.replaceAllMapped(studioReadingSymbols,(m)=>studioDisplaySymbol(m.group(0)!,expandHonorifics:expandHonorifics));
+String studioOriginalDisplaySelection(String source,TextSelection selection,{bool expandHonorifics=false}){
  if(!selection.isValid||selection.isCollapsed||selection.start<0)return '';
- if(!source.contains(studioBasmalaGlyph))return studioSelectedText(source,selection);
- final display=studioReadingDisplay(source);
+ if(!studioReadingSymbols.hasMatch(source))return studioSelectedText(source,selection);
+ final display=studioReadingDisplay(source,expandHonorifics:expandHonorifics);
  if(selection.end>display.length)return '';
  int originalOffset(int offset,{required bool end}){
    int original=0,shown=0;
-   while(true){
-     final found=source.indexOf(studioBasmalaGlyph,original);
-     if(found<0)return original+offset-shown;
-     final prefix=found-original;
+   for(final match in studioReadingSymbols.allMatches(source)){
+     final prefix=match.start-original;
      if(offset<=shown+prefix)return original+offset-shown;
-     shown+=prefix;original=found;
-     final after=shown+studioFullBasmala.length;
+     shown+=prefix;original=match.start;
+     final after=shown+studioDisplaySymbol(match.group(0)!,expandHonorifics:expandHonorifics).length;
      if(offset<after)return end?original+1:original;
      shown=after;original++;
    }
+   return original+offset-shown;
  }
  return source.substring(originalOffset(selection.start,end:false),originalOffset(selection.end,end:true));
 }
@@ -289,7 +294,7 @@ extension ReaderEnhancements on _LibraryScreenState{
  Future<void> showReaderAppearance()async{
    String theme=readerAppearance.theme;
    double margin=readerAppearance.margin,fontSize=size,leading=spacing;
-   bool justified=readerAppearance.justified,wide=readerFillWidth;
+   bool justified=readerAppearance.justified,wide=readerFillWidth,expandHonorifics=readerAppearance.expandHonorifics;
    final apply=await showDialog<bool>(context:studioContext,builder:(d)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final colors=studioReadingColors(theme,readerDefaultColors);
      return AlertDialog(title:const Text('مظهر القراءة'),content:SizedBox(width:720,height:520,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -298,20 +303,22 @@ extension ReaderEnhancements on _LibraryScreenState{
        Container(decoration:BoxDecoration(color:colors.paper,border:Border.all(color:colors.line),borderRadius:BorderRadius.circular(10)),padding:EdgeInsets.all(margin.clamp(12,40).toDouble()),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          Text('معاينة التنسيق',style:TextStyle(color:colors.heading,fontFamily:readerFont,fontSize:fontSize+2,fontWeight:FontWeight.bold)),
          Text('القراءة المتأنية تعين على فهم المعاني، وتدوين الفوائد ييسّر الرجوع إليها.',textAlign:justified?TextAlign.justify:TextAlign.start,style:TextStyle(color:colors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:fontSize,height:leading)),
+         Text(studioReadingDisplay('$studioBasmalaGlyph\n$studioSalawatGlyph · \uFDFF',expandHonorifics:expandHonorifics),style:TextStyle(color:colors.heading,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:fontSize,height:leading)),
          Text('نص تجريبي للمعاينة فقط',style:TextStyle(color:colors.muted,fontSize:12)),
        ])),
        Text('حجم الخط: ${fontSize.round()}'),Slider(value:fontSize,min:16,max:44,onChanged:(v)=>change(()=>fontSize=v)),
        Text('تباعد السطور: ${leading.toStringAsFixed(2)}'),Slider(value:leading,min:1.4,max:2.4,onChanged:(v)=>change(()=>leading=v)),
        Text('الهامش المطلوب: ${margin.round()}'),Slider(value:margin,min:12,max:64,onChanged:(v)=>change(()=>margin=v)),
        SwitchListTile(title:const Text('محاذاة على الجانبين'),subtitle:const Text('تغيير العرض فقط؛ يبقى النص كما هو'),value:justified,onChanged:(v)=>change(()=>justified=v)),
+       SwitchListTile(title:const Text('عرض صيغ الصلاة والسلام والتعظيم كاملة'),subtitle:const Text('للرموز المعيارية المعروفة فقط؛ يُحفظ الرمز الأصلي عند الاقتباس'),value:expandHonorifics,onChanged:(v)=>change(()=>expandHonorifics=v)),
        SwitchListTile(title:const Text('ملء عرض منطقة القراءة'),value:wide,onChanged:(v)=>change(()=>wide=v)),
      ]))),actions:[
-       TextButton(onPressed:()=>change((){theme='follow';margin=36;justified=false;fontSize=24;leading=1.85;wide=false;}),child:const Text('الافتراضي')),
+       TextButton(onPressed:()=>change((){theme='follow';margin=36;justified=false;fontSize=24;leading=1.85;wide=false;expandHonorifics=true;}),child:const Text('الافتراضي')),
        TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),
        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حفظ المظهر')),
      ]);
    })));
-   if(apply==true&&mounted)readerSetting((){readerAppearance=StudioReaderAppearance(theme:theme,margin:margin,justified:justified);size=fontSize;spacing=leading;readerFillWidth=wide;});
+   if(apply==true&&mounted)readerSetting((){readerAppearance=StudioReaderAppearance(theme:theme,margin:margin,justified:justified,expandHonorifics:expandHonorifics);size=fontSize;spacing=leading;readerFillWidth=wide;});
  }
  Widget studioFocusTools(){
    final available=!loading&&currentPageId!=null&&body.isNotEmpty;
@@ -369,9 +376,7 @@ extension ReaderEnhancements on _LibraryScreenState{
        if(match.start>from)spans.add(marked(segment.substring(from,match.start),term,segmentStyle));
        final symbol=match.group(0)!;
        final appearance=segmentStyle.copyWith(color:heritage?red:documentColors.heading,fontWeight:FontWeight.w600);
-       // The diagnostic confirms these two standard symbols. Only the
-       // Basmala is expanded; salawat keeps the original single codepoint.
-       spans.add(marked(symbol==studioBasmalaGlyph?studioFullBasmala:symbol,term,appearance));
+       spans.add(marked(studioDisplaySymbol(symbol,expandHonorifics:readerAppearance.expandHonorifics),term,appearance));
        from=match.end;
      }
      if(from<segment.length)spans.add(marked(segment.substring(from),term,segmentStyle));

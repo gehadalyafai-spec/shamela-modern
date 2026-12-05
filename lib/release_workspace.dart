@@ -635,7 +635,7 @@ const studioReleaseChecks=[
 ];
 extension StudioReleaseReadiness on _LibraryScreenState{
  Future<void> showReleaseReadiness()async{
-   final actions=<({String name,VoidCallback run,IconData icon})>[
+   final actions=<({String name,Future<void> Function() run,IconData icon})>[
      (name:'تكامل محرك المكتبة',run:showEngineAcceptance,icon:Icons.fact_check_outlined),
      (name:'سلامة المكتبة',run:showIntegrityAudit,icon:Icons.library_books_outlined),
      (name:'سلاسة الواجهة',run:showFrameDiagnostics,icon:Icons.speed),
@@ -644,7 +644,7 @@ extension StudioReleaseReadiness on _LibraryScreenState{
      (name:'النسخ الاحتياطي الكامل',run:backupFullProfile,icon:Icons.backup_outlined),
    ];
    final done=<int>{};
-   final selected=await showDialog<int>(context:studioContext,builder:(d)=>StatefulBuilder(builder:(ctx,change)=>Dialog.fullscreen(child:Scaffold(
+   await showDialog<void>(context:studioContext,builder:(d)=>StatefulBuilder(builder:(ctx,change)=>Dialog.fullscreen(child:Scaffold(
      appBar:AppBar(title:const Text('Shamela Studio · مركز الاعتماد النهائي'),leading:IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))),
      body:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1050),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        Text('0.99.9 — مرشح للاعتماد',style:Theme.of(ctx).textTheme.headlineMedium),
@@ -654,9 +654,8 @@ extension StudioReleaseReadiness on _LibraryScreenState{
        Text('${done.length} من ${studioReleaseChecks.length} عناصر راجعتها يدويًا'),
        for(var i=0;i<studioReleaseChecks.length;i++)CheckboxListTile(value:done.contains(i),onChanged:(v)=>change((){if(v==true){done.add(i);}else{done.remove(i);}}),title:Text(studioReleaseChecks[i].title),subtitle:Text(studioReleaseChecks[i].detail),controlAffinity:ListTileControlAffinity.leading),
        const Divider(),Text('أدوات التحقق المحلية',style:Theme.of(ctx).textTheme.titleLarge),
-       const SizedBox(height:10),Wrap(spacing:10,runSpacing:10,children:[for(var i=0;i<actions.length;i++)OutlinedButton.icon(onPressed:()=>Navigator.pop(d,i),icon:Icon(actions[i].icon),label:Text(actions[i].name))]),
+       const SizedBox(height:10),Wrap(spacing:10,runSpacing:10,children:[for(var i=0;i<actions.length;i++)OutlinedButton.icon(onPressed:actions[i].run,icon:Icon(actions[i].icon),label:Text(actions[i].name))]),
        const SizedBox(height:16),OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:['Shamela Studio 0.99.9 — مراجعة يدوية','وضع التشغيل: $studioBuildMode',for(var i=0;i<studioReleaseChecks.length;i++)'${done.contains(i)?'تمت المراجعة':'لم تُراجع'} | ${studioReleaseChecks[i].title}','لا يمثل التقرير نجاح الاختبارات تلقائيًا.'].join('\n'))),icon:const Icon(Icons.copy),label:const Text('نسخ قائمة المراجعة')),
      ]))))))));
-   if(selected!=null&&mounted)actions[selected].run();
  }
 }

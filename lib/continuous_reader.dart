@@ -271,7 +271,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    final sourceBook=int.tryParse(resolved.split('-').first)??_book;
    final imagePanel=studioHasPageImages(images)||caption||page?.text.isEmpty==true?StudioContinuousImages(illustrations:images,library:root,bookDirectory:File(owner.bookFile(sourceBook)).parent.path,caption:caption||page?.text.isEmpty==true,onInspect:widget.embedded?()=>owner.inspectContinuousPosition(index):null):null;
    return _StudioContinuousCard(key:ValueKey('$_generation-$index'),index:index,row:row,reference:ref,page:page,error:entry.error,retrying:_retrying.contains(index),
-     paper:colors.paper,line:colors.line,accent:colors.heading,muted:colors.muted,align:owner.readerAppearance.align,active:index==_active,margin:owner.readerAppearance.margin,
+     paper:colors.paper,line:colors.line,accent:colors.heading,muted:colors.muted,align:owner.readerAppearance.align,active:index==_active,margin:owner.readerAppearance.margin,expandHonorifics:owner.readerAppearance.expandHonorifics,
      alias:owner.studioAliasNote(widget.book,row),imagePanel:imagePanel,
      textSpan:page==null?null:owner.formattedPageText(page.text,page.footOnly?null:cached,_term,style),
      onRetry:()=>_retry(index),onFoot:()=>_foot(index),
@@ -280,12 +280,12 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  }
 }
 class _StudioContinuousCard extends StatefulWidget{
- const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.align,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave,required this.active,required this.margin,this.imagePanel});
+ const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.align,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave,required this.active,required this.margin,required this.expandHonorifics,this.imagePanel});
  final int index;
  final Map<String,Object?> row;
  final String reference,error,alias;
  final StudioDisplayPage? page;
- final bool retrying,active;
+ final bool retrying,active,expandHonorifics;
  final double margin;
  final Color paper,line,accent,muted;
  final TextAlign align;
@@ -299,7 +299,7 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
  String _selection='';
  @override void didUpdateWidget(covariant _StudioContinuousCard oldWidget){
    super.didUpdateWidget(oldWidget);
-   if(oldWidget.page!=widget.page)_selection='';
+   if(oldWidget.page!=widget.page||oldWidget.expandHonorifics!=widget.expandHonorifics)_selection='';
  }
  Future<void> _copy(String text)async{
    await Clipboard.setData(ClipboardData(text:'$text\n\n${widget.page?.footOnly==true?'$studioFootLabel\n':''}${widget.reference}'));
@@ -319,7 +319,7 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
        if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:8),child:Text(page.text.isEmpty?'لا يوجد متن نصي؛ توجد مراجع صور من الوثيقة الأصلية.':'نص من حقل foot — ليس متنًا موثقًا',style:TextStyle(color:w.muted,fontSize:12))),
        if(page.text.isNotEmpty)SelectableText.rich(w.textSpan!,textAlign:w.align,onSelectionChanged:(selection,_){
          final text=page.text;
-         final selected=studioOriginalDisplaySelection(text,selection);
+         final selected=studioOriginalDisplaySelection(text,selection,expandHonorifics:w.expandHonorifics);
          if(selected!=_selection)setState(()=>_selection=selected);
        }),
        if(_selection.isNotEmpty)Wrap(spacing:8,children:[
