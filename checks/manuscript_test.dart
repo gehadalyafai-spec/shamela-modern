@@ -28,6 +28,22 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reader joins punctuation directly following a heading but preserves explicit breaks',(){
+    final page=parseReaderPage('<span data-type="title">هل يصح أم لا</span>؟<p>الجواب</p>');
+    expect(page.text,'هل يصح أم لا؟\nالجواب');
+    expect(page.text.substring(page.headings.single.start,page.headings.single.end),'هل يصح أم لا؟');
+    expect(parseReaderPage('<h2>عنوان</h2><p>؟</p>').text,'عنوان\n؟');
+    expect(parseReaderPage('<h2>عنوان</h2><br>؟').text,'عنوان\n\n؟');
+  });
+  test('reader profile defaults to integrated mode and roundtrips explicit alternatives',(){
+    final prefs=StudioPreferences.fromJson({'continuous':false,'outlineRail':false});
+    expect(prefs.continuous,isFalse);expect(prefs.outlineRail,isFalse);
+    expect(StudioPreferences.fromJson(prefs.toJson()).continuous,isFalse);
+    expect(StudioPreferences.fromJson({}).continuous,isTrue);
+    expect(studioPrintedPageLabel({'id':10,'page':14,'part':null}),'ص 14');
+    expect(studioPrintedPageLabel({'id':10,'page':null}),'الموضع 10');
+  });
+
   test('image evidence retains raw markup and distinguishes caption-only content',(){
     expect(studioImageEvidenceField('foot','<p>صورة اللوحة الأولى من المخطوط</p>'),contains('0 مرجع صورة'));
     expect(studioImageEvidenceField('body','<img src="images/a.png">'),contains('src: images/a.png'));

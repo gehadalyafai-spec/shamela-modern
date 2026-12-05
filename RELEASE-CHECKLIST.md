@@ -14,3 +14,5 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 - [ ] Final visual QA, performance benchmarks, tested Windows package, licensing/distribution review, independent trustworthy signing/update mechanism before public 1.0 release. Global linked alias pagination and curated scientific datasets remain future work. Local hashes are not signatures.
 
 - [ ] 0.99.2: 154 authored tests. Check gallery and sidebar at various sizes; book 297 printed pages 3, 7, 8; distinguish caption-only from explicit local image reference; no redundant retry and correct provenance. Validate actual image storage before claiming complete support.
+
+- [ ] 0.99.3: main continuous reader, single-page toggle, current position/tab/footnotes sync, outline rail and library toggle, slider release, tab switching, focus, narrow layouts, heritage/modern presets. Book 297 printed page 14 heading punctuation; inspect raw markup if still split. Images/foot-only compare with single-page reader. No new dependencies. 156 authored tests before further checks.

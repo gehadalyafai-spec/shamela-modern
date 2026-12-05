@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-const studioReaderThemes=['follow','cream','white','sepia','night','contrast'];
+const studioReaderThemes=['follow','cream','white','sepia','night','contrast','heritageReader'];
 class StudioReaderAppearance{
  const StudioReaderAppearance({this.theme='follow',this.margin=36,this.justified=false});
  final String theme;
@@ -15,6 +15,7 @@ class StudioReaderAppearance{
 }
 typedef StudioReadingColors=({Color paper,Color ink,Color muted,Color line,Color heading});
 StudioReadingColors studioReadingColors(String theme,StudioReadingColors fallback)=>switch(theme){
+ 'heritageReader'=>(paper:const Color(0xffeee9d5),ink:const Color(0xff211b15),muted:const Color(0xff75674e),line:const Color(0xffcfc3a5),heading:const Color(0xff8b211b)),
  'cream'=>(paper:const Color(0xfffaf5e8),ink:const Color(0xff302d26),muted:const Color(0xff675e50),line:const Color(0xffd6cbb6),heading:const Color(0xff315e49)),
  'white'=>(paper:Colors.white,ink:const Color(0xff222222),muted:const Color(0xff595959),line:const Color(0xffd6d6d6),heading:const Color(0xff245643)),
  'sepia'=>(paper:const Color(0xffead9bc),ink:const Color(0xff392d20),muted:const Color(0xff67513b),line:const Color(0xffc6ae8b),heading:const Color(0xff69491e)),
@@ -22,7 +23,7 @@ StudioReadingColors studioReadingColors(String theme,StudioReadingColors fallbac
  'contrast'=>(paper:const Color(0xff101010),ink:Colors.white,muted:const Color(0xffdddddd),line:const Color(0xff777777),heading:const Color(0xffffe19a)),
  _=>fallback,
 };
-String studioReaderThemeLabel(String theme)=>switch(theme){'cream'=>'ورق كريمي','white'=>'أبيض نقي','sepia'=>'ورق معتّق','night'=>'ليل هادئ','contrast'=>'تباين مرتفع',_=>'حسب مظهر البرنامج'};
+String studioReaderThemeLabel(String theme)=>switch(theme){'heritageReader'=>'القراءة التراثية','cream'=>'ورق كريمي','white'=>'أبيض نقي','sepia'=>'ورق معتّق','night'=>'ليل هادئ','contrast'=>'تباين مرتفع',_=>'حسب مظهر البرنامج'};
 int? studioOrdinalIndex(String input,int count){
  final digits=arabicDigits(input);
  if(!RegExp(r'^[0-9]+$').hasMatch(digits))return null;
@@ -128,12 +129,29 @@ ReaderPage parseReaderPage(String source){
  final fragment=html.parseFragment(source),out=StringBuffer();
  final headings=<({int start,int end})>[];
  final images=<StudioImageRef>[];int imageChars=0;
- bool atLineStart=true;
+ bool atLineStart=true,syntheticHeadingBreak=false;
  void append(String value){
    if(value.isEmpty)return;
+   // Only remove the line break inserted by our heading conversion, never
+   // a source <br> or a block boundary in a subsequent paragraph.
+   if(syntheticHeadingBreak){
+     syntheticHeadingBreak=false;
+     final punctuation=RegExp(r'^[ \t]*[؟?!،؛:…]+').firstMatch(value);
+     if(punctuation!=null&&headings.isNotEmpty&&atLineStart){
+       final prior=out.toString();
+       if(prior.endsWith('\n')&&headings.last.end==prior.length-1){
+         out.clear();out.write(prior.substring(0,prior.length-1));atLineStart=false;
+         final prefix=punctuation.group(0)!;out.write(prefix);
+         final heading=headings.removeLast();headings.add((start:heading.start,end:out.length));
+         final rest=value.substring(prefix.length);
+         if(rest.isNotEmpty){out.write('\n');out.write(rest);atLineStart=rest.endsWith('\n');}
+         return;
+       }
+     }
+   }
    out.write(value);atLineStart=value.endsWith('\n');
  }
- void boundary(){if(out.isNotEmpty&&!atLineStart)append('\n');}
+ void boundary(){syntheticHeadingBreak=false;if(out.isNotEmpty&&!atLineStart)append('\n');}
  const blocks={'p','div','section','article','blockquote','li','ul','ol','h1','h2','h3','h4','h5','h6','tr','pre'};
  const headingTags={'h1','h2','h3','h4','h5','h6'};
  void visit(dom.Node node){
@@ -155,7 +173,7 @@ ReaderPage parseReaderPage(String source){
      for(final child in node.nodes){visit(child);}
      if(isHeading&&out.length>start)headings.add((start:start,end:out.length));
      if(tag=='td'||tag=='th')append(' ');
-     if(block)boundary();
+     if(block){final inserted=!atLineStart&&out.isNotEmpty;boundary();if(isHeading&&inserted)syntheticHeadingBreak=true;}
      return;
    }
    for(final child in node.nodes){visit(child);}
@@ -223,6 +241,7 @@ extension ReaderEnhancements on _LibraryScreenState{
  Widget studioFocusTools(){
    final available=!loading&&currentPageId!=null&&body.isNotEmpty;
    return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:3),child:Wrap(spacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
+     IconButton(tooltip:readerContinuous?'صفحة مفردة':'قراءة متصلة',onPressed:()=>setting(()=>readerContinuous=!readerContinuous),icon:Icon(readerContinuous?Icons.view_agenda_outlined:Icons.article_outlined)),
      IconButton(tooltip:'مظهر القراءة',onPressed:showReaderAppearance,icon:const Icon(Icons.tune)),
      IconButton(tooltip:'الفهرس',onPressed:loading||pages.isEmpty?null:showToc,icon:const Icon(Icons.list_alt)),
      IconButton(tooltip:'الحواشي',onPressed:currentPageId==null||loading?null:showFootnotes,icon:const Icon(Icons.notes_outlined)),
@@ -256,7 +275,7 @@ extension ReaderEnhancements on _LibraryScreenState{
  }
 
  TextSpan formattedReaderText(){
-   final style=TextStyle(fontSize:size,height:spacing,color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks);
+   final style=TextStyle(fontSize:size,height:spacing,color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontWeight:readerAppearance.theme=='heritageReader'?FontWeight.w600:FontWeight.normal);
    final text=body.isEmpty?'لا يوجد نص معروض في هذه الصفحة.':body;
    final cached=pageCache['$bookId-$currentPageId'];
    return formattedPageText(text,cached,highlight,style);
