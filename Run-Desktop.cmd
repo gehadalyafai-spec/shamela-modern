@@ -126,6 +126,11 @@ if errorlevel 1 goto failed
 cd desktop
 call flutter pub get
 if errorlevel 1 goto failed
+rem MSVC PDB writes can collide in native Flutter plugins (C1041).
+rem Scope compiler options to this script and its child processes via setlocal.
+set "_CL_=%_CL_% /FS"
+rem Optional diagnostic mode for persistent native parallel-build contention.
+if "%SHAMELA_SERIAL_BUILD%"=="1" set "CMAKE_BUILD_PARALLEL_LEVEL=1"
 if "%SHAMELA_RELEASE%"=="1" goto release
 if "%SHAMELA_CHECK_ONLY%"=="1" goto checks
 if "%SHAMELA_OPTIMIZED%"=="1" (
