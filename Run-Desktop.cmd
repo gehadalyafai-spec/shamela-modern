@@ -126,11 +126,11 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.90.0-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.99.0-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
-xcopy "%SHAMELA_BUILD_DIR%\*" "%SHAMELA_DIST%\" /E /I /Y /Q >nul
+xcopy "%SHAMELA_BUILD_DIR%\*" "%SHAMELA_DIST%\" /E /I /Y /Q /H >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Launch-Studio.cmd" "%SHAMELA_DIST%\Launch-Studio.cmd" >nul
 if errorlevel 1 goto failed
@@ -138,7 +138,15 @@ copy /Y "%~dp0PORTABLE-README.txt" "%SHAMELA_DIST%\PORTABLE-README.txt" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Install-Studio.cmd" "%SHAMELA_DIST%\Install-Studio.cmd" >nul
 if errorlevel 1 goto failed
-> "%SHAMELA_DIST%\release-version.txt" echo 0.90.0
+copy /Y "%~dp0Release-Integrity.ps1" "%SHAMELA_DIST%\Release-Integrity.ps1" >nul
+if errorlevel 1 goto failed
+copy /Y "%~dp0Verify-Release.cmd" "%SHAMELA_DIST%\Verify-Release.cmd" >nul
+if errorlevel 1 goto failed
+> "%SHAMELA_DIST%\release-version.txt" echo 0.99.0
+if errorlevel 1 goto failed
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Release-Integrity.ps1" -Mode Create -Root "%SHAMELA_DIST%"
+if errorlevel 1 goto failed
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Release-Integrity.ps1" -Mode Verify -Root "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
 echo Portable release built in "%SHAMELA_DIST%"
 echo Keep all DLLs and the data folder next to the EXE. Original books are not included.
