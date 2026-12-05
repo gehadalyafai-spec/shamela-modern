@@ -64,7 +64,6 @@ const studioAcceptanceStageNames=[
  'سلامة مساعدات Java','بحث المتون المباشر','الانتقال إلى صفحة نتائج ثانية','إعادة فتح صفحة النتائج الأولى',
  'نطاق كتاب واحد','قراءة عينة من نتائج البحث','فهرس عناوين الأبواب','بحث التقارب داخل Lucene',
 ];
-const studioAcceptanceBaselineMs=[42,4210,2694,1464,1422,108,2553,1549];
 
 extension ReleaseWorkspace on _LibraryScreenState{
  Future<StudioCursorPage> cursorResearch({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required String cursor,required String version,required int offset,required StudioSearchCancellation cancellation,bool titles=false,int slop=4})async{
@@ -319,13 +318,14 @@ extension StudioAcceptance on _LibraryScreenState{
    String term='الحمد لله',report='',runningLabel='';bool busy=false,showRaw=false;
    int passed=0,failed=0,skipped=0;
    final entries=<StudioAcceptanceEntry>[];
+   List<StudioAcceptanceEntry> baseline=[];String lastQuery='',baselineQuery='';
    StudioSearchCancellation? active;
    try{await showDialog<void>(context:studioContext,barrierDismissible:false,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      Future<void> run()async{
        if(busy||term.trim().isEmpty)return;
        final input=term.trim(),token=StudioSearchCancellation();active=token;
        final log=StringBuffer('Shamela Studio — فحص التكامل المحلي\nعبارة: $input\nمجلد المكتبة: $root\n');
-       change((){busy=true;passed=0;failed=0;skipped=0;entries.clear();runningLabel='';report=log.toString();});
+       change((){if(entries.length==studioAcceptanceStageNames.length){baseline=List.of(entries);baselineQuery=lastQuery;}lastQuery=input;busy=true;passed=0;failed=0;skipped=0;entries.clear();runningLabel='';report=log.toString();});
        void emit(String label,String status,String detail,int ms){
          log.writeln('$status | $label | $ms ms | $detail');
          if(ctx.mounted)change((){entries.add((label:label,status:status,detail:detail,ms:ms));if(status=='نجح'){passed++;}else if(status=='فشل'){failed++;}else{skipped++;}report=log.toString();});
@@ -428,7 +428,7 @@ extension StudioAcceptance on _LibraryScreenState{
        ])),
        const SizedBox(height:24),
        Text('نتائج مراحل الفحص',style:TextStyle(color:ink,fontSize:22,fontWeight:FontWeight.bold)),
-       const SizedBox(height:4),Text('مرجع المقارنة: تقرير المستخدم بتاريخ 5 ديسمبر 2026، عبارة «الحمد لله». اختلاف الجهاز أو العبارة أو ذاكرة النظام يؤثر في الأزمنة.',style:TextStyle(color:muted,fontSize:12)),
+       const SizedBox(height:4),Text('تظهر مقارنة زمنية عند تكرار الفحص بالعبارة نفسها خلال هذه الجلسة. لا تمثل الأزمنة معيار سرعة ثابتًا.',style:TextStyle(color:muted,fontSize:12)),
        const SizedBox(height:10),
        for(var i=0;i<studioAcceptanceStageNames.length;i++)Builder(builder:(_){
          final entry=i<entries.length?entries[i]:null;
@@ -442,7 +442,7 @@ extension StudioAcceptance on _LibraryScreenState{
              if(entry!=null)...[
                SelectableText(entry.detail,style:TextStyle(color:ink,fontSize:14,height:1.5)),
                const SizedBox(height:8),LinearProgressIndicator(value:entry.ms/maxMs,color:color,backgroundColor:line,minHeight:4),
-               const SizedBox(height:5),Text('${entry.ms} ms · المرجع: ${studioAcceptanceBaselineMs[i]} ms',style:TextStyle(color:muted,fontSize:12)),
+               const SizedBox(height:5),Text('${entry.ms} ms${baselineQuery==lastQuery&&i<baseline.length&&baseline[i].status=='نجح'&&entry.status=='نجح'?' · الفحص السابق: ${baseline[i].ms} ms':''}',style:TextStyle(color:muted,fontSize:12)),
              ]else Text(running?'يجري التنفيذ...':'لم يُنفذ بعد',style:TextStyle(color:muted)),
            ])),const SizedBox(width:8),Text(entry?.status??(running?'جارٍ':'—'),style:TextStyle(color:color,fontWeight:FontWeight.w700)),
          ]));
