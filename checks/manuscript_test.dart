@@ -28,6 +28,18 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('OAuth invalid grant permits one fresh authorization with issued registration only',(){
+    final rejected=StudioConnectHttpError('استبدال رمز التفويض',400,'{"error":"invalid_grant","code":"SECRET"}');
+    expect(studioConnectRetryGrant(rejected,0),isTrue);
+    expect(studioConnectRetryGrant(rejected,1),isFalse);
+    expect(studioConnectRetryGrant(StudioConnectHttpError('تحميل نماذج الحساب',400,'{"error":"invalid_grant"}'),0),isFalse);
+    expect(studioConnectRetryGrant(StudioConnectHttpError('استبدال رمز التفويض',403,'{"error":"subscription_sharing_user_not_eligible"}'),0),isFalse);
+    expect(rejected.toString(),isNot(contains('SECRET')));
+    expect(studioConnectIssuedClient('dynamic_agent_client'),isNull);
+    expect(studioConnectIssuedClient('oaiapp_test'),'oaiapp_test');
+    expect(studioConnectIssuedClient('invalid client'),isNull);
+  });
+
   test('ChatGPT connection errors show stage and safe code, not raw credentials',(){
     final message=studioConnectError('استبدال رمز التفويض',400,'{"error":"invalid_grant","access_token":"SECRET_TOKEN"}',requestId:'req_123');
     expect(message,contains('HTTP 400'));

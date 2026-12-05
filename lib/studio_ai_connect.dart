@@ -56,7 +56,7 @@ void studioConnectValidateClaims(Map<String,dynamic> claims,String client,String
 }
 // Only stable, short machine codes are surfaced. Never expose an OAuth
 // callback URI, raw token response, credentials, or arbitrary error text.
-String studioConnectError(String stage,int status,String body,{String? requestId}){
+String studioConnectErrorCode(String body){
  String code='';
  try{
    final raw=jsonDecode(body);
@@ -66,6 +66,10 @@ String studioConnectError(String stage,int status,String body,{String? requestId
      if(value is String&&RegExp(r'^[a-zA-Z0-9_.-]{1,100}$').hasMatch(value))code=value;
    }
  }catch(_){}
+ return code;
+}
+String studioConnectError(String stage,int status,String body,{String? requestId}){
+ final code=studioConnectErrorCode(body);
  final advice=switch(code){
    'invalid_grant'=>'انتهى رمز التفويض أو لم يعد صالحًا. ابدأ تفويضًا جديدًا.',
    'invalid_client'=>'التسجيل السابق غير صالح. اختر ربط حساب آخر / تسجيل جديد.',
@@ -77,6 +81,15 @@ String studioConnectError(String stage,int status,String body,{String? requestId
  return '$stage — HTTP $status${code.isEmpty?'':' · $code'}\n$advice${safeId.isEmpty?'':'\nمعرف الطلب: $safeId'}';
 }
 bool studioConnectSameAccount(String? registered,String verified)=>registered==null||registered==verified;
+class StudioConnectHttpError implements Exception{
+ StudioConnectHttpError(this.stage,this.status,String body,{String? requestId}):code=studioConnectErrorCode(body),message=studioConnectError(stage,status,body,requestId:requestId);
+ final String stage,code,message;
+ final int status;
+ @override String toString()=>message;
+}
+bool studioConnectRetryGrant(Object error,int attempt)=>attempt==0&&error is StudioConnectHttpError&&error.stage=='استبدال رمز التفويض'&&error.code=='invalid_grant';
+const _studioPendingRegistrationKey='shamela.ai.connect.pending-registration.v1';
+String? studioConnectIssuedClient(String? value)=>value!=null&&value!='dynamic_agent_client'&&RegExp(r'^[A-Za-z0-9_-]{1,200}$').hasMatch(value)?value:null;
 class StudioConnectClient{
  HttpClient? _http;
  HttpServer? _listener;
@@ -119,7 +132,7 @@ class StudioConnectClient{
        await for(final chunk in res){if(data.length+chunk.length>4*1024*1024)throw const FormatException('استجابة كبيرة');data.add(chunk);}
        if(cancelled)throw const StudioSearchCancelled();
        final text=utf8.decode(data.takeBytes(),allowMalformed:true);
-       if(res.statusCode!=200)throw StateError(studioConnectError(stage,res.statusCode,text,requestId:res.headers.value('x-request-id')));
+       if(res.statusCode!=200)throw StudioConnectHttpError(stage,res.statusCode,text,requestId:res.headers.value('x-request-id'));
        return text.trim().isEmpty?<String,dynamic>{}:_studioConnectJson(text);
      }
      return await read().timeout(const Duration(seconds:45));
@@ -137,10 +150,34 @@ class StudioConnectClient{
    final raw=await _studioStorage.read(key:'shamela.ai.connect.registration.v1');
    return raw==null?null:_studioConnectJson(raw);
  }
- Future<void> signIn({bool newAccount=false})async{
+ Future<Map<String,dynamic>?> _pendingRegistration()async{
+   final raw=await _studioStorage.read(key:_studioPendingRegistrationKey);
+   if(raw==null)return null;
+   final value=_studioConnectJson(raw);
+   return studioConnectIssuedClient(value['client_id'] is String?value['client_id'] as String:null)==null?null:value;
+ }
+ Future<void> signIn({bool newAccount=false,void Function(String)? onStage})async{
    resetCancel();
-   final host=await _host(),previous=newAccount?null:await _registration();
-   final savedClient=previous?['client_id'] as String?;
+   final host=await _host();
+   if(newAccount)await _studioStorage.delete(key:_studioPendingRegistrationKey);
+   Map<String,dynamic>? previous=newAccount?null:await _pendingRegistration()??await _registration();
+   for(var attempt=0;attempt<2;attempt++){
+     if(cancelled)throw const StudioSearchCancelled();
+     try{
+       onStage?.call(attempt==0?'أكمل تسجيل الدخول في المتصفح':'أعد الموافقة في المتصفح؛ تم الاحتفاظ بمعرف التسجيل');
+       await _authorize(host,previous,onStage:onStage);
+       return;
+     }catch(e){
+       if(cancelled||!studioConnectRetryGrant(e,attempt))rethrow;
+       // A fresh code, state, nonce, PKCE verifier and listener; never
+       // replay the rejected code or register another dynamic client.
+       previous=await _pendingRegistration();
+       if(previous==null)rethrow;
+     }
+   }
+ }
+ Future<void> _authorize(String host,Map<String,dynamic>? previous,{void Function(String)? onStage})async{
+   final savedClient=studioConnectIssuedClient(previous?['client_id'] as String?);
    final state=studioConnectRandom(),nonce=studioConnectRandom(),verifier=studioConnectRandom(48);
    final listener=await HttpServer.bind(InternetAddress.loopbackIPv4,0,shared:false);
    _listener=listener;
@@ -157,13 +194,13 @@ class StudioConnectClient{
      final callback=Completer<Map<String,String>>();
      listener.listen((req)async{
        final q=req.uri.queryParameters;
-       final valid=req.method=='GET'&&req.uri.path=='/auth/callback'&&q['state']==state;
+       final valid=req.method=='GET'&&req.uri.path=='/auth/callback'&&q['state']==state&&!callback.isCompleted;
        req.response.headers.set('Cache-Control','no-store');
        req.response.headers.contentType=ContentType('text','plain',charset:'utf-8');
        req.response.statusCode=valid?200:400;
-       req.response.write(valid?'Return to Shamela Studio to complete authorization.':'Invalid callback.');
-       await req.response.close();
+       req.response.write(valid?'Authorization received. Return to Shamela Studio to check whether sign-in succeeded.':'Invalid or already received callback.');
        if(valid&&!callback.isCompleted)callback.complete(Map.of(q));
+       await req.response.close();
      },onError:(Object e){if(!callback.isCompleted)callback.completeError(StateError('تعذر استقبال التفويض'));},onDone:(){if(!callback.isCompleted)callback.completeError(StateError('أغلق اتصال التفويض'));});
      // Attach error handling before opening the browser.
      final waiting=callback.future.timeout(const Duration(minutes:3));
@@ -172,8 +209,13 @@ class StudioConnectClient{
      final q=await waiting;
      if(cancelled)throw const StudioSearchCancelled();
      if(q.containsKey('error'))throw StateError(studioConnectError('التفويض في المتصفح',400,jsonEncode({'error':q['error']})));
-     final code=q['code'],client=q['client_id']??savedClient;
-     if(code==null||code.isEmpty||client==null||client=='dynamic_agent_client'||!RegExp(r'^[A-Za-z0-9_-]{1,200}$').hasMatch(client)||(savedClient!=null&&savedClient!=client))throw const FormatException('تفويض غير مكتمل');
+     final code=q['code'],client=studioConnectIssuedClient(q['client_id']??savedClient);
+     if(code==null||code.isEmpty||client==null||(savedClient!=null&&savedClient!=client))throw const FormatException('تفويض غير مكتمل');
+     // Save the issued ID before exchanging the one-time code. This is
+     // only a pending registration, not an authenticated account.
+     await _studioStorage.write(key:_studioPendingRegistrationKey,value:jsonEncode({'client_id':client,if(previous?['subject'] is String)'subject':previous!['subject'],if(previous?['email'] is String)'email':previous!['email']}));
+     if(cancelled)throw const StudioSearchCancelled();
+     onStage?.call('استبدال رمز التفويض والتحقق من الحساب');
      final result=await _json(Uri.parse('$_studioAuth/api/accounts/oauth/token'),stage:'استبدال رمز التفويض',form:{'grant_type':'authorization_code','client_id':client,'code':code,'code_verifier':verifier,'redirect_uri':redirect,'resource':_studioResource});
      final scope=str(result['scope']).split(RegExp(r'\s+')).toSet(),token=result['access_token'],id=result['id_token'],expires=result['expires_in'];
      if(!scope.contains(_studioPlanScope)||token is! String||token.isEmpty||id is! String||expires is! num||expires<=60||str(result['token_type']).toLowerCase()!='bearer')throw StateError('لم يمنح الحساب صلاحية استخدام خطة ChatGPT');
@@ -182,10 +224,13 @@ class StudioConnectClient{
      if(!studioConnectSameAccount(previous?['subject'] as String?,claims['sub'] as String))throw StateError('الحساب مختلف عن التسجيل السابق. اختر ربط حساب آخر / تسجيل جديد.');
      if(cancelled)throw const StudioSearchCancelled();
      final record=<String,dynamic>{'client_id':client,'subject':claims['sub'],'email':claims['email']??'حساب ChatGPT','access_token':token,'refresh_token':result['refresh_token'],'expires_at':DateTime.now().millisecondsSinceEpoch+(expires*1000).toInt()};
+     onStage?.call('تحميل النماذج المتاحة للحساب');
      final catalog=await _catalog(token);
+     if(cancelled)throw const StudioSearchCancelled();
      await _studioStorage.write(key:'shamela.ai.connect.registration.v1',value:jsonEncode({'client_id':client,'subject':claims['sub'],'email':claims['email']}));
      if(cancelled)throw const StudioSearchCancelled();
      _record=record;models=catalog;
+     await _studioStorage.delete(key:_studioPendingRegistrationKey);
    }finally{await listener.close(force:true);if(identical(_listener,listener))_listener=null;}
  }
  Future<List<({String slug,String name})>> _catalog(String token)async{
@@ -212,6 +257,7 @@ class StudioConnectClient{
      if(subject is String&&subject.isNotEmpty)await _studioStorage.delete(key:studioChatConsentKey(subject));
    }finally{
      await _studioStorage.delete(key:'shamela.ai.connect.registration.v1');
+     await _studioStorage.delete(key:_studioPendingRegistrationKey);
    }
  }
  Future<String> infer(String model,String prompt,void Function(String) progress)async{

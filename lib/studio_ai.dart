@@ -320,7 +320,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  }
  Future<void> signIn({bool newAccount=false})=>accountAction(()async{
    final before=connect.consentKey;
-   await connect.signIn(newAccount:newAccount);
+   await connect.signIn(newAccount:newAccount,onStage:(message){if(mounted&&!cancelled)setState(()=>noticeText=message);});
    if(mounted&&!cancelled){
      setState((){
        model=connect.models.first.slug;noticeText='';
@@ -655,7 +655,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    final needsConsent=connect.usable&&!consented&&!consentLoading;
    final isCatalog=library&&studioChatCatalogQuestion(composer.text);
    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:960),child:Padding(padding:const EdgeInsets.fromLTRB(28,9,28,16),child:Column(mainAxisSize:MainAxisSize.min,children:[
-     if(noticeText.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:SelectableText(noticeText,style:TextStyle(color:c.error))),
+     if(noticeText.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:SelectableText(noticeText,style:TextStyle(color:busy?c.onSurfaceVariant:c.error))),
      if(needsConsent&&!isCatalog)Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(12)),child:Row(children:[
        Icon(Icons.privacy_tip_outlined,size:20,color:c.primary),const SizedBox(width:10),Expanded(child:Text('تفعيل مرة واحدة: يُرسل السؤال والسياق والمقتطفات وإحصاءات الفهرس إلى OpenAI. قد يستخدم التخطيط طلبًا إضافيًا من حصتك. أوقف الرصيد الإضافي لتجنب التكلفة. يمكنك إلغاء الموافقة من قائمة الحساب.',style:TextStyle(fontSize:12,height:1.6,color:c.onSurfaceVariant))),
      ])),
