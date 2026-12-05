@@ -664,7 +664,7 @@ extension StudioDesign on _LibraryScreenState{
      if(selected)PositionedDirectional(start:0,top:8,bottom:8,child:Container(width:3,decoration:BoxDecoration(color:accent,borderRadius:BorderRadius.circular(3)))),
      Padding(padding:EdgeInsets.symmetric(horizontal:compact?0:10),child:Row(mainAxisAlignment:compact?MainAxisAlignment.center:MainAxisAlignment.start,children:[
        Icon(icon,size:20,color:!enabled?muted.withAlpha(120):selected?accent:muted),
-       if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13*menuAppearance.scale,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:enabled?ink:muted))),if(detail!=null)Text(detail,style:TextStyle(fontSize:10*menuAppearance.scale,color:muted))],
+       if(!compact)...[const SizedBox(width:10),Expanded(child:Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13*menuAppearance.scale,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:enabled?ink:muted))),if(detail!=null)...[const SizedBox(width:5),Text(detail,style:TextStyle(fontSize:11*menuAppearance.scale,color:muted))]],
      ])),
    ]))))));
  }
@@ -690,6 +690,8 @@ extension StudioDesign on _LibraryScreenState{
        const StudioMark(),
        if(!compact)...[const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('الشاملة',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:ink)),Text('SHAMELA STUDIO',style:TextStyle(fontSize:9,letterSpacing:1.4,color:muted))]))],
      ])),
+     if(!compact)Padding(padding:const EdgeInsets.fromLTRB(8,0,8,8),child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[IconButton(tooltip:'الرئيسية',onPressed:ready?goHome:null,icon:Icon(Icons.home_outlined,color:accent)),IconButton(tooltip:'استكشاف المكتبة',onPressed:ready?()=>browseCollection(null):null,icon:Icon(Icons.library_books_outlined,color:accent)),IconButton(tooltip:'البحث العلمي',onPressed:ready?()=>textSearch():null,icon:Icon(Icons.manage_search,color:accent))])),
+     Divider(height:1,color:line),
      Expanded(child:ListView(padding:EdgeInsets.symmetric(horizontal:compact?5:9),children:[
        if(!compact)Padding(padding:const EdgeInsets.all(9),child:Text('مساحة العمل',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
        for(final item in main.take(6))studioNav(item.label,item.icon,ready?item.run:null,selected:item.chosen,compact:compact),
@@ -839,15 +841,10 @@ extension StudioDesign on _LibraryScreenState{
    final id=book['book_id'] as int,files=pdfFiles(book);
    return SingleChildScrollView(padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Text('معاينة المصدر',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:accent)),
-     const SizedBox(height:14),Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-       SizedBox(width:92,height:128,child:coverArt(book)),
-       const SizedBox(width:16),
-       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-         Text(str(book['book_name']),style:TextStyle(fontSize:25,fontWeight:FontWeight.bold,color:ink,height:1.35)),
-         const SizedBox(height:7),Text(str(book['author_name']),style:TextStyle(fontSize:14,color:muted)),
-         const SizedBox(height:5),Text(studioCategoryOf(book),style:TextStyle(fontSize:12,color:accent)),
-       ])),
-     ]),
+     const SizedBox(height:14),Center(child:InkWell(onTap:()=>showCover(book),child:SizedBox(width:112,height:154,child:coverArt(book)))),
+     const SizedBox(height:14),SelectableText(str(book['book_name']),textAlign:TextAlign.center,style:TextStyle(fontSize:21*menuAppearance.scale,fontWeight:FontWeight.bold,color:ink,height:1.45)),
+     const SizedBox(height:7),Text(str(book['author_name']),textAlign:TextAlign.center,style:TextStyle(fontSize:14,color:muted,height:1.5)),
+     const SizedBox(height:5),Text(studioCategoryOf(book),textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:accent)),
      const SizedBox(height:18),Wrap(spacing:8,runSpacing:8,children:[
        FilledButton.icon(onPressed:()=>openBook(book),icon:const Icon(Icons.book_outlined,size:18),label:const Text('فتح القارئ')),
        OutlinedButton.icon(onPressed:()=>studioFavorite(book),icon:Icon(favorites.contains(id)?Icons.star:Icons.star_border,size:18),label:const Text('المفضلة')),
@@ -909,7 +906,7 @@ extension StudioDesign on _LibraryScreenState{
  Widget studioPageProblem(){
    final missing=studioMissingBody(error),exactProblem=studioExactPageProblem(error);
    final book=selected;
-   if(missing&&alternatePageText.isNotEmpty&&book!=null&&pages.isNotEmpty)return studioAlternatePage(book);
+   if(missing&&alternatePageText.trim().isNotEmpty&&book!=null&&pages.isNotEmpty)return studioAlternatePage(book);
    return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Icon(missing?Icons.article_outlined:Icons.error_outline,size:44,color:muted),const SizedBox(height:12),
      Text(exactProblem=='missing'?'هذا الموضع غير موجود في فهرس النصوص':exactProblem=='duplicate'?'توجد وثائق متعددة لهذا الموضع':missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
@@ -927,21 +924,18 @@ extension StudioDesign on _LibraryScreenState{
  }
  Widget studioAlternatePage(Map<String,Object?> book){
    final ref=citation(book,pages[pos]),key='$bookId-$currentPageId';
-   return SingleChildScrollView(key:ValueKey('alternate-$key'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,padding:EdgeInsets.all(readerFillWidth?18:24),decoration:BoxDecoration(color:readerPaper,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   return SingleChildScrollView(key:ValueKey('alternate-$key'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,padding:EdgeInsets.all(readerFillWidth?18:24),decoration:BoxDecoration(color:documentColors.paper,border:Border.all(color:documentColors.line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Text(ref,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:12),
-     Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:active,border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       Row(children:[Icon(Icons.info_outline,color:accent,size:20),const SizedBox(width:8),Expanded(child:Text('المحتوى المخزن في حقل الحواشي (foot)',style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:15)))]),
-       const SizedBox(height:7),Text('حقل المتن غير موجود في هذا الموضع. نعرض هنا النص المتاح من الوثيقة المرتبطة بهذا الموضع، دون اعتباره متن الكتاب أو دمجه معه. قارن بالنسخة الأصلية للتحقق من دلالته.',style:TextStyle(color:ink,fontSize:12,height:1.6)),
-     ])),
+     Row(children:[Icon(Icons.info_outline,color:accent,size:18),const SizedBox(width:8),Expanded(child:Text('نص متاح من حقل الحواشي (foot) — لا يوجد متن نصي قابل للاقتباس',style:TextStyle(color:muted,fontSize:13,height:1.5)))]),
      const SizedBox(height:20),
-     SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:TextAlign.start),
-     const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key · الحقل: foot',style:TextStyle(color:muted,fontSize:12)),
+     SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:readerAppearance.align),
+     const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key · الحقل: foot',textDirection:TextDirection.ltr,textAlign:TextAlign.right,style:TextStyle(color:muted,fontSize:12)),
      const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[
        OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'[المحتوى المخزن في حقل foot؛ المتن غير متاح]\n$alternatePageText\n\n$ref\nمعرف الموضع: $key')),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ مع بيان الحقل')),
        OutlinedButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:17),label:const Text('فحص الموضع')),
        OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:17),label:const Text('النسخة المصورة')),
      ]),
-     ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12))]),
+     ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12)),TextButton.icon(onPressed:()=>loadPage(pos),icon:const Icon(Icons.refresh),label:const Text('إعادة فحص الموضع'))]),
    ])))));
  }
  Widget studioReaderTools(){

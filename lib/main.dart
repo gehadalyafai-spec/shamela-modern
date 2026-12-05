@@ -369,7 +369,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         alternate=await readStoredFoot(id);
       }catch(ex){alternateError='$ex';}
     }
-    if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});persist();}
+    if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;if(alternate.trim().isNotEmpty){positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;}});scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
  @override void dispose(){if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
@@ -480,12 +480,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
        ]);
      })),
      if(book!=null)...[
-       if(error.isNotEmpty&&!loading)TextButton.icon(onPressed:()=>pages.isEmpty||readerRequestedPage!=null?openBook(book,targetPage:readerRequestedPage):loadPage(pos),icon:const Icon(Icons.refresh),label:const Text('إعادة محاولة القراءة')),
+       if(error.isNotEmpty&&!loading&&alternatePageText.trim().isEmpty)TextButton.icon(onPressed:()=>pages.isEmpty||readerRequestedPage!=null?openBook(book,targetPage:readerRequestedPage):loadPage(pos),icon:const Icon(Icons.refresh),label:const Text('إعادة محاولة القراءة')),
        Divider(color:line,height:1),
        Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:7),child:Row(children:[
          TextButton.icon(onPressed:!loading&&pos>0?()=>loadPage(pos-1):null,icon:const Icon(Icons.chevron_right),label:const Text('السابق')),
          Expanded(child:Column(mainAxisSize:MainAxisSize.min,children:[
-           TextButton(onPressed:pages.isEmpty||loading?null:jump,child:Text(page==null?'—':'${pos+1} / ${pages.length}  ·  ${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:ink))),
+           TextButton(onPressed:pages.isEmpty||loading?null:jump,child:Text(page==null?'—':'الموضع ${pos+1} من ${pages.length}  ·  ${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',textAlign:TextAlign.center,style:TextStyle(fontSize:13,color:ink))),
            if(pages.isNotEmpty&&readerRequestedPage==null)LinearProgressIndicator(value:(pos+1)/pages.length,minHeight:3,color:accent,backgroundColor:line,borderRadius:BorderRadius.circular(3)),
          ])),
          TextButton.icon(onPressed:!loading&&pos+1<pages.length?()=>loadPage(pos+1):null,icon:const Icon(Icons.chevron_left),label:const Text('التالي')),
