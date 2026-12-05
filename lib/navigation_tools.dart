@@ -124,6 +124,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
+     if(readingActive)(label:'تشخيص شجرة الفهرس',hint:'روابط العناوين الأصلية والأب والعمق',icon:Icons.account_tree_outlined,run:showOutlineEvidence),
      if(readingActive)(label:'تشخيص البسملة وتنسيق الصفحة',hint:'Unicode والترميز الخام للمتن والحواشي',icon:Icons.text_fields,run:showPageTypography),
      (label:'قياس سلاسة الواجهة',hint:'إطارات البناء والرسم أثناء القراءة',icon:Icons.speed,run:showFrameDiagnostics),
      (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.7')),

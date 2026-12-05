@@ -359,3 +359,5 @@ The launcher now checks the expected runtime files before starting. Installer ch
 
 ## 0.99.7 — hierarchical book outline
 - Exact stored parent IDs reconstructed as a depth-first forest in source sibling order, with missing parents and cycles surfaced as roots rather than inferred relationships. Default compact one-line rows, folder icons, printed page labels, full title tooltip. Fold noncurrent branches and reveal active ancestry, follow reading position, manual expand/collapse and search all headings. No title or page mapping invented, no Quran-specific heuristics. Two new authored tests (170 total); actual Tafsir al-Qayyim parent metadata and Windows UI still need verification.
+
+- Added local outline evidence command: raw parent IDs, effective forest parents, printed pages and labels (bounded 1000 entries), to identify books whose stored hierarchy differs from original app. No original database writes.

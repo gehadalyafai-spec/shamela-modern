@@ -1175,7 +1175,8 @@ class _StudioOutlineState extends State<_StudioOutline>{
    if(_all==null||!identical(_sourceRows,widget.rows)||!identical(_sourcePages,widget.pages)){
      _sourceRows=widget.rows;_sourcePages=widget.pages;_all=studioOutlineEntries(widget.rows,widget.pages,labels);_visible=null;
    }
-   final all=_all!,current=widget.pages.indexWhere((p)=>p['id']==widget.current);
+   final all=_all!;
+   final current=widget.pages.indexWhere((p)=>p['id']==widget.current);
    final activeIds=studioActiveOutlineIds(all,current);
    final path=studioOutlineActivePath(all,activeIds);
    final collapsed=studioOutlineCollapsed(all,activeIds,follow:follow,opened:opened,closed:closed);
@@ -1220,7 +1221,7 @@ class _StudioOutlineState extends State<_StudioOutline>{
          Expanded(child:Tooltip(message:'${r.label}\n${ix==null?'الموضع غير موجود محليًا':'ص $page'}',child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:theme.textTheme.bodyMedium?.copyWith(fontWeight:selected||r.expandable?FontWeight.w600:FontWeight.normal,color:selected||ancestor?color.primary:null)))),
          if(ix!=null&&page.isNotEmpty)...[const SizedBox(width:4),Text(page,style:theme.textTheme.bodySmall)],
          if(ix==null)Icon(Icons.link_off,size:14,color:color.onSurfaceVariant),
-       ]))))));
+       ])))));
      })),
    ]);
  });
@@ -1361,5 +1362,33 @@ extension StudioReadingShell on _LibraryScreenState{
      if(!value.footOnly&&value.text.isNotEmpty)rememberReading();
    });
    scheduleReadingPersist();
+ }
+}
+
+extension StudioOutlineEvidence on _LibraryScreenState{
+ Future<void> showOutlineEvidence()async{
+   final id=bookId;
+   if(id==null||loading){notice('افتح كتابًا أولًا');return;}
+   final rows=List<Map<String,Object?>>.of(tocRows),pageList=List<Map<String,Object?>>.of(pages);
+   final future=()async{
+     final labels=<int,String>{},result=await loadStudioOutline(id);
+     for(final hit in (result['rows'] as List? ?? [])){
+       final key=str(hit['id']).split('-');
+       if(key.length!=2||int.tryParse(key.first)!=id)continue;
+       final titleId=int.tryParse(key.last);if(titleId!=null)labels[titleId]=readableText(str(hit['body']));
+     }
+     final forest=studioOutlineEntries(rows,pageList,labels);
+     final original={for(final row in rows)row['id']:row['parent']};
+     final out=StringBuffer('Shamela Studio — تشخيص شجرة الفهرس\nالكتاب: $id\nعناوين SQLite: ${rows.length} · عناوين Lucene المسترجعة: ${labels.length}\nالجذور: ${forest.where((r)=>r.parent==null).length} · الفروع القابلة للتوسيع: ${forest.where((r)=>r.expandable).length}\nالمواضع غير المرتبطة: ${forest.where((r)=>r.index==null).length}\nمعرف العنوان | الأب في المصدر | الأب المعروض | العمق | الصفحة المطبوعة | العنوان\n');
+     for(final r in forest.take(1000)){
+       out.writeln('${r.id} | ${original[r.id]??'—'} | ${r.parent??'—'} | ${r.depth} | ${r.index==null?'—':pageList[r.index!]['page']??'—'} | ${studioBoundedEvidence(r.label.replaceAll(RegExp(r'\s+'),' '),250)}');
+     }
+     if(forest.length>1000)out.writeln('اقتصر التقرير على أول 1000 عنوان من ${forest.length}.');
+     return out.toString();
+   }();
+   await showDialog<void>(context:studioContext,builder:(dialog)=>FutureBuilder<String>(future:future,builder:(ctx,snap)=>AlertDialog(title:const Text('تشخيص شجرة الفهرس'),content:SizedBox(width:820,height:530,child:snap.hasData?SingleChildScrollView(child:SelectableText(snap.data!,textDirection:TextDirection.ltr)):snap.hasError?SelectableText(str(snap.error)):const Center(child:CircularProgressIndicator())),actions:[
+     TextButton(onPressed:snap.hasData?()=>Clipboard.setData(ClipboardData(text:snap.data!)):null,child:const Text('نسخ التقرير')),
+     TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+   ])));
  }
 }
