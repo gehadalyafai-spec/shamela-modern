@@ -169,6 +169,7 @@ class StudioChatTurn{
 class StudioChatConversation{
  StudioChatConversation():created=DateTime.now();
  final DateTime created;
+ String? accountKey;
  final turns=<StudioChatTurn>[];
  String get title=>turns.isEmpty?'محادثة جديدة':studioAiBound(turns.first.question,65);
 }
@@ -317,12 +318,31 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    catch(e){if(mounted&&!cancelled)setState(()=>noticeText='$e');}
    finally{if(mounted)setState(()=>busy=false);}
  }
- Future<void> signIn()=>accountAction(()async{
-   await connect.signIn();
-   if(mounted&&!cancelled){setState(()=>model=connect.models.first.slug);await loadConsent();}
+ Future<void> signIn({bool newAccount=false})=>accountAction(()async{
+   final before=connect.consentKey;
+   await connect.signIn(newAccount:newAccount);
+   if(mounted&&!cancelled){
+     setState((){
+       model=connect.models.first.slug;noticeText='';
+       final key=connect.consentKey;
+       if((before!=null&&before!=key)||(conversation.accountKey!=null&&conversation.accountKey!=key)){
+         conversation=StudioChatConversation();conversations.insert(0,conversation);
+       }
+     });
+     await loadConsent();
+     if(mounted)focus.requestFocus();
+   }
  });
  Future<void> disconnect()=>accountAction(()async{
-   try{await connect.disconnect();}finally{if(mounted)setState((){model=null;consented=false;});}
+   try{await connect.disconnect();}
+   finally{
+     if(mounted)setState((){
+       model=null;consented=false;consentLoading=false;
+       // Keep previous chats on this device, but do not send their context
+       // to a different account. Preserve the unsent composer text.
+       conversation=StudioChatConversation();conversations.insert(0,conversation);
+     });
+   }
  });
  void stop(){
    cancelled=true;token?.cancel();connect.cancel();
@@ -407,11 +427,13 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    }
    if(!connect.usable||chosen==null){await signIn();return;}
    if(consentLoading||(!consented&&!explicitConsent))return;
+   if(conversation.accountKey!=null&&conversation.accountKey!=connect.consentKey){setState(()=>noticeText='هذه المحادثة مرتبطة بحساب سابق. افتح محادثة جديدة قبل الإرسال.');return;}
    // Set busy before opening consent, preventing duplicate sends.
    setState((){busy=true;cancelled=false;noticeText='';});
    StudioChatTurn? turn;
    try{
      if(!await consent(explicit:explicitConsent)||!mounted||cancelled)return;
+     conversation.accountKey=connect.consentKey;
      final history=List<StudioChatTurn>.of(conversation.turns);
      final message=StudioChatTurn(q,chosen,library);turn=message;active=message;
      setState((){conversation.turns.add(message);composer.clear();message.status=library?'أبحث في المصادر…':'جارٍ التحليل…';});
@@ -576,12 +598,14 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      menuItem(title:'إدارة حصة ChatGPT',detail:'الحدود والرصيد الإضافي',icon:Icons.speed_outlined,onPressed:busy?null:()=>accountAction(()=>studioConnectOpen(Uri.parse('https://chatgpt.com/settings/usage')))),
      if(consented)menuItem(title:'إلغاء موافقة إرسال البيانات',detail:'سيُطلب الإذن مجددًا عند البحث',icon:Icons.privacy_tip_outlined,onPressed:busy?null:revokeConsent),
      if(connect.connected)menuItem(title:'فصل الحساب',detail:'إنهاء الربط المحلي',icon:Icons.logout,onPressed:busy?null:disconnect),
-     if(!connect.usable)menuItem(title:'ربط ChatGPT',detail:'التفويض الرسمي للحساب',icon:Icons.login,onPressed:busy?null:signIn),
+     if(!connect.usable)menuItem(title:'ربط ChatGPT',detail:'استئناف التسجيل السابق إن وجد',icon:Icons.login,onPressed:busy?null:signIn),
+     menuItem(title:'ربط حساب آخر / تسجيل جديد',detail:'تفويض مستقل عن التسجيل السابق',icon:Icons.person_add_alt_1_outlined,onPressed:busy?null:()=>signIn(newAccount:true)),
+     menuItem(title:'إلغاء الإذن من ChatGPT',detail:'إدارة التفويض لدى الخدمة الخارجية',icon:Icons.open_in_new,onPressed:busy?null:()=>accountAction(()=>studioConnectOpen(Uri.parse('https://chatgpt.com/settings')))),
    ],builder:(ctx,controller,child)=>InkWell(borderRadius:BorderRadius.circular(14),onTap:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
      CircleAvatar(radius:19,backgroundColor:c.primaryContainer,child:Icon(Icons.person_outline,color:c.onPrimaryContainer,size:21)),
      const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        Text(connect.usable?'حساب ChatGPT':'ربط الحساب',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:14)),
-       Text(connect.usable?'متصل · حصة حسابك':'غير متصل',style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
+       Text(connect.usable?connect.email:'غير متصل',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
      ])),Icon(studioLucide.LucideIcons.chevronDown,size:16,color:c.onSurfaceVariant),
    ]))));
  }

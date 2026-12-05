@@ -28,6 +28,18 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('ChatGPT connection errors show stage and safe code, not raw credentials',(){
+    final message=studioConnectError('استبدال رمز التفويض',400,'{"error":"invalid_grant","access_token":"SECRET_TOKEN"}',requestId:'req_123');
+    expect(message,contains('HTTP 400'));
+    expect(message,contains('invalid_grant'));
+    expect(message,contains('req_123'));
+    expect(message,isNot(contains('SECRET_TOKEN')));
+    expect(studioConnectSameAccount('a','b'),isFalse);
+    expect(studioConnectSameAccount(null,'b'),isTrue);
+    expect(studioConnectSameAccount('a','a'),isTrue);
+    expect(studioConnectError('النماذج',403,'{"error":{"code":"subscription_sharing_user_not_eligible"}}'),contains('غير مؤهل'));
+  });
+
   test('AI consent keys are account-specific and do not expose subjects',(){
     final first=studioChatConsentKey('account-one');
     expect(first,studioChatConsentKey('account-one'));
