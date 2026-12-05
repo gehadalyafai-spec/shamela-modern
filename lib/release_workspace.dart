@@ -87,7 +87,90 @@ const studioAcceptanceStageNames=[
  'نطاق كتاب واحد','قراءة عينة من نتائج البحث','فهرس عناوين الأبواب','بحث التقارب داخل Lucene',
 ];
 
+class StudioCursorSession{
+ StudioCursorSession(this.executable,this.arguments,this.directory);
+ final String executable;
+ final List<String> arguments;
+ final Directory directory;
+ Process? _process;
+ StreamIterator<String>? _lines;
+ bool _closed=false,_busy=false;
+ bool get closed=>_closed;
+ Future<void> _start(StudioSearchCancellation token)async{
+   token.check();if(_closed)throw StateError('Cursor session closed');
+   final proc=await Process.start(executable,arguments);
+   if(_closed){proc.kill();throw StateError('Cursor session closed');}
+   _process=proc;token.attach(proc);
+   proc.stderr.listen((_) {},onError:(Object _){});
+   unawaited(proc.exitCode.then<void>((_){}));
+   final lines=StreamIterator(proc.stdout.transform(utf8.decoder).transform(const LineSplitter()));_lines=lines;
+   if(!await lines.moveNext().timeout(const Duration(seconds:30))||lines.current!='READY')throw StateError('Cursor session did not initialize');
+ }
+ Future<StudioCursorPage> read({required String field,required Set<int>? books,required String cursor,required String version,required int offset,required StudioSearchCancellation token})async{
+   if(_closed||_busy)throw StateError('Cursor session unavailable');
+   if(cursor.contains('\t')||version.contains('\t')||cursor.contains('\n')||version.contains('\n'))throw const FormatException('Invalid cursor input');
+   _busy=true;
+   try{
+     if(_process==null)await _start(token);
+     final proc=_process!,lines=_lines!;
+     token.attach(proc);token.check();
+     proc.stdin.writeln('$cursor\t$version');await proc.stdin.flush();
+     final result=await _response(lines).timeout(const Duration(seconds:120));
+     token.check();
+     return studioDecodeCursorPage(result,field:field,offset:offset,expectedVersion:version,books:books);
+   }catch(_){await close();rethrow;}
+   finally{token.release();_busy=false;}
+ }
+ Future<String> _response(StreamIterator<String> lines)async{
+   final out=StringBuffer();var count=0;
+   while(await lines.moveNext()){
+     final line=lines.current;
+     if(line=='END')return out.toString();
+     if(line.startsWith('ERR\t'))throw StateError(utf8.decode(base64Decode(line.substring(4))));
+     if(++count>studioCursorPageSize+2||out.length+line.length>64*1024*1024)throw const FormatException('Cursor response exceeds bounds');
+     out.writeln(line);
+   }
+   throw StateError('Cursor session ended before complete response');
+ }
+ Future<void> close()async{
+   if(_closed)return;_closed=true;
+   final proc=_process,lines=_lines;_process=null;_lines=null;
+   proc?.kill();
+   if(lines!=null){try{await lines.cancel();}catch(_){}}
+   if(proc!=null){try{await proc.exitCode.timeout(const Duration(seconds:3));}catch(_){}}
+   try{await directory.delete(recursive:true);}catch(_){}
+ }
+}
 extension ReleaseWorkspace on _LibraryScreenState{
+ Future<String> studioCursorHelpers()async{
+   final helperRoot=bridge?.path;
+   if(helperRoot==null)throw StateError('محرك البحث غير جاهز');
+   await pendingCursorAssets.run(helperRoot,()async{
+     for(final name in ['FieldSearchReader','CursorReader','CursorSession']){
+       final file=File('$helperRoot\\$name.class');
+       if(await file.exists()){
+         final bytes=await file.readAsBytes();
+         if(bytes.length==studioBridgeLengths[name]&&bytes[0]==0xca&&bytes[1]==0xfe&&bytes[2]==0xba&&bytes[3]==0xbe)continue;
+       }
+       final bytes=studioDecodeBridge(name,await rootBundle.loadString('bridge/$name.class.gz.b64'));
+       await file.writeAsBytes(bytes,flush:true);
+     }
+     return true;
+   });
+   return helperRoot;
+ }
+ Future<StudioCursorSession> openCursorSession({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required bool titles,required int slop})async{
+   if(!researchReady||!scopedReady||java==null||jars==null||bridge==null)throw StateError('محرك البحث غير جاهز');
+   if(books?.isEmpty==true)throw const FormatException('حدد نطاقًا غير فارغ');
+   final helperRoot=await studioCursorHelpers();
+   final temp=await Directory.systemTemp.createTemp('shamela_cursor_session_');
+   try{
+     String scope='';
+     if(books!=null){final file=File('${temp.path}\\scope.txt');await file.writeAsString((books.toList()..sort()).join('\n'),flush:true);scope=file.path;}
+     return StudioCursorSession(java!,['-Xmx768m','-cp','$helperRoot;$jars\\*','CursorSession',path(titles?r'database\store\title':r'database\store\page'),mode,scope,term,'$studioCursorPageSize',exclude,field,books==null?'all':'books','$slop'],temp);
+   }catch(_){try{await temp.delete(recursive:true);}catch(_){}rethrow;}
+ }
+
  Future<StudioCursorPage> cursorResearch({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required String cursor,required String version,required int offset,required StudioSearchCancellation cancellation,bool titles=false,int slop=4})async{
    cancellation.check();
    if(!researchReady||!scopedReady||java==null||jars==null||bridge==null)throw StateError('محرك البحث غير جاهز');
@@ -95,19 +178,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
    final temp=await Directory.systemTemp.createTemp('shamela_cursor_');
    Process? process;
    try{
-     final helperRoot=bridge!.path;
-     await pendingCursorAssets.run(helperRoot,()async{
-       for(final name in ['FieldSearchReader','CursorReader']){
-         final file=File('$helperRoot\\$name.class');
-         if(await file.exists()){
-           final bytes=await file.readAsBytes();
-           if(bytes.length==studioBridgeLengths[name]&&bytes[0]==0xca&&bytes[1]==0xfe&&bytes[2]==0xba&&bytes[3]==0xbe)continue;
-         }
-         final bytes=studioDecodeBridge(name,await rootBundle.loadString('bridge/$name.class.gz.b64'));
-         await file.writeAsBytes(bytes,flush:true);
-       }
-       return true;
-     });
+     await studioCursorHelpers();
      String scope='';
      if(books!=null){
        final file=File('${temp.path}\\scope.txt');await file.writeAsString((books.toList()..sort()).join('\n'),flush:true);scope=file.path;
@@ -128,6 +199,9 @@ extension ReleaseWorkspace on _LibraryScreenState{
    if(titles)field='body';
    final starts=<String>[''];
    final snapshots=StudioCursorCache();
+   StudioCursorSession? session;
+   bool useSession=true,sessionUsed=false,sessionFallback=false;
+   Future<void> resetSession()async{final previous=session;session=null;sessionUsed=false;sessionFallback=false;await previous?.close();}
    bool fromCache=false;int? elapsed;
    StudioSearchCancellation? active;
    try{
@@ -144,12 +218,23 @@ extension ReleaseWorkspace on _LibraryScreenState{
          final version=result?.version??'';
          change((){busy=true;error='';});
          try{
-           final response=await cursorResearch(term:term.trim(),mode:mode,field:field,exclude:exclude.trim(),books:scope,cursor:cursor,version:version,offset:target*studioCursorPageSize,cancellation:token,titles:titles,slop:slop);
+           StudioCursorPage? response;
+           if(useSession&&!sessionFallback){
+             try{
+               session??=await openCursorSession(term:term.trim(),mode:mode,field:field,exclude:exclude.trim(),books:scope,titles:titles,slop:slop);
+               token.check();
+               response=await session!.read(field:field,books:scope,cursor:cursor,version:version,offset:target*studioCursorPageSize,token:token);
+               sessionUsed=true;
+             }catch(_){
+               await session?.close();session=null;sessionUsed=false;token.check();sessionFallback=true;
+             }
+           }
+           final received=response??await cursorResearch(term:term.trim(),mode:mode,field:field,exclude:exclude.trim(),books:scope,cursor:cursor,version:version,offset:target*studioCursorPageSize,cancellation:token,titles:titles,slop:slop);
            if(!ctx.mounted)return;
-           if(result!=null&&(result!.total!=response.total||result!.version!=response.version))throw const FormatException('تغير الفهرس؛ ابدأ بحثًا جديدًا');
-           if(previous!=null&&(target-page).abs()==1&&!studioCursorPagesDisjoint(previous,response))throw const FormatException('تداخل صفحات النتائج؛ أعد البحث');
-           snapshots.put(target,response);
-           change((){if(target==starts.length)starts.add(cursor);page=target;result=response;fromCache=false;elapsed=clock.elapsedMilliseconds;});
+           if(result!=null&&(result!.total!=received.total||result!.version!=received.version))throw const FormatException('تغير الفهرس؛ ابدأ بحثًا جديدًا');
+           if(previous!=null&&(target-page).abs()==1&&!studioCursorPagesDisjoint(previous,received))throw const FormatException('تداخل صفحات النتائج؛ أعد البحث');
+           snapshots.put(target,received);
+           change((){if(target==starts.length)starts.add(cursor);page=target;result=received;fromCache=false;elapsed=clock.elapsedMilliseconds;});
          }catch(e){if(ctx.mounted)change(()=>error=token.cancelled?'أُلغي الطلب؛ بقيت الصفحة السابقة.':'تعذر البحث: $e');}
          finally{if(identical(active,token))active=null;if(ctx.mounted)change(()=>busy=false);}
        }
@@ -164,6 +249,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
            Wrap(spacing:10,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
              SegmentedButton<String>(segments:const [ButtonSegment(value:'phrase',label:Text('عبارة')),ButtonSegment(value:'all',label:Text('كل الكلمات')),ButtonSegment(value:'any',label:Text('أي كلمة')),ButtonSegment(value:'near',label:Text('تقارب'))],selected:{mode},onSelectionChanged:busy?null:(v)=>change(()=>mode=v.first)),
              if(mode=='near')DropdownButton<int>(value:slop,items:[for(final n in [1,2,4,6,10,15,20])DropdownMenuItem(value:n,child:Text('مسافة Lucene $n'))],onChanged:busy?null:(v){if(v!=null)change(()=>slop=v);}),
+             FilterChip(label:const Text('محرك جلسة سريع (تجريبي)'),selected:useSession,onSelected:busy?null:(v)=>change(()=>useSession=v)),
              FilterChip(label:const Text('عناوين الأبواب'),selected:titles,onSelected:busy?null:(v)=>change((){titles=v;if(v)field='body';})),
              if(!titles)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{field},onSelectionChanged:busy?null:(v)=>change(()=>field=v.first)),
              OutlinedButton.icon(onPressed:busy?null:()async{final picked=await chooseSearchScope(ctx,scope??<int>{});if(ctx.mounted&&picked!=null)change(()=>scope=picked);},icon:const Icon(Icons.library_books_outlined),label:Text(scope==null?'كل المكتبة':'${scope!.length} كتاب')),
@@ -176,13 +262,13 @@ extension ReleaseWorkspace on _LibraryScreenState{
          ]else...[
            Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
              Text('$term${mode=='near'?' • تقارب $slop':''} • ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)} • ${scope==null?'كل المكتبة':'${scope!.length} كتاب'}',style:const TextStyle(fontWeight:FontWeight.bold)),
-             OutlinedButton.icon(onPressed:busy?null:()=>change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';}),icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
-           TextButton.icon(onPressed:busy?null:(){change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});run(0);},icon:const Icon(Icons.refresh),label:const Text('تحديث من الفهرس')),
+             OutlinedButton.icon(onPressed:busy?null:()async{await resetSession();if(ctx.mounted)change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});},icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
+           TextButton.icon(onPressed:busy?null:()async{await resetSession();if(!ctx.mounted)return;change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});await run(0);},icon:const Icon(Icons.refresh),label:const Text('تحديث من الفهرس')),
              IconButton(tooltip:'الصفحة السابقة',onPressed:busy||page<=0?null:()=>run(page-1),icon:const Icon(Icons.chevron_right)),
              Text('${page+1} / ${current.total==0?1:(current.total+studioCursorPageSize-1)~/studioCursorPageSize}'),
              IconButton(tooltip:'الصفحة التالية',onPressed:busy||!hasNext?null:()=>run(page+1),icon:const Icon(Icons.chevron_left)),
              Text(studioCursorRange(page,current.rows.length,current.total)),
-             if(elapsed!=null)Text('${fromCache?'لقطة مؤقتة':'استعلام مباشر'} · $elapsed ms',style:TextStyle(color:accent,fontWeight:FontWeight.w600)),
+             if(elapsed!=null)Text('${fromCache?'لقطة مؤقتة':sessionUsed?'جلسة Lucene مستمرة':sessionFallback?'المحرك الاحتياطي':'استعلام مباشر'} · $elapsed ms',style:TextStyle(color:accent,fontWeight:FontWeight.w600)),
              TextButton.icon(onPressed:busy||current.rows.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:['البحث المباشر: $term · صفحة ${page+1} · ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)}',for(final row in current.rows)'${row['id']} · ${str(byId[studioResultBookId(row['id']!)]?['book_name'])}\n${studioSearchHitText(row)}'].join('\n\n'))),icon:const Icon(Icons.copy),label:const Text('نسخ الصفحة')),
            ]),
          ],
@@ -199,7 +285,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
          })),
        ]))));
      })));
-   }finally{active?.cancel();}
+   }finally{active?.cancel();await session?.close();}
  }
 
  Future<void> showStudioGuide()async{
@@ -317,7 +403,7 @@ void studioRememberLibrary(String folder){
 }
 const studioBridgeLengths=<String,int>{
  'PageReader':6567,'LivePageReader':5156,'ResearchReader':8181,'ScopedReader':4805,
- 'AliasScopedReader':4964,'FieldSearchReader':7929,'CursorReader':8661,'IndexProbe':5008,'ScienceReader':5858,
+ 'AliasScopedReader':4964,'FieldSearchReader':7929,'CursorReader':8661,'CursorSession':8885,'IndexProbe':5008,'ScienceReader':5858,
 };
 List<int> studioDecodeBridge(String name,String packed){
  final bytes=gzip.decode(base64Decode(packed.trim()));

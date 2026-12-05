@@ -83,6 +83,8 @@ copy /Y "bridge\FieldSearchReader.class.gz.b64" "desktop\bridge\FieldSearchReade
 if errorlevel 1 goto failed
 copy /Y "bridge\CursorReader.class.gz.b64" "desktop\bridge\CursorReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
+copy /Y "bridge\CursorSession.class.gz.b64" "desktop\bridge\CursorSession.class.gz.b64" >nul
+if errorlevel 1 goto failed
 copy /Y "bridge\AliasScopedReader.class.gz.b64" "desktop\bridge\AliasScopedReader.class.gz.b64" >nul
 if errorlevel 1 goto failed
 copy /Y "bridge\ScopedReader.class.gz.b64" "desktop\bridge\ScopedReader.class.gz.b64" >nul

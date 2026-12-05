@@ -20,3 +20,5 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 - [ ] 0.99.4: cold/retained book metadata open, long book and large outline, lazy scrolling, seek in mounted cards and across windows, cancellation while switching books, toolbar response, profile persistence after idle/normal close. Compare actual performance; inspect diagnostics. 161 authored tests.
 
 - [ ] 0.99.5: validate saved datasets reopen/remove/replace and full backup; compare Debug and optimized Release frame samples using same book and actions; verify DOCX in Word and PDF in viewer; corrupt output and verify rejection; verify optimized build lock preflight. 165 authored tests; actual Windows execution pending.
+
+- [ ] CursorSession: compare first/second/back pages and total/version/IDs against one-shot cursor on actual Lucene for body, foot, title, near, excluded terms and scoped books; cancel/refresh/close; fallback and version-change behavior. Packed helper structurally checked; runtime acceptance pending.
