@@ -380,7 +380,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  }
  Widget answer(StudioChatTurn turn){
    final theme=Theme.of(context),colors=theme.colorScheme;
-   final base=TextStyle(fontSize:18,height:1.85,color:colors.onSurface,fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks);
+   final base=(theme.textTheme.bodyLarge??const TextStyle()).copyWith(fontSize:18,height:1.85,color:colors.onSurface,fontFamilyFallback:studioArabicFallbacks);
    return Padding(padding:const EdgeInsets.only(bottom:30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Align(alignment:AlignmentDirectional.centerEnd,child:Container(constraints:const BoxConstraints(maxWidth:650),padding:const EdgeInsets.symmetric(horizontal:20,vertical:14),decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(22)),child:SelectableText(turn.question,style:base.copyWith(fontSize:16,height:1.55)))),
      const SizedBox(height:26),
@@ -448,11 +448,11 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:860),child:Padding(padding:const EdgeInsets.fromLTRB(20,8,20,14),child:Column(mainAxisSize:MainAxisSize.min,children:[
      if(noticeText.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:SelectableText(noticeText,style:TextStyle(color:c.error))),
      Container(decoration:BoxDecoration(color:c.surface,border:Border.all(color:c.outlineVariant),borderRadius:BorderRadius.circular(24)),padding:const EdgeInsets.fromLTRB(16,10,16,9),child:Column(mainAxisSize:MainAxisSize.min,children:[
-       TextField(controller:composer,focusNode:focus,enabled:!busy,minLines:1,maxLines:5,maxLength:2000,textInputAction:TextInputAction.newline,style:const TextStyle(fontSize:17,height:1.5),decoration:const InputDecoration(hintText:'اسأل الباحث الذكي…',border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,counterText:'',filled:false)),
+       CallbackShortcuts(bindings:{const SingleActivator(LogicalKeyboardKey.enter,control:true):(){if(!busy)unawaited(send());}},child:TextField(controller:composer,focusNode:focus,enabled:!busy,minLines:1,maxLines:5,maxLength:2000,textInputAction:TextInputAction.newline,style:const TextStyle(fontSize:17,height:1.5),decoration:const InputDecoration(hintText:'اسأل الباحث الذكي…',border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,counterText:'',filled:false))),
        Row(children:[
          FilterChip(selected:library,onSelected:busy?null:(v)=>setState(()=>library=v),avatar:const Icon(Icons.menu_book_outlined,size:16),label:Text(library?'بحث في المكتبة':'محادثة عامة')),
          const Spacer(),
-         if(busy)IconButton.filled(tooltip:'إيقاف التوليد',onPressed:stop,icon:const Icon(Icons.stop_rounded))else IconButton.filled(tooltip:'إرسال',onPressed:composer.text.trim().isEmpty?null:send,icon:const Icon(Icons.arrow_upward_rounded)),
+         if(busy)IconButton.filled(tooltip:'إيقاف التوليد',onPressed:stop,icon:const Icon(Icons.stop_rounded))else IconButton.filled(tooltip:'إرسال (Ctrl+Enter)',onPressed:composer.text.trim().isEmpty?null:send,icon:const Icon(Icons.arrow_upward_rounded)),
        ]),
      ])),
      const SizedBox(height:8),
@@ -467,6 +467,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      const Expanded(child:Text('Shamela AI',overflow:TextOverflow.ellipsis)),
      if(connect.usable)ConstrainedBox(constraints:const BoxConstraints(maxWidth:240),child:DropdownButton<String>(isExpanded:true,underline:const SizedBox.shrink(),value:model,items:[for(final m in connect.models)DropdownMenuItem(value:m.slug,child:Text(m.name,overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState(()=>model=v))),
      if(!connect.usable)TextButton(onPressed:busy?null:signIn,child:const Text('ربط ChatGPT')),
+     IconButton(tooltip:'محادثة جديدة',onPressed:busy?null:newChat,icon:const Icon(Icons.add_comment_outlined)),
      IconButton(tooltip:'تصدير المحادثة',onPressed:busy||conversation.turns.isEmpty?null:exportChat,icon:const Icon(Icons.download_outlined)),
    ])),body:LayoutBuilder(builder:(ctx,box)=>Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      if(showHistory&&box.maxWidth>=850)...[historyPanel(),const VerticalDivider(width:1)],
