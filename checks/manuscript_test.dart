@@ -28,6 +28,24 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('scientific dataset storage persists independent kinds and supports deletion',(){
+    final db=sql.sqlite3.openInMemory();
+    try{
+      expect(studioReadDataset(db,'sources'),isNull);
+      final first=(name:'refs.tsv',content:'topic\t1\t1\twitness\tsource');
+      final second=(name:'lexicon.tsv',content:'علم\tعلم\tمصدر');
+      studioWriteDataset(db,'sources',first);
+      studioWriteDataset(db,'lexicon',second);
+      expect(studioReadDataset(db,'sources'),first);
+      expect(studioReadDataset(db,'lexicon'),second);
+      studioDeleteDataset(db,'sources');
+      expect(studioReadDataset(db,'sources'),isNull);
+      expect(studioReadDataset(db,'lexicon'),second);
+      expect(()=>studioWriteDataset(db,'unknown',first),throwsFormatException);
+      expect(()=>studioWriteDataset(db,'verses',(name:'x',content:'')),throwsFormatException);
+    }finally{db.dispose();}
+  });
+
   test('large markup async parser preserves text headings and images exactly',()async{
     final raw='<h2>عنوان</h2><p>'+List.filled(9000,'نص عربي ').join()+'</p><img src="images/a.png">';
     final foot='<p>حاشية</p>';

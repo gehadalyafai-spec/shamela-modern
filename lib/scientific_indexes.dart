@@ -70,18 +70,22 @@ extension ScientificIndexes on _LibraryScreenState {
    final future=readScientificIndex('aya');
    String filter='',field='majma',referenceFile='',referenceError='';bool exact=false,importing=false;
    Map<String,List<String>> referenceMatches={};
+   List<StudioVerseReference>? remembered;
+   try{final saved=savedDataset('verses');if(saved!=null){remembered=studioParseVerseReferences(saved.content);referenceFile=saved.name;}}catch(e){referenceError='تعذر تحميل مرجع الآيات: $e';}
    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      return AlertDialog(title:const Text('فهرس الآيات القرآنية الأصلي'),content:SizedBox(width:900,height:570,child:FutureBuilder<({int total,List<ScienceRecord> rows})>(future:future,builder:(ctx,snap){
        if(snap.hasError)return SingleChildScrollView(child:SelectableText(str(snap.error)));
        if(!snap.hasData)return const Center(child:CircularProgressIndicator());
        final data=snap.data!,q=scienceFold(filter);
+       if(remembered!=null){referenceMatches=studioMatchVerseReferences(data.rows,remembered!);remembered=null;}
        final referenceQuery=RegExp(r'^\d{1,3}:\d{1,3}$').hasMatch(arabicDigits(filter.trim()))?arabicDigits(filter.trim()):null;
        final refCounts=<String,int>{};for(final values in referenceMatches.values){for(final ref in values){refCounts[ref]=(refCounts[ref]??0)+1;}}
        Future<void> importReferences()async{
          if(importing)return;change((){importing=true;referenceError='';});
          try{final picked=await fs.openFile(acceptedTypeGroups:const [fs.XTypeGroup(label:'TSV / TXT',extensions:['tsv','txt'])]);if(picked==null)return;
            final file=File(picked.path);if(await file.length()>4*1024*1024)throw const FormatException('الملف أكبر من 4 MiB');
-           final refs=studioParseVerseReferences(await file.readAsString());final matches=studioMatchVerseReferences(data.rows,refs);
+           final content=await file.readAsString();final refs=studioParseVerseReferences(content);final matches=studioMatchVerseReferences(data.rows,refs);
+           if(!ctx.mounted)return;keepDataset('verses',(name:picked.name,content:content));
            if(ctx.mounted)change((){referenceMatches=matches;referenceFile=picked.name;});
          }catch(e){if(ctx.mounted)change(()=>referenceError=str(e));}
          finally{if(ctx.mounted)change(()=>importing=false);}
@@ -90,8 +94,8 @@ extension ScientificIndexes on _LibraryScreenState {
        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
          const Text('النصوص من فهرس الشاملة المحلي دون إعادة صياغة. الأرقام معرّفات داخلية وليست أرقام الآيات في السور. اختيار التفسير ينفذ بحثًا لفظيًا فقط.'),
          const SizedBox(height:8),
-         Wrap(spacing:10,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[OutlinedButton.icon(onPressed:importing?null:importReferences,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد مراجع السور والآيات')),if(referenceFile.isNotEmpty)Text('مطابقات نصية: ${referenceMatches.length} • $referenceFile'),if(referenceFile.isNotEmpty)TextButton(onPressed:importing?null:()=>change((){referenceMatches={};referenceFile='';}),child:const Text('إزالة المرجع'))]),
-         const Text('ملف محلي UTF-8: سورة | آية | نص (أو TSV). المطابقة النصية ليست اعتمادًا للمصدر؛ المراجع المتكررة تُعرض بوصفها ملتبسة.'),
+         Wrap(spacing:10,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[OutlinedButton.icon(onPressed:importing?null:importReferences,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد مراجع السور والآيات')),if(referenceFile.isNotEmpty)Text('مطابقات نصية: ${referenceMatches.length} • $referenceFile'),if(referenceFile.isNotEmpty)TextButton(onPressed:importing?null:(){try{forgetDataset('verses');change((){referenceMatches={};referenceFile='';});}catch(e){change(()=>referenceError=str(e));}},child:const Text('إزالة المرجع'))]),
+         const Text('ملف محلي UTF-8: سورة | آية | نص (أو TSV). يحفظ المرجع محليًا. المطابقة النصية ليست اعتمادًا للمصدر؛ المراجع المتكررة تُعرض بوصفها ملتبسة.'),
          if(referenceError.isNotEmpty)SelectableText(referenceError,maxLines:2),
          TextField(autofocus:true,decoration:const InputDecoration(hintText:'نص الآية، المعرف الداخلي، أو سورة:آية بعد الاستيراد',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>filter=v)),
          Row(children:[

@@ -141,6 +141,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final closedStudioTabs=<({int book,int? page})>[];
  final outlineCache=StudioMemoryCache<int,Map<String,dynamic>>(6,maxWeight:4*1024*1024,weigh:studioOutlineWeight);
  final pendingOutlines=StudioPending<int,Map<String,dynamic>>();
+ final pendingCursorAssets=StudioPending<String,bool>();
  final sourcePageMetadata=StudioMemoryCache<String,Map<String,Object?>>(240);
  final sourceTitlePages=StudioMemoryCache<String,int>(240);
  final saved=<Map<String,dynamic>>[];

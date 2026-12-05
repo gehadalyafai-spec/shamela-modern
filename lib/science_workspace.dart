@@ -43,6 +43,41 @@ List<StudioLexiconEntry> studioParseLexicon(String content){
 }
 List<String> studioLexiconForms(List<StudioLexiconEntry> entries,String root)=>entries.where((e)=>e.root==studioWitnessFold(root)).map((e)=>e.form).toSet().toList();
 
+typedef StudioDataset=({String name,String content});
+const studioDatasetKinds={'sources','lexicon','narrators','verses'};
+const studioDatasetMaxBytes=4*1024*1024;
+void studioCheckDataset(String kind,StudioDataset value){
+ if(!studioDatasetKinds.contains(kind)||value.name.trim().isEmpty||value.name.length>255||value.content.isEmpty||utf8.encode(value.content).length>studioDatasetMaxBytes)throw const FormatException('ملف مرجعي غير صالح أو يتجاوز 4 MiB');
+}
+void studioEnsureDatasets(Database db)=>db.execute('CREATE TABLE IF NOT EXISTS scientific_datasets(kind TEXT PRIMARY KEY,name TEXT NOT NULL,content TEXT NOT NULL,updated TEXT NOT NULL)');
+StudioDataset? studioReadDataset(Database db,String kind){
+ if(!studioDatasetKinds.contains(kind))throw const FormatException('نوع مرجع غير صالح');
+ final table=db.select("SELECT name FROM sqlite_master WHERE type='table' AND name='scientific_datasets'");
+ if(table.isEmpty)return null;
+ final rows=db.select('SELECT name,content FROM scientific_datasets WHERE kind=?',[kind]);
+ if(rows.isEmpty)return null;
+ final value=(name:rows.single['name'] as String,content:rows.single['content'] as String);
+ studioCheckDataset(kind,value);return value;
+}
+void studioWriteDataset(Database db,String kind,StudioDataset value){
+ studioCheckDataset(kind,value);studioEnsureDatasets(db);
+ db.execute('INSERT OR REPLACE INTO scientific_datasets(kind,name,content,updated) VALUES(?,?,?,?)',[kind,value.name,value.content,DateTime.now().toIso8601String()]);
+}
+void studioDeleteDataset(Database db,String kind){
+ if(!studioDatasetKinds.contains(kind))throw const FormatException('نوع مرجع غير صالح');
+ studioEnsureDatasets(db);db.execute('DELETE FROM scientific_datasets WHERE kind=?',[kind]);
+}
+extension StudioReferenceStorage on _LibraryScreenState{
+ StudioDataset? savedDataset(String kind)=>profile==null?null:studioReadDataset(profile!,kind);
+ void keepDataset(String kind,StudioDataset file){
+   if(profile==null||!profileWritable)throw StateError('التخزين الشخصي غير متاح؛ لم يُحفظ الملف');
+   studioWriteDataset(profile!,kind,file);
+ }
+ void forgetDataset(String kind){
+   if(profile==null||!profileWritable)throw StateError('التخزين الشخصي غير متاح');
+   studioDeleteDataset(profile!,kind);
+ }
+}
 Future<({String name,String content})?> studioOpenTextDataset()async{
  final file=await fs.openFile(acceptedTypeGroups:const [fs.XTypeGroup(label:'UTF-8 TSV',extensions:['tsv','txt'])]);
  if(file==null)return null;
@@ -105,6 +140,7 @@ extension ScienceWorkspace on _LibraryScreenState{
  Future<void> showSourceLinks({BuildContext? parent,String initialTopic=''})async{
    String query=initialTopic,name='',error='';bool busy=false;
    List<StudioSourceLink> links=[];
+   try{final saved=savedDataset('sources');if(saved!=null){links=studioParseSourceLinks(saved.content,byId.keys.toSet());name=saved.name;}}catch(e){error='تعذر تحميل المرجع المحلي: $e';}
    final checked=<int,String>{};
    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final filtered=<int>[for(var i=0;i<links.length;i++)if(norm('${links[i].topic} ${links[i].attribution}').contains(norm(query.trim())))i];
@@ -112,6 +148,7 @@ extension ScienceWorkspace on _LibraryScreenState{
        change((){busy=true;error='';});
        try{final file=await studioOpenTextDataset();if(file==null)return;
          final parsed=studioParseSourceLinks(file.content,byId.keys.toSet());
+         if(!ctx.mounted)return;keepDataset('sources',file);
          if(ctx.mounted)change((){links=parsed;name=file.name;checked.clear();});
        }catch(e){if(ctx.mounted)change(()=>error=str(e));}
        finally{if(ctx.mounted)change(()=>busy=false);}
@@ -130,8 +167,8 @@ extension ScienceWorkspace on _LibraryScreenState{
      return Dialog.fullscreen(child:Scaffold(backgroundColor:surface,appBar:AppBar(title:const Text('مختبر المراجع العلمية'),leading:IconButton(onPressed:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
        studioBanner('روابط يراجعها الباحث','استيراد مواضع التفسير أو الروايات أو التراجم من ملف محلي، ثم التحقق من وجود الشاهد النصي.',Icons.fact_check_outlined),
        const SizedBox(height:10),
-       const Text('TSV: الموضوع، معرف الكتاب، معرف الصفحة الداخلي، شاهد من المتن، نسبة المرجع. وجود الشاهد لا يثبت صحة الإسناد أو الحكم أو علاقة التفسير. البيانات المستوردة لهذه الجلسة فقط.'),
-       Wrap(spacing:10,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[FilledButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد ملف المراجع')),Text(name.isEmpty?'لم يستورد ملف':'$name • ${links.length} سجل'),if(links.isNotEmpty)Text('${checked.length} محاولة تحقق')]),
+       const Text('TSV: الموضوع، معرف الكتاب، معرف الصفحة الداخلي، شاهد من المتن، نسبة المرجع. وجود الشاهد لا يثبت صحة الإسناد أو الحكم أو علاقة التفسير. يحفظ الملف المستورد محليًا في ملف الباحث ويُستبدل فقط باستيراد ملف جديد؛ لا يعني حفظه اعتماده.'),
+       Wrap(spacing:10,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[FilledButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد ملف المراجع')),Text(name.isEmpty?'لم يستورد ملف':'$name • ${links.length} سجل'),if(links.isNotEmpty)Text('${checked.length} محاولة تحقق'),if(name.isNotEmpty)TextButton(onPressed:busy?null:(){try{forgetDataset('sources');change((){links=[];name='';checked.clear();});}catch(e){change(()=>error=str(e));}},child:const Text('إزالة المرجع المحلي'))]),
        TextFormField(initialValue:query,decoration:const InputDecoration(labelText:'الموضوع أو المصدر',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>query=v)),
        if(busy)const LinearProgressIndicator(),if(error.isNotEmpty)SelectableText(error),
        const Divider(),
@@ -152,6 +189,7 @@ extension ScienceWorkspace on _LibraryScreenState{
  Future<void> showLexiconWorkspace({BuildContext? parent,String initialRoot=''})async{
    String rootQuery=initialRoot,name='',error='';bool busy=false;
    List<StudioLexiconEntry> entries=[];
+   try{final saved=savedDataset('lexicon');if(saved!=null){entries=studioParseLexicon(saved.content);name=saved.name;}}catch(e){error='تعذر تحميل المعجم المحلي: $e';}
    final selectedForms=<String>{};
    final scope=scienceBookIds(books,scienceCategoryIds('language',categories));
    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
@@ -160,6 +198,7 @@ extension ScienceWorkspace on _LibraryScreenState{
      Future<void> load()async{
        change((){busy=true;error='';});
        try{final file=await studioOpenTextDataset();if(file==null)return;final parsed=studioParseLexicon(file.content);
+         if(!ctx.mounted)return;keepDataset('lexicon',file);
          if(ctx.mounted)change((){entries=parsed;name=file.name;selectedForms.clear();});
        }catch(e){if(ctx.mounted)change(()=>error=str(e));}
        finally{if(ctx.mounted)change(()=>busy=false);}
@@ -170,7 +209,8 @@ extension ScienceWorkspace on _LibraryScreenState{
        const Text('استورد TSV: الجذر، الصيغة، المصدر. لا يستنتج البرنامج الجذر آليًا، ولا يعد الملف معجمًا معتمدًا. اختر حتى 30 صيغة للبحث بأي كلمة في الفهرس.'),
        Wrap(spacing:10,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
          FilledButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد معجم الصيغ')),
-         Text(name.isEmpty?'لم يستورد معجم':'$name • ${entries.length} مدخل'),
+         Text(name.isEmpty?'لم يستورد معجم':'$name • ${entries.length} مدخل محفوظ محليًا'),
+         if(name.isNotEmpty)TextButton(onPressed:busy?null:(){try{forgetDataset('lexicon');change((){entries=[];name='';selectedForms.clear();});}catch(e){change(()=>error=str(e));}},child:const Text('إزالة المعجم المحلي')),
          Text('نطاق اللغة: ${scope.length} كتابًا'),
        ]),
        TextFormField(initialValue:rootQuery,decoration:const InputDecoration(labelText:'الجذر كما ورد في الملف',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change((){rootQuery=v;selectedForms.clear();})),
@@ -192,12 +232,14 @@ extension ScienceWorkspace on _LibraryScreenState{
  Future<void> showNarratorTree({BuildContext? parent})async{
    String query='',fileName='',error='';bool busy=false;
    List<StudioNarratorChain> chains=[];
+   try{final saved=savedDataset('narrators');if(saved!=null){chains=studioParseNarratorChains(saved.content);fileName=saved.name;}}catch(e){error='تعذر تحميل الأسانيد المحلية: $e';}
    await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      final matches=chains.where((c)=>norm('${c.topic} ${c.source} ${c.id}').contains(norm(query.trim()))).toList();
      final selected=matches.take(100).toList(),roots=studioNarratorTree(selected);
      Future<void> load()async{
        change((){busy=true;error='';});
        try{final file=await studioOpenTextDataset();if(file==null)return;final parsed=studioParseNarratorChains(file.content);
+         if(!ctx.mounted)return;keepDataset('narrators',file);
          if(ctx.mounted)change((){chains=parsed;fileName=file.name;});
        }catch(e){if(ctx.mounted)change(()=>error=str(e));}
        finally{if(ctx.mounted)change(()=>busy=false);}
@@ -217,7 +259,8 @@ extension ScienceWorkspace on _LibraryScreenState{
        const Text('استورد TSV بستة أعمدة: معرف السند، ترتيب الراوي (بدءًا من 1)، معرف الراوي، الاسم، الموضوع، المصدر. تُدمج البدايات المتطابقة بمعرفات صريحة فقط؛ لا يُستنتج اتصال أو صحة أو هوية راوٍ من تشابه الأسماء.'),
        Wrap(spacing:10,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
          FilledButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.file_open_outlined),label:const Text('استيراد أسانيد موثقة')),
-         Text(fileName.isEmpty?'لم يستورد ملف':'$fileName • ${chains.length} سند'),
+         Text(fileName.isEmpty?'لم يستورد ملف':'$fileName • ${chains.length} سند محفوظ محليًا'),
+         if(fileName.isNotEmpty)TextButton(onPressed:busy?null:(){try{forgetDataset('narrators');change((){chains=[];fileName='';});}catch(e){change(()=>error=str(e));}},child:const Text('إزالة الأسانيد المحلية')),
          Text('عرض ${selected.length} من ${matches.length} مسار مطابق (حتى 100)'),
        ]),
        TextFormField(initialValue:query,decoration:const InputDecoration(labelText:'الموضوع أو المصدر أو معرف السند',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>query=v)),

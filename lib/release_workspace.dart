@@ -73,17 +73,25 @@ extension ReleaseWorkspace on _LibraryScreenState{
    final temp=await Directory.systemTemp.createTemp('shamela_cursor_');
    Process? process;
    try{
-     for(final helper in [('FieldSearchReader',7929),('CursorReader',8661)]){
-       final bytes=gzip.decode(base64Decode((await rootBundle.loadString('bridge/${helper.$1}.class.gz.b64')).trim()));
-       if(bytes.length!=helper.$2)throw const FormatException('Invalid cursor helper');
-       await File('${temp.path}\\${helper.$1}.class').writeAsBytes(bytes,flush:true);
-     }
+     final helperRoot=bridge!.path;
+     await pendingCursorAssets.run(helperRoot,()async{
+       for(final name in ['FieldSearchReader','CursorReader']){
+         final file=File('$helperRoot\\$name.class');
+         if(await file.exists()){
+           final bytes=await file.readAsBytes();
+           if(bytes.length==studioBridgeLengths[name]&&bytes[0]==0xca&&bytes[1]==0xfe&&bytes[2]==0xba&&bytes[3]==0xbe)continue;
+         }
+         final bytes=studioDecodeBridge(name,await rootBundle.loadString('bridge/$name.class.gz.b64'));
+         await file.writeAsBytes(bytes,flush:true);
+       }
+       return true;
+     });
      String scope='';
      if(books!=null){
        final file=File('${temp.path}\\scope.txt');await file.writeAsString((books.toList()..sort()).join('\n'),flush:true);scope=file.path;
      }
      cancellation.check();
-     process=await Process.start(java!,['-Xmx768m','-cp','${temp.path};${bridge!.path};$jars\\*','CursorReader',path(titles?r'database\store\title':r'database\store\page'),mode,scope,term,'$studioCursorPageSize',exclude,field,books==null?'all':'books',cursor,version,'$slop']);
+     process=await Process.start(java!,['-Xmx768m','-cp','${bridge!.path};$jars\\*','CursorReader',path(titles?r'database\store\title':r'database\store\page'),mode,scope,term,'$studioCursorPageSize',exclude,field,books==null?'all':'books',cursor,version,'$slop']);
      cancellation.attach(process);
      final data=await Future.wait<Object>([process.stdout.transform(utf8.decoder).join(),process.stderr.transform(utf8.decoder).join(),process.exitCode]).timeout(const Duration(seconds:120));
      cancellation.check();if(data[2]!=0)throw StateError(str(data[1]));
@@ -161,11 +169,11 @@ extension ReleaseWorkspace on _LibraryScreenState{
          if(error.isNotEmpty)SelectableText(error,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
          const Divider(),
          Expanded(child:current==null||current.rows.isEmpty?Center(child:Text(current==null?'ابدأ البحث':'لا توجد نتائج مطابقة')):ListView.separated(itemCount:current.rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
-           final row=current.rows[i],id=row['id']!,parts=id.split('-'),bookId=int.parse(parts.first),rawId=int.parse(parts.last),pageId=titles?titlePageId(bookId,rawId):rawId,book=byId[bookId];
+           final row=current.rows[i],id=row['id']!,parts=id.split('-'),bookId=int.parse(parts.first),rawId=int.parse(parts.last),book=byId[bookId];
            return ListTile(leading:book==null?const Icon(Icons.article_outlined):SizedBox(width:36,height:48,child:coverArt(book,compact:true)),title:Text('${page*studioCursorPageSize+i+1}. ${str(book?['book_name']??id)}'),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
              Text('$id · ${str(book?['author_name'])} · ${titles?'عنوان مفهرس':studioSearchFieldLabel(row['matched_field']!)}'),
              Text.rich(marked(excerpt(studioSearchHitText(row),term),term,TextStyle(color:ink,height:1.5)),maxLines:4,overflow:TextOverflow.ellipsis),
-           ]),trailing:IconButton(tooltip:'معاينة المصدر',onPressed:busy||book==null||pageId==null?null:()=>previewHit(ctx,book,pageId,pageMeta(bookId,pageId),term),icon:const Icon(Icons.visibility_outlined)));
+           ]),trailing:IconButton(tooltip:'معاينة المصدر',onPressed:busy||book==null?null:()async{final pageId=titles?titlePageId(bookId,rawId):rawId;if(pageId==null){notice('لا يوجد ربط محلي لهذا العنوان');return;}await previewHit(ctx,book,pageId,pageMeta(bookId,pageId),term);},icon:const Icon(Icons.visibility_outlined)));
          })),
        ]))));
      })));
