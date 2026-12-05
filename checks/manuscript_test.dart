@@ -28,6 +28,18 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reader span cache reuses only an identical display signature',(){
+    final cache=StudioReaderSpanCache();var builds=0;
+    TextSpan build(){builds++;return const TextSpan(text:'نص');}
+    final first=cache.get(1,('source','style',true),build);
+    expect(identical(cache.get(1,('source','style',true),build),first),isTrue);
+    expect(builds,1);
+    cache.get(1,('source','style',false),build);expect(builds,2);
+    cache.remove(1);cache.get(1,('source','style',false),build);expect(builds,3);
+    cache.clear();cache.get(1,('source','style',false),build);expect(builds,4);
+    expect(cache.hits,1);
+  });
+
   test('known religious ligatures expand optionally while exact source offsets survive',(){
     const source='قبل \uFDFF ثم \uFDFA ثم \uFDFD \uE001 بعد';
     final display=studioReadingDisplay(source,expandHonorifics:true);

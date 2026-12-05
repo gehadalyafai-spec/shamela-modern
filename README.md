@@ -372,3 +372,5 @@ The launcher now checks the expected runtime files before starting. Installer ch
 - Three new authored tests (175 total); Windows analysis/tests, real source imagery, curated datasets, all-library linked pagination, signing and update trust remain unresolved. No new dependencies or original library writes.
 
 - Optional full display of named standard Unicode honorific ligatures U+FDFA, U+FDFB, U+FDFE and U+FDFF in both reading modes; on by default, can retain original glyphs. Basmala remains readable; display selections map back to source. Unicode names verified against Python Unicode database 15.1. No guessing of unknown symbols. Added one regression test (176 authored total); Windows verification pending. Readiness tools open without discarding the session checklist.
+
+- Continuous reader caches formatted text spans by exact source and rendering options in a bounded 8-entry, estimated 4 MiB cache; clears on window/retry, no effect on stored text. Portable build now includes the Arabic guide before manifest creation and clarifies startup path and backup inspection. 177 authored tests. Windows analyzer and timing still pending.

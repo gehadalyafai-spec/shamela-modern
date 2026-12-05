@@ -65,11 +65,33 @@ class _StudioContinuousReader extends StatefulWidget{
  final void Function(int,StudioDisplayPage)? onVisiblePage;
  @override State<_StudioContinuousReader> createState()=>_StudioContinuousReaderState();
 }
+/// Retain the expensive formatted spans only while a small number of cards
+/// need them. The signature includes every display option and exact source.
+class StudioReaderSpanCache{
+ final _cache=StudioMemoryCache<int,({Object signature,TextSpan span,int weight})>(8,maxWeight:4*1024*1024,weigh:(v)=>v.weight);
+ int hits=0;
+ TextSpan get(int index,Object signature,TextSpan Function() build){
+   final previous=_cache.get(index);
+   if(previous!=null&&previous.signature==signature){hits++;return previous.span;}
+   final span=build();
+   var weight=256;
+   final stack=<InlineSpan>[span];
+   while(stack.isNotEmpty&&weight<=4*1024*1024){
+     final item=stack.removeLast();weight+=160;
+     if(item is TextSpan){weight+=2*(item.text?.length??0);stack.addAll(item.children??const <InlineSpan>[]);}
+   }
+   _cache.put(index,(signature:signature,span:span,weight:weight));
+   return span;
+ }
+ void remove(int index)=>_cache.remove(index);
+ void clear()=>_cache.clear();
+}
 class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  final _scroll=ScrollController();
  final _viewport=GlobalKey();
  final _keys=<int,GlobalKey>{};
  final _entries=<int,_StudioContinuousEntry>{};
+ final _spanCache=StudioReaderSpanCache();
  final _retrying=<int>{};
  late StudioReadingWindow _window;
  late int _active;
@@ -124,7 +146,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  Future<void> _retry(int index)async{
    if(_retrying.contains(index))return;
    final generation=_generation;
-   setState(()=>_retrying.add(index));
+   setState(()=>_retrying.add(index));_spanCache.remove(index);
    final key=_key(index);owner.pageCache.remove(key);owner.footOnlyCache.remove(key);owner.footCache.remove(key);owner.pageIllustrations.remove(key);
    final entry=await _read(index);
    if(!_valid(generation))return;
@@ -136,7 +158,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    if(_scroll.hasClients)_scroll.jumpTo(0);
    setState((){
      _window=StudioReadingWindow(total:widget.rows.length,start:start);
-     _entries.clear();_keys.clear();_retrying.clear();_reportedIndex=null;_reportedPage=null;_active=_window.start;_loading=false;
+     _entries.clear();_spanCache.clear();_keys.clear();_retrying.clear();_reportedIndex=null;_reportedPage=null;_active=_window.start;_loading=false;
    });
    unawaited(_append());
  }
@@ -265,6 +287,9 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    final colors=owner.documentColors;
    final style=TextStyle(fontSize:_size,height:owner.spacing,color:colors.ink,fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks,fontWeight:owner.readerAppearance.theme=='heritageReader'?FontWeight.w600:FontWeight.normal);
    final key=_key(index),cached=owner.pageCache[_key(index)];
+   final parsed=page?.footOnly==true?null:cached;
+   final text=page?.text;
+   final textSpan=text==null?null:_spanCache.get(index,(text,parsed?.headings,parsed?.sourceRed,_term,style,colors.paper,colors.heading,owner.formatHeadings,owner.readerAppearance.theme,owner.readerAppearance.expandHonorifics),()=>owner.formattedPageText(text,parsed,_term,style));
    final images=owner.pageIllustrations.get(key)??(body:cached?.images??const <StudioImageRef>[],foot:const <StudioImageRef>[]);
    final caption=studioHasImageCaption(page?.text??'');
    String resolved=key;if(studioHasPageImages(images)){try{resolved=owner.studioAliases.resolve(key);}catch(_){}}
@@ -273,7 +298,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    return _StudioContinuousCard(key:ValueKey('$_generation-$index'),index:index,row:row,reference:ref,page:page,error:entry.error,retrying:_retrying.contains(index),
      paper:colors.paper,line:colors.line,accent:colors.heading,muted:colors.muted,align:owner.readerAppearance.align,active:index==_active,margin:owner.readerAppearance.margin,expandHonorifics:owner.readerAppearance.expandHonorifics,
      alias:owner.studioAliasNote(widget.book,row),imagePanel:imagePanel,
-     textSpan:page==null?null:owner.formattedPageText(page.text,page.footOnly?null:cached,_term,style),
+     textSpan:textSpan,
      onRetry:()=>_retry(index),onFoot:()=>_foot(index),
      onSave:page==null||page.footOnly||page.text.isEmpty?null:(text)=>owner.saveCaptured(widget.book,row['id'] as int,text,ref,context),
    );

@@ -1,8 +1,8 @@
 # Shamela Studio 0.99.9 — final candidate acceptance
 
-Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 176 authored tests; Windows analyzer and complete test suite still pending.
+Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 177 authored tests; Windows analyzer and complete test suite still pending.
 
-- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 176 tests.
+- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 177 tests.
 - [x] 0.99.0 baseline: 8/8 actual engine checks succeeded with the reported query and sample.
 - [ ] 0.99.1 dashboard and cached search: first page, next page, return to cached first, refresh from index, repeat after TTL. Ctrl+K > فحص تكامل محرك المكتبة; run a common phrase; copy report; investigate failures and repeat inconclusive tests with a suitable term. Actual bridge bytes, body cursor, next/previous, scope, sample read, title mapping, slop.
 - [ ] Wide/narrow RTL, navigation groups, scientific launchpad, fonts, light/dark and reading focus. Measure real reader performance. Rapid page navigation, normal exit/reopen, explicit saves.
@@ -31,6 +31,8 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 
 - [ ] 0.99.8: compare book 23606 printed page 360 after newline and symbol styling; roots-only vs active branch; preserve cross-surah source parent and citation selection. 172 authored tests, Windows pending.
 
-- [ ] 0.99.9: read-only snapshot inspection, reject unrelated DB, compare research counts and restore using a separate test profile; export one direct search page and verify source fields and no-overwrite. Review datasets and readiness center. 176 authored tests, actual Windows execution pending.
+- [ ] 0.99.9: read-only snapshot inspection, reject unrelated DB, compare research counts and restore using a separate test profile; export one direct search page and verify source fields and no-overwrite. Review datasets and readiness center. 177 authored tests, actual Windows execution pending.
 
-- [ ] Honorifics: toggle full text vs source glyphs in both reading modes, copy with exact source offsets across multiple ligatures; test PUA unchanged. 176 authored tests.
+- [ ] Honorifics: toggle full text vs source glyphs in both reading modes, copy with exact source offsets across multiple ligatures; test PUA unchanged. 177 authored tests.
+
+- [ ] Verify formatted span cache invalidation on font, heading/color, highlight, honorific toggle, new range/retry; package Arabic guide and manifest. 177 authored tests.

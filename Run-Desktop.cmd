@@ -156,6 +156,8 @@ copy /Y "%~dp0Launch-Studio.cmd" "%SHAMELA_DIST%\Launch-Studio.cmd" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0PORTABLE-README.txt" "%SHAMELA_DIST%\PORTABLE-README.txt" >nul
 if errorlevel 1 goto failed
+copy /Y "%~dp0USER-GUIDE.ar.md" "%SHAMELA_DIST%\USER-GUIDE.ar.md" >nul
+if errorlevel 1 goto failed
 copy /Y "%~dp0Install-Studio.cmd" "%SHAMELA_DIST%\Install-Studio.cmd" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Release-Integrity.ps1" "%SHAMELA_DIST%\Release-Integrity.ps1" >nul
