@@ -88,7 +88,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showCommandPalette()async{
    final commands=<({String label,String hint,IconData icon,VoidCallback run})>[
-     (label:'فحص تكامل محرك المكتبة',hint:'اختبار Lucene الفعلي والمتون والعناوين والتقارب وصفحات النتائج',icon:Icons.fact_check_outlined,run:showEngineAcceptance),
+     (label:'فحص تكامل محرك المكتبة',hint:'اختبار Lucene الفعلي ومطابقة محرك الجلسة مع المسار المستقل',icon:Icons.fact_check_outlined,run:showEngineAcceptance),
      (label:'مجلد المكتبة المحلية',hint:'تحديد مجلد الشاملة للتشغيل القادم',icon:Icons.folder_open_outlined,run:showLibraryLocation),
      (label:'شجرة الأسانيد المستوردة',hint:'مسارات الرواة والطرق من ملف موثق بمعرفات صريحة',icon:Icons.account_tree_outlined,run:()=>showNarratorTree()),
      (label:'مختبر المراجع العلمية',hint:'استيراد الشواهد والتفاسير والروايات والتراجم والتحقق النصي',icon:Icons.fact_check_outlined,run:()=>showSourceLinks()),

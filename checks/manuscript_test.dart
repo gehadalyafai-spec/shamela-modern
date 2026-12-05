@@ -28,6 +28,12 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('cursor acceptance has a distinct session parity stage',(){
+    expect(studioAcceptanceStageNames.length,9);
+    expect(studioAcceptanceStageNames.last,'مطابقة محرك الجلسة المستمرة');
+    expect(studioBridgeLengths['CursorSession'],8885);
+  });
+
   test('Word package verifier checks central directory and content CRCs',(){
     final bytes=manuscriptDocx({'name':'بحث'},[{'kind':'quote','text':'نص','citation':'كتاب'}],footnotes:true);
     expect(studioVerifyStoredDocx(bytes,footnotes:true),contains('word/footnotes.xml'));

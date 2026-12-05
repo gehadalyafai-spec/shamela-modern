@@ -84,7 +84,7 @@ String studioCursorRange(int index,int length,int total){
 typedef StudioAcceptanceEntry=({String label,String status,String detail,int ms});
 const studioAcceptanceStageNames=[
  'سلامة مساعدات Java','بحث المتون المباشر','الانتقال إلى صفحة نتائج ثانية','إعادة فتح صفحة النتائج الأولى',
- 'نطاق كتاب واحد','قراءة عينة من نتائج البحث','فهرس عناوين الأبواب','بحث التقارب داخل Lucene',
+ 'نطاق كتاب واحد','قراءة عينة من نتائج البحث','فهرس عناوين الأبواب','بحث التقارب داخل Lucene','مطابقة محرك الجلسة المستمرة',
 ];
 
 class StudioCursorSession{
@@ -142,11 +142,11 @@ class StudioCursorSession{
  }
 }
 extension ReleaseWorkspace on _LibraryScreenState{
- Future<String> studioCursorHelpers()async{
+ Future<String> studioCursorHelpers({bool session=false})async{
    final helperRoot=bridge?.path;
    if(helperRoot==null)throw StateError('محرك البحث غير جاهز');
-   await pendingCursorAssets.run(helperRoot,()async{
-     for(final name in ['FieldSearchReader','CursorReader','CursorSession']){
+   await pendingCursorAssets.run('$helperRoot:${session?'session':'direct'}',()async{
+     for(final name in session?['CursorSession']:['FieldSearchReader','CursorReader']){
        final file=File('$helperRoot\\$name.class');
        if(await file.exists()){
          final bytes=await file.readAsBytes();
@@ -162,7 +162,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
  Future<StudioCursorSession> openCursorSession({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required bool titles,required int slop})async{
    if(!researchReady||!scopedReady||java==null||jars==null||bridge==null)throw StateError('محرك البحث غير جاهز');
    if(books?.isEmpty==true)throw const FormatException('حدد نطاقًا غير فارغ');
-   final helperRoot=await studioCursorHelpers();
+   final helperRoot=await studioCursorHelpers();await studioCursorHelpers(session:true);
    final temp=await Directory.systemTemp.createTemp('shamela_cursor_session_');
    try{
      String scope='';
@@ -200,7 +200,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
    final starts=<String>[''];
    final snapshots=StudioCursorCache();
    StudioCursorSession? session;
-   bool useSession=true,sessionUsed=false,sessionFallback=false;
+   bool useSession=false,sessionUsed=false,sessionFallback=false;
    Future<void> resetSession()async{final previous=session;session=null;sessionUsed=false;sessionFallback=false;await previous?.close();}
    bool fromCache=false;int? elapsed;
    StudioSearchCancellation? active;
@@ -218,6 +218,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
          final version=result?.version??'';
          change((){busy=true;error='';});
          try{
+           if(result==null){await session?.close();session=null;sessionFallback=false;sessionUsed=false;}
            StudioCursorPage? response;
            if(useSession&&!sessionFallback){
              try{
@@ -249,7 +250,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
            Wrap(spacing:10,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
              SegmentedButton<String>(segments:const [ButtonSegment(value:'phrase',label:Text('عبارة')),ButtonSegment(value:'all',label:Text('كل الكلمات')),ButtonSegment(value:'any',label:Text('أي كلمة')),ButtonSegment(value:'near',label:Text('تقارب'))],selected:{mode},onSelectionChanged:busy?null:(v)=>change(()=>mode=v.first)),
              if(mode=='near')DropdownButton<int>(value:slop,items:[for(final n in [1,2,4,6,10,15,20])DropdownMenuItem(value:n,child:Text('مسافة Lucene $n'))],onChanged:busy?null:(v){if(v!=null)change(()=>slop=v);}),
-             FilterChip(label:const Text('محرك جلسة سريع (تجريبي)'),selected:useSession,onSelected:busy?null:(v)=>change(()=>useSession=v)),
+             FilterChip(label:const Text('محرك جلسة سريع (تجريبي بعد فحص التكامل)'),selected:useSession,onSelected:busy?null:(v)=>change(()=>useSession=v)),
              FilterChip(label:const Text('عناوين الأبواب'),selected:titles,onSelected:busy?null:(v)=>change((){titles=v;if(v)field='body';})),
              if(!titles)SegmentedButton<String>(segments:const [ButtonSegment(value:'body',label:Text('المتن')),ButtonSegment(value:'foot',label:Text('الحواشي')),ButtonSegment(value:'both',label:Text('كلاهما'))],selected:{field},onSelectionChanged:busy?null:(v)=>change(()=>field=v.first)),
              OutlinedButton.icon(onPressed:busy?null:()async{final picked=await chooseSearchScope(ctx,scope??<int>{});if(ctx.mounted&&picked!=null)change(()=>scope=picked);},icon:const Icon(Icons.library_books_outlined),label:Text(scope==null?'كل المكتبة':'${scope!.length} كتاب')),
@@ -262,8 +263,8 @@ extension ReleaseWorkspace on _LibraryScreenState{
          ]else...[
            Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
              Text('$term${mode=='near'?' • تقارب $slop':''} • ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)} • ${scope==null?'كل المكتبة':'${scope!.length} كتاب'}',style:const TextStyle(fontWeight:FontWeight.bold)),
-             OutlinedButton.icon(onPressed:busy?null:()async{await resetSession();if(ctx.mounted)change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});},icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
-           TextButton.icon(onPressed:busy?null:()async{await resetSession();if(!ctx.mounted)return;change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});await run(0);},icon:const Icon(Icons.refresh),label:const Text('تحديث من الفهرس')),
+             OutlinedButton.icon(onPressed:busy?null:()async{change(()=>busy=true);await resetSession();if(ctx.mounted)change((){busy=false;result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});},icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
+           TextButton.icon(onPressed:busy?null:()async{change(()=>busy=true);await resetSession();if(!ctx.mounted)return;change((){busy=false;result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});await run(0);},icon:const Icon(Icons.refresh),label:const Text('تحديث من الفهرس')),
              IconButton(tooltip:'الصفحة السابقة',onPressed:busy||page<=0?null:()=>run(page-1),icon:const Icon(Icons.chevron_right)),
              Text('${page+1} / ${current.total==0?1:(current.total+studioCursorPageSize-1)~/studioCursorPageSize}'),
              IconButton(tooltip:'الصفحة التالية',onPressed:busy||!hasNext?null:()=>run(page+1),icon:const Icon(Icons.chevron_left)),
@@ -500,6 +501,21 @@ extension StudioAcceptance on _LibraryScreenState{
            final page=await search(mode:'near');if(page.rows.isEmpty)return null;
            return '${page.total} وثيقة عند مسافة Lucene الافتراضية 4';
          });
+         await stage('مطابقة محرك الجلسة المستمرة',()async{
+           final a=first,b=next;if(a==null||a.rows.isEmpty)return null;
+           final session=await openCursorSession(term:input,mode:'phrase',field:'body',exclude:'',books:null,titles:false,slop:4);
+           try{
+             final initial=await session.read(field:'body',books:null,cursor:'',version:a.version,offset:0,token:token);
+             if(!studioCursorPageSame(a,initial))throw StateError('صفحة الجلسة الأولى لا تطابق المسار المستقل');
+             if(b==null)return null;
+             final clock=Stopwatch()..start();
+             final second=await session.read(field:'body',books:null,cursor:initial.next,version:initial.version,offset:studioCursorPageSize,token:token);
+             final secondMs=clock.elapsedMilliseconds;
+             final back=await session.read(field:'body',books:null,cursor:'',version:initial.version,offset:0,token:token);
+             if(!studioCursorPageSame(b,second)||!studioCursorPageSame(a,back)||!studioCursorPagesDisjoint(initial,second))throw StateError('نتائج الجلسة المستمرة لا تطابق المسار المستقل');
+             return 'تطابق المتن والمعرفات والترتيب والعدد والنسخة في الصفحتين والرجوع؛ زمن الصفحة الثانية الدافئة $secondMs ms';
+           }finally{await session.close();}
+         });
        }catch(e){log.writeln('توقف الفحص: $e');}
        finally{if(identical(active,token))active=null;if(ctx.mounted)change((){busy=false;runningLabel='';report=log.toString();});}
      }
@@ -517,7 +533,7 @@ extension StudioAcceptance on _LibraryScreenState{
          const SizedBox(height:10),
          Text(complete?(failed==0&&skipped==0?'اجتاز المحرك جميع مراحل الفحص':'اكتمل الفحص — راجع النتائج'):busy?'يجري فحص المكتبة المحلية':'تحقق من محرك المكتبة',style:const TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),
          const SizedBox(height:8),
-         const Text('ثماني مراحل فعلية على الفهرس والكتب المحلية دون تعديل المحتوى أو موضع القراءة.',style:TextStyle(color:Color(0xffd3e4da),fontSize:15,height:1.6)),
+         const Text('تسع مراحل فعلية على الفهرس والكتب المحلية دون تعديل المحتوى أو موضع القراءة.',style:TextStyle(color:Color(0xffd3e4da),fontSize:15,height:1.6)),
          const SizedBox(height:16),LinearProgressIndicator(value:entries.length/studioAcceptanceStageNames.length,color:const Color(0xffd9c79d),backgroundColor:Colors.white24,minHeight:6),
          const SizedBox(height:8),Text('${entries.length} / ${studioAcceptanceStageNames.length} مراحل مكتملة',style:const TextStyle(color:Colors.white70)),
        ])),

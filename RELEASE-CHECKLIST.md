@@ -1,8 +1,8 @@
 # Shamela Studio 0.99.5 — final candidate acceptance
 
-Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 165 authored tests; Windows analyzer and complete test suite still pending.
+Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 166 authored tests; Windows analyzer and complete test suite still pending.
 
-- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 165 tests.
+- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 166 tests.
 - [x] 0.99.0 baseline: 8/8 actual engine checks succeeded with the reported query and sample.
 - [ ] 0.99.1 dashboard and cached search: first page, next page, return to cached first, refresh from index, repeat after TTL. Ctrl+K > فحص تكامل محرك المكتبة; run a common phrase; copy report; investigate failures and repeat inconclusive tests with a suitable term. Actual bridge bytes, body cursor, next/previous, scope, sample read, title mapping, slop.
 - [ ] Wide/narrow RTL, navigation groups, scientific launchpad, fonts, light/dark and reading focus. Measure real reader performance. Rapid page navigation, normal exit/reopen, explicit saves.
@@ -19,6 +19,8 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 
 - [ ] 0.99.4: cold/retained book metadata open, long book and large outline, lazy scrolling, seek in mounted cards and across windows, cancellation while switching books, toolbar response, profile persistence after idle/normal close. Compare actual performance; inspect diagnostics. 161 authored tests.
 
-- [ ] 0.99.5: validate saved datasets reopen/remove/replace and full backup; compare Debug and optimized Release frame samples using same book and actions; verify DOCX in Word and PDF in viewer; corrupt output and verify rejection; verify optimized build lock preflight. 165 authored tests; actual Windows execution pending.
+- [ ] 0.99.5: validate saved datasets reopen/remove/replace and full backup; compare Debug and optimized Release frame samples using same book and actions; verify DOCX in Word and PDF in viewer; corrupt output and verify rejection; verify optimized build lock preflight. 166 authored tests; actual Windows execution pending.
 
 - [ ] CursorSession: compare first/second/back pages and total/version/IDs against one-shot cursor on actual Lucene for body, foot, title, near, excluded terms and scoped books; cancel/refresh/close; fallback and version-change behavior. Packed helper structurally checked; runtime acceptance pending.
+
+- [ ] Acceptance stage 9: actual parity with the independent cursor first/second/back; do not approve the experimental session on structural Java compilation alone.
