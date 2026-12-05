@@ -28,6 +28,14 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('AI excerpt chooses a literal window near a matching phrase',(){
+    final text=List.filled(1500,'كلمة').join(' ')+'\nالدِّينُ النَّصيحةُ حديث عظيم\n'+List.filled(500,'كلمة').join(' ');
+    final excerpt=studioAiExcerpt(text,['الدين النصيحة'],limit:200);
+    expect(text.contains(excerpt),isTrue);
+    expect(studioReferenceHasAnchors(excerpt,['الدين النصيحة']),isTrue);
+    expect(excerpt.runes.length,lessThanOrEqualTo(200));
+  });
+
   test('AI plan is bounded and avoids joining across stop words',(){
     final terms=studioAiTerms('ما أثر النية على صحة الأعمال؟');
     expect(terms,contains('أثر النية'));

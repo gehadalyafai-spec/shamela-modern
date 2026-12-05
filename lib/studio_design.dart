@@ -682,6 +682,7 @@ extension StudioDesign on _LibraryScreenState{
      (label:'دليل المؤلفين',icon:Icons.people_outline,run:showAuthorIndex,chosen:false),
      (label:'البحث العلمي',icon:Icons.manage_search,run:()=>textSearch(),chosen:false),
      (label:'البحث الممتد',icon:Icons.view_list_outlined,run:()=>showPagedSearch(),chosen:false),
+     (label:'الباحث الذكي AI',icon:Icons.psychology_outlined,run:()=>showStudioAI(),chosen:false),
      (label:'المفضلة',icon:Icons.star_border,run:(){browseCollection(null);refreshState(()=>favoritesOnly=true);},chosen:!home&&studioBrowsing&&favoritesOnly),
      (label:'مركز الباحث',icon:Icons.edit_note,run:showResearchCenter,chosen:false),
      (label:'المحفوظات',icon:Icons.bookmarks_outlined,run:showSaved,chosen:false),
