@@ -28,6 +28,26 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('chat reads actual local catalog counts without model guesses',(){
+    final catalog=studioChatCatalog([
+      {'book_id':1,'book_category':3,'main_author':7},
+      {'book_id':2,'book_category':3,'main_author':7},
+      {'book_id':3,'book_category':6,'main_author':8},
+    ],[{'category_id':3,'category_name':'التفسير'},{'category_id':6,'category_name':'الحديث'}]);
+    expect(catalog['catalog_records'],3);
+    expect(catalog['distinct_main_author_ids'],2);
+    expect(catalog['category_count'],2);
+    expect((catalog['categories'] as List).first['records'],2);
+    expect(studioChatCatalogQuestion('ممكن اعرف كيف اتصالك بالمكتبة وكم عدد الكتب واقسام المكتبة'),isTrue);
+    expect(studioChatCatalogQuestion('كم عدد الكتب وأقسام المكتبة؟'),isTrue);
+    expect(studioChatCatalogQuestion('ما حكم التلفظ بالنية حسب المذاهب؟'),isFalse);
+    expect(studioChatCatalogQuestion('كم كتابا ألف ابن تيمية؟'),isFalse);
+    expect(studioChatCatalogAnswer(catalog,engineReady:true),contains('سجلات الكتب: **3**'));
+    expect(studioChatPrompt('ما أقسام المكتبة؟',[],[],library:true,catalog:catalog),contains('"catalog_records":3'));
+    expect(studioChatPlanTerms({'terms':['التلفظ بالنية','نية الصلاة']}),['التلفظ بالنية','نية الصلاة']);
+    expect(()=>studioChatPlanTerms({'terms':[]}),throwsFormatException);
+  });
+
   test('chat hides generic question words and retains topical phrases',(){
     final terms=studioChatSearchTerms('ممكن تجيب لي باختصار عن حكم التلفظ بالنية حسب المذاهب والارجح فيها');
     expect(terms,contains('التلفظ بالنية'));
@@ -37,7 +57,7 @@ void main(){
   });
   test('chat citations are local to each answer and unknown numbers stay unresolved',(){
     expect(studioChatCitedNumbers('نص [S1] [S3] [S99]',3),{1,3});
-    expect(studioChatMarkdown('قول [S1] [S99]',1),'قول [1](shamela-source:1) [مرجع غير متاح]');
+    expect(studioChatMarkdown('قول [S1] [S99]',1),'قول [[1]](shamela-source:1) [مرجع غير متاح]');
     expect(studioChatPrompt('سؤال',[],[],library:false),contains('وضع المحادثة العامة'));
   });
 
