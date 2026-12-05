@@ -114,6 +114,60 @@ String auditPageKind(String body,String foot){
  if(foot.trim().isNotEmpty)return 'foot_only';
  return 'empty';
 }
+/// Fixed excerpts retrieved from the Shamela connector; no runtime network.
+class StudioReferenceSample {
+ const StudioReferenceSample(this.key,this.printedPage,this.field,this.anchors);
+ final String key,printedPage,field;
+ final List<String> anchors;
+ String get url {final p=studioPageKey(key);return 'https://shamela.ws/book/${p.book}/${p.page}';}
+}
+const studioReferenceSamples=<StudioReferenceSample>[
+ StudioReferenceSample('23606-347','360','body',[
+   'بسم الله الرحمن الرحيم',
+   'وهذه خمسة أشياء: مدخل الصدق، ومخرج الصدق، ولسان الصدق، وقدم الصدق، ومقعد الصدق',
+ ]),
+ StudioReferenceSample('30100-5','9','foot',[
+   'الفصل الأول دراسة الكتاب','الحالة السياسية والعلمية',
+   'شهد العالم الإسلامي عامة والعراق خاصة فاجعة',
+ ]),
+ StudioReferenceSample('30100-6','10','foot',[
+   'أعانهم على ذلك خيانة، وحقد دفين، مع ضعف في أواصر الأمة',
+   'دخل التتار العراق، وقتلوا الخليفة المستعصم بالله',
+ ]),
+];
+// Normalize only comparison copies, never the stored source.
+String studioReferenceNormalize(String plain)=>norm(studioReadingDisplay(plain,expandHonorifics:true))
+ .replaceAll(RegExp(r'[\s،؛:!?؟.,«»()\[\]{}﴿﴾_\-–—*]+'),' ').trim();
+bool studioReferenceHasAnchors(String plain,List<String> anchors){
+ final text=' ${studioReferenceNormalize(plain)} ';
+ return anchors.isNotEmpty&&anchors.every((anchor){
+   final normalized=studioReferenceNormalize(anchor);
+   return normalized.isNotEmpty&&text.contains(' $normalized ');
+ });
+}
+Map<String,Object?> studioCompareReference(StudioReferenceSample sample,String rawBody,String rawFoot){
+ final body=readableText(rawBody),foot=readableText(rawFoot);
+ final expected=sample.field=='body'?body:foot,other=sample.field=='body'?foot:body;
+ final expectedMatch=studioReferenceHasAnchors(expected,sample.anchors);
+ final otherMatch=studioReferenceHasAnchors(other,sample.anchors);
+ final kind=auditPageKind(body,foot);
+ final status=expectedMatch
+   ?(other.trim().isEmpty?'sample_match':'field_layout_differs')
+   :otherMatch?'other_field':'sample_difference';
+ return {'requested_id':sample.key,'printed_page':sample.printedPage,'url':sample.url,
+   'reference_field':sample.field,'reference_other_field_empty':true,
+   'anchors':sample.anchors,'raw_kind':auditPageKind(rawBody,rawFoot),'visible_kind':kind,
+   'expected_field_match':expectedMatch,'other_field_match':otherMatch,'status':status};
+}
+String studioReferenceStatus(Object? value)=>switch(value){
+ 'sample_match'=>'العينة متوافقة',
+ 'field_layout_differs'=>'النص موجود لكن توزيع الحقول مختلف',
+ 'other_field'=>'العينة موجودة في الحقل الآخر',
+ 'sample_difference'=>'العينة مختلفة أو غير موجودة',
+ 'missing_book'=>'ملف الكتاب غير موجود محليًا',
+ 'error'=>'تعذر التحقق',
+ _=>'غير مفحوص',
+};
 Set<int>? auditScopeIds(String input){
  final value=input.trim();
  if(value.isEmpty||value=='all')return null;
@@ -132,7 +186,7 @@ class AuditBookResult{
  final String name;
  final Object? category;
  int pages=0,checked=0,body=0,footOnly=0,empty=0,errors=0,privateUse=0,replacement=0,invalidIds=0,missing=0,duplicate=0;
- final emptyIds=<String>[],missingIds=<String>[],duplicateIds=<String>[];
+ final emptyIds=<String>[],footOnlyIds=<String>[],missingIds=<String>[],duplicateIds=<String>[];
  int aliasLinks=0,aliasResolved=0,aliasErrors=0,indexOnlyResolved=0;
  final indexOnlyAttempts=<Map<String,Object?>>[];
  int get attempted=>checked+missing+duplicate+errors;
@@ -144,7 +198,7 @@ class AuditBookResult{
    checked++;
    switch(auditPageKind(rawBody,rawFoot)){
      case 'body':body++;break;
-     case 'foot_only':footOnly++;sample('$key foot_only');break;
+     case 'foot_only':footOnly++;footOnlyIds.add(key);sample('$key foot_only');break;
      default:empty++;emptyIds.add(key);sample('$key empty');
    }
    var private=false,replaced=false;
@@ -178,7 +232,7 @@ class AuditBookResult{
    _=>empty>0||footOnly>0?'المواضع قابلة للاسترجاع مع ملاحظات على الحقول':'جميع المواضع قابلة للاسترجاع',
  };
  bool get flagged=>status!='ok'||footOnly+empty+errors+privateUse+replacement+invalidIds+missing+duplicate>0;
- Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'alias_links':aliasLinks,'alias_resolved':aliasResolved,'alias_errors':aliasErrors,'alias_failures':aliasFailures,'index_only_resolved':indexOnlyResolved,'index_only_attempts':indexOnlyAttempts,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
+ Map<String,Object?> toJson()=>{'id':id,'name':name,'category':category,'status':status,'index_coverage':indexCoverage,'alias_links':aliasLinks,'alias_resolved':aliasResolved,'alias_errors':aliasErrors,'alias_failures':aliasFailures,'index_only_resolved':indexOnlyResolved,'index_only_attempts':indexOnlyAttempts,'detail':detail,'pages':pages,'checked':checked,'body':body,'foot_only':footOnly,'empty':empty,'errors':errors,'private_use_pages':privateUse,'replacement_pages':replacement,'invalid_ids':invalidIds,'samples':samples,'attempted':attempted,'missing_documents':missing,'duplicate_page_ids':duplicate,'empty_ids':emptyIds,'foot_only_ids':footOnlyIds,'missing_ids':missingIds,'duplicate_ids':duplicateIds};
 }
 
 extension StudioIntegrity on _LibraryScreenState{
@@ -201,6 +255,9 @@ class _IntegrityAudit extends StatefulWidget{
 }
 class _IntegrityAuditState extends State<_IntegrityAudit>{
  final results=<AuditBookResult>[];
+ final referenceResults=<Map<String,Object?>>[];
+ String referenceStartedAt='',referenceFinishedAt='';
+ bool referenceComplete=false;
  final categories=<Object?,int>{};
  StudioLiveReader? worker;
  bool busy=false,stop=false,complete=false,deep=false,issuesOnly=true,exporting=false;
@@ -300,9 +357,40 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){message='تعذر بدء الفحص: $ex';}
    finally{worker?.close();worker=null;if(mounted)setState((){busy=false;active='';});}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v5','root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Future<void> scanReferences()async{
+   if(busy||exporting)return;
+   setState((){busy=true;stop=false;referenceComplete=false;referenceResults.clear();message='';referenceStartedAt=DateTime.now().toIso8601String();referenceFinishedAt='';});
+   try{
+     final exe=widget.executable,args=widget.arguments;
+     if(exe==null||args==null)throw StateError('محرك القراءة غير جاهز');
+     worker=StudioLiveReader(exe,args);
+     await worker!.warm();
+     final aliases=StudioAliasResolver(widget.bookPath);
+     for(final sample in studioReferenceSamples){
+       if(stop||!mounted)break;
+       final row=<String,Object?>{'requested_id':sample.key,'url':sample.url,'printed_page':sample.printedPage,'reference_field':sample.field};
+       try{
+         if(!await File(widget.bookPath(studioPageKey(sample.key).book)).exists()){
+           row['status']='missing_book';
+         }else{
+           final source=aliases.resolve(sample.key);
+           row['source_id']=source;
+           final raw=await worker!.read(source);
+           row.addAll(studioCompareReference(sample,raw.body,raw.foot));
+         }
+       }catch(ex){row['status']='error';row['error']='$ex';}
+       if(!mounted)return;
+       setState(()=>referenceResults.add(row));
+       await Future<void>.delayed(Duration.zero);
+     }
+     referenceComplete=!stop&&referenceResults.length==studioReferenceSamples.length;
+     message=referenceComplete?'انتهت مراجعة العينات؛ المطابقة لا تشمل كامل الصفحات.':'لم يكتمل فحص العينات.';
+   }catch(ex){message='تعذر بدء الفحص المرجعي: $ex';}
+   finally{worker?.close();worker=null;referenceFinishedAt=DateTime.now().toIso8601String();if(mounted)setState(()=>busy=false);}
+ }
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v6','reference_audit':{'source':'Shamela connector fixed excerpts','retrieved_date':'2026-12-05','comparison':'normalized excerpt presence and field layout; not full text','started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':studioReferenceSamples.length,'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
  Future<void> export()async{
-   if(busy||exporting||results.isEmpty)return;
+   if(busy||exporting||(results.isEmpty&&referenceResults.isEmpty))return;
    setState(()=>exporting=true);
    try{
      final dest=await fs.getSaveLocation(suggestedName:'Shamela-integrity-${DateTime.now().millisecondsSinceEpoch}.json',acceptedTypeGroups:const [fs.XTypeGroup(label:'JSON',extensions:['json'])]);
@@ -327,8 +415,14 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
        SizedBox(width:230,child:TextField(enabled:!busy&&!exporting,decoration:const InputDecoration(labelText:'معرفات كتب، مفصولة بفواصل'),onChanged:(v)=>setState(()=>scope=v.trim().isEmpty?'all':v.trim()))),
        FilledButton.icon(onPressed:busy||exporting?null:scan,icon:const Icon(Icons.play_arrow),label:const Text('ابدأ التدقيق')),
        OutlinedButton.icon(onPressed:busy&&!stop?()=>setState(()=>stop=true):null,icon:const Icon(Icons.stop),label:const Text('إيقاف بعد الطلب الحالي')),
-       OutlinedButton.icon(onPressed:busy||exporting||results.isEmpty?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير JSON')),
+       OutlinedButton.icon(onPressed:busy||exporting?null:scanReferences,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص عينات الشاملة المرجعية')),
+       OutlinedButton.icon(onPressed:busy||exporting||(results.isEmpty&&referenceResults.isEmpty)?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير JSON')),
      ]),
+     const Padding(padding:EdgeInsets.symmetric(vertical:4),child:Text('الفحص المرجعي يقارن ٣ عينات ثابتة من الشاملة بتاريخ ٥ ديسمبر ٢٠٢٦ بلا إنترنت. لا يعدّل الحقول ولا يثبت تطابق النص الكامل.')),
+     if(referenceResults.isNotEmpty)ExpansionTile(
+       title:Text('العينات المرجعية: ${referenceResults.length}/${studioReferenceSamples.length} · المتوافقة: ${referenceResults.where((r)=>r['status']=='sample_match').length}'),
+       children:[for(final r in referenceResults)ListTile(dense:true,title:Text("${r['requested_id']} · ${studioReferenceStatus(r['status'])}"),subtitle:SelectableText("${r['url']}\n${r['error']??r['visible_kind']??r['reference_field']}"),trailing:IconButton(tooltip:'نسخ رابط المرجع',onPressed:()=>Clipboard.setData(ClipboardData(text:str(r['url']))),icon:const Icon(Icons.copy)))],
+     ),
      if(deep)const Padding(padding:EdgeInsets.symmetric(vertical:6),child:Text('الفحص العميق يستمر عند غياب وثيقة أو تكرار معرفها، ويتوقف عند تعطل الاتصال بالمحرك. اترك المعرفات فارغة للفحص الشامل (قد يستغرق وقتًا طويلًا).')),
      if(total>0)LinearProgressIndicator(value:done/total),
      const SizedBox(height:8),
@@ -344,7 +438,10 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
      Wrap(spacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[FilterChip(label:const Text('الملاحظات فقط'),selected:issuesOnly,onSelected:(v)=>setState(()=>issuesOnly=v)),SizedBox(width:260,child:TextField(decoration:const InputDecoration(hintText:'ابحث في التقرير',prefixIcon:Icon(Icons.search)),onChanged:(v)=>setState(()=>query=v)))]),
      Expanded(child:shown.isEmpty?const Center(child:Text('لا توجد نتائج معروضة')):ListView.builder(itemCount:shown.length,itemBuilder:(_,i){
        final r=shown[i];
-       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | روابط ${r.aliasResolved}/${r.aliasLinks} | غير مسترجعة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.indexOnlyAttempts.isNotEmpty)...[
+       return ExpansionTile(title:Text('${r.name} · ${r.id}'),subtitle:Text('${r.status=='ok'?'ملف الكتاب موجود':r.status} · ${r.coverageLabel} | مواضع ${r.pages} | فُحص ${r.checked} | foot فقط ${r.footOnly} | فارغة ${r.empty} | روابط ${r.aliasResolved}/${r.aliasLinks} | غير مسترجعة ${r.missing} | مكررة ${r.duplicate}'),children:[if(r.detail.isNotEmpty)SelectableText(r.detail),if(r.footOnlyIds.isNotEmpty)...[
+         SelectableText('مواضع المتن الفارغ مع وجود foot: ${r.footOnlyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),
+         TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:r.footOnlyIds.join('\n'))),icon:const Icon(Icons.copy),label:const Text('نسخ جميع معرفات المتن الفارغ')),
+       ],if(r.emptyIds.isNotEmpty)SelectableText('مواضع الحقلين الفارغين: ${r.emptyIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.missingIds.isNotEmpty)SelectableText('مواضع بلا وثيقة: ${r.missingIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.duplicateIds.isNotEmpty)SelectableText('معرفات مكررة (وثيقتان فأكثر): ${r.duplicateIds.take(30).join(', ')}',textDirection:TextDirection.ltr),if(r.indexOnlyAttempts.isNotEmpty)...[
          Text('وجهات alias بلا سجل page: ${r.indexOnlyResolved} / ${r.indexOnlyAttempts.length}'),
          for(final item in r.indexOnlyAttempts.take(30))SelectableText('${item['requested_id']} → ${item['target_id']} · ${item['status']}'),
        ],if(r.aliasFailures.isNotEmpty)...[

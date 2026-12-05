@@ -28,6 +28,28 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reference samples allow display normalization but never merge fields',(){
+    const sample=StudioReferenceSample('23606-347','360','body',['بسم الله الرحمن الرحيم','مدخل الصدق، ومخرج الصدق']);
+    const body='<span data-type="title">عنوان</span> ﷽ مَدْخَل الصِّدق، ومَخرج الصِّدق';
+    expect(studioCompareReference(sample,body,'')['status'],'sample_match');
+    expect(studioCompareReference(sample,'',body)['status'],'other_field');
+    expect(studioCompareReference(sample,body,'حاشية')['status'],'field_layout_differs');
+    expect(studioCompareReference(sample,'﷽','مدخل الصدق ومخرج الصدق')['status'],'sample_difference');
+    expect(studioCompareReference(sample,'','')['status'],'sample_difference');
+    expect(studioReferenceHasAnchors('مدخل الصدق ومخرجه',['مدخل الصدق ومخرج الصدق']),isFalse);
+  });
+  test('reference foot-only layout and full foot-only audit IDs are preserved',(){
+    const sample=StudioReferenceSample('30100-5','9','foot',['الفصل الأول دراسة الكتاب']);
+    const foot='الفصل الأول دراسة الكتاب\n_________\n(١) حاشية';
+    expect(studioCompareReference(sample,'',foot)['status'],'sample_match');
+    expect(studioCompareReference(sample,foot,'')['status'],'other_field');
+    final result=AuditBookResult(30100,'المنتخب',null);
+    for(var i=1;i<=40;i++){result.accept('30100-$i','',foot);}
+    expect(result.footOnly,40);
+    expect(result.toJson()['foot_only_ids'],[for(var i=1;i<=40;i++)'30100-$i']);
+    expect(result.samples.length,12);
+  });
+
   test('reader span cache reuses only an identical display signature',(){
     final cache=StudioReaderSpanCache();var builds=0;
     TextSpan build(){builds++;return const TextSpan(text:'نص');}
