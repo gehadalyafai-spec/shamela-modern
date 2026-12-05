@@ -124,13 +124,14 @@ String manuscriptWordStyles(){
  }
  return '$out</w:styles>';
 }
-String manuscriptFootnoteReference(String text,int id)=>'<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText(text)}</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="$id"/></w:r></w:p>';
+String studioWordInlineRuns(String text)=>text.replaceAll('\r\n','\n').replaceAll('\r','\n').split('\n').map((line)=>'<w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve">${xmlText(line)}</w:t></w:r>').join('<w:r><w:br/></w:r>');
+String manuscriptFootnoteReference(String text,int id)=>'<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr>${studioWordInlineRuns(text)}<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="$id"/></w:r></w:p>';
 String manuscriptFootnotes(List<Map<String,dynamic>> blocks){
  final out=StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>');
  var id=0;
  for(final b in blocks.where((b)=>b['kind']=='quote')){
    id++;
-   out.write('<w:footnote w:id="$id"><w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve"> ${xmlText(b['citation'])}</w:t></w:r></w:p></w:footnote>');
+   out.write('<w:footnote w:id="$id"><w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>${studioWordInlineRuns(' ${b['citation']}')}</w:p></w:footnote>');
  }
  return '$out</w:footnotes>';
 }
@@ -157,7 +158,7 @@ Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> b
     }else if(section!=null){xml.write(manuscriptWordHeading(numberHeadings?'${section.number}  ${section.title}':section.title,section.level,bookmark:'${i+1}'));}
     else{xml.write(docParagraph(str(b['text'])));}
   }
-  if(refs.isNotEmpty){xml.write(docParagraph('المواضع والمراجع',heading:true));for(var i=0;i<refs.length;i++){xml.write(docParagraph('[${i+1}] ${refs[i]}'));}}
+  if(refs.isNotEmpty){xml.write(docParagraph('المواضع والمراجع',heading:true));for(var i=0;i<refs.length;i++){xml.write(docParagraph(footnotes?'• ${refs[i]}':'[${i+1}] ${refs[i]}'));}}
   xml.write('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>');
   return zipStored({
     '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${footnotes?'<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>':''}</Types>',

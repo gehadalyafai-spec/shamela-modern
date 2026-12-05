@@ -25,6 +25,47 @@ StudioCursorPage studioDecodeCursorPage(String output,{required String field,req
  return (total:total,version:version,next:next,rows:rows);
 }
 
+// Per-query snapshots only: reset at new query/refresh, bounded LRU, no disk writes.
+class StudioCursorCache{
+ StudioCursorCache({int capacity=6,int budget=12*1024*1024,this.ttlMs=120000,int Function()? now})
+   :_now=now??(()=>DateTime.now().millisecondsSinceEpoch),
+    _cache=StudioMemoryCache<int,({StudioCursorPage page,int at,int weight})>(capacity,maxWeight:budget,weigh:(e)=>e.weight);
+ final int ttlMs;
+ final int Function() _now;
+ final StudioMemoryCache<int,({StudioCursorPage page,int at,int weight})> _cache;
+ int get length=>_cache.length;
+ int get weight=>_cache.weight;
+ StudioCursorPage? get(int index,String version,int total){
+   final e=_cache.get(index);
+   if(e==null)return null;
+   final age=_now()-e.at;
+   if(age<0||age>=ttlMs||e.page.version!=version||e.page.total!=total){_cache.remove(index);return null;}
+   return e.page;
+ }
+ bool put(int index,StudioCursorPage page){
+   if(index<0)return false;
+   var weight=256+studioTextWeight(page.version)+studioTextWeight(page.next);
+   for(final row in page.rows){
+     for(final item in row.entries){weight+=studioTextWeight(item.key)+studioTextWeight(item.value);}
+     if(weight>(_cache.maxWeight??0)){_cache.remove(index);return false;}
+   }
+   final copy=(total:page.total,version:page.version,next:page.next,rows:List<Map<String,String>>.unmodifiable(page.rows.map((r)=>Map<String,String>.unmodifiable(r))));
+   _cache.put(index,(page:copy,at:_now(),weight:weight));
+   return _cache.containsKey(index);
+ }
+ void clear()=>_cache.clear();
+}
+String studioCursorRange(int index,int length,int total){
+ if(total==0||length==0)return '0 / $total';
+ return '${index*studioCursorPageSize+1}–${index*studioCursorPageSize+length} / $total';
+}
+typedef StudioAcceptanceEntry=({String label,String status,String detail,int ms});
+const studioAcceptanceStageNames=[
+ 'سلامة مساعدات Java','بحث المتون المباشر','الانتقال إلى صفحة نتائج ثانية','إعادة فتح صفحة النتائج الأولى',
+ 'نطاق كتاب واحد','قراءة عينة من نتائج البحث','فهرس عناوين الأبواب','بحث التقارب داخل Lucene',
+];
+const studioAcceptanceBaselineMs=[42,4210,2694,1464,1422,108,2553,1549];
+
 extension ReleaseWorkspace on _LibraryScreenState{
  Future<StudioCursorPage> cursorResearch({required String term,required String mode,required String field,required String exclude,required Set<int>? books,required String cursor,required String version,required int offset,required StudioSearchCancellation cancellation,bool titles=false,int slop=4})async{
    cancellation.check();
@@ -57,12 +98,17 @@ extension ReleaseWorkspace on _LibraryScreenState{
    StudioCursorPage? result;int page=-1,slop=4;bool busy=false,titles=initialTitles;
    if(titles)field='body';
    final starts=<String>[''];
+   final snapshots=StudioCursorCache();
+   bool fromCache=false;int? elapsed;
    StudioSearchCancellation? active;
    try{
      await showDialog<void>(context:parent??studioContext,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
        Future<void> run(int target)async{
          if(busy||term.trim().isEmpty||target<0)return;
          if(scope?.isEmpty==true){change(()=>error='حدد كتابًا واحدًا على الأقل');return;}
+         final clock=Stopwatch()..start();
+         final previous=result;
+         if(previous!=null){final saved=snapshots.get(target,previous.version,previous.total);if(saved!=null){change((){page=target;result=saved;fromCache=true;elapsed=clock.elapsedMilliseconds;error='';});return;}}
          final cursor=target<starts.length?starts[target]:result?.next;
          if(cursor==null||(target>0&&cursor.isEmpty))return;
          final token=StudioSearchCancellation();active=token;
@@ -71,8 +117,10 @@ extension ReleaseWorkspace on _LibraryScreenState{
          try{
            final response=await cursorResearch(term:term.trim(),mode:mode,field:field,exclude:exclude.trim(),books:scope,cursor:cursor,version:version,offset:target*studioCursorPageSize,cancellation:token,titles:titles,slop:slop);
            if(!ctx.mounted)return;
-           if(result!=null&&result!.total!=response.total)throw const FormatException('تغير عدد المطابقات؛ ابدأ بحثًا جديدًا');
-           change((){if(target==starts.length)starts.add(cursor);page=target;result=response;});
+           if(result!=null&&(result!.total!=response.total||result!.version!=response.version))throw const FormatException('تغير الفهرس؛ ابدأ بحثًا جديدًا');
+           if(previous!=null&&(target-page).abs()==1&&!studioCursorPagesDisjoint(previous,response))throw const FormatException('تداخل صفحات النتائج؛ أعد البحث');
+           snapshots.put(target,response);
+           change((){if(target==starts.length)starts.add(cursor);page=target;result=response;fromCache=false;elapsed=clock.elapsedMilliseconds;});
          }catch(e){if(ctx.mounted)change(()=>error=token.cancelled?'أُلغي الطلب؛ بقيت الصفحة السابقة.':'تعذر البحث: $e');}
          finally{if(identical(active,token))active=null;if(ctx.mounted)change(()=>busy=false);}
        }
@@ -99,14 +147,17 @@ extension ReleaseWorkspace on _LibraryScreenState{
          ]else...[
            Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
              Text('$term${mode=='near'?' • تقارب $slop':''} • ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)} • ${scope==null?'كل المكتبة':'${scope!.length} كتاب'}',style:const TextStyle(fontWeight:FontWeight.bold)),
-             OutlinedButton.icon(onPressed:busy?null:()=>change((){result=null;page=-1;starts..clear()..add('');error='';}),icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
+             OutlinedButton.icon(onPressed:busy?null:()=>change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';}),icon:const Icon(Icons.edit),label:const Text('بحث جديد')),
+           TextButton.icon(onPressed:busy?null:(){change((){result=null;page=-1;starts..clear()..add('');snapshots.clear();fromCache=false;elapsed=null;error='';});run(0);},icon:const Icon(Icons.refresh),label:const Text('تحديث من الفهرس')),
              IconButton(tooltip:'الصفحة السابقة',onPressed:busy||page<=0?null:()=>run(page-1),icon:const Icon(Icons.chevron_right)),
              Text('${page+1} / ${current.total==0?1:(current.total+studioCursorPageSize-1)~/studioCursorPageSize}'),
              IconButton(tooltip:'الصفحة التالية',onPressed:busy||!hasNext?null:()=>run(page+1),icon:const Icon(Icons.chevron_left)),
-             Text('${current.rows.length} من ${current.total} وثيقة'),
+             Text(studioCursorRange(page,current.rows.length,current.total)),
+             if(elapsed!=null)Text('${fromCache?'لقطة مؤقتة':'استعلام مباشر'} · $elapsed ms',style:TextStyle(color:accent,fontWeight:FontWeight.w600)),
              TextButton.icon(onPressed:busy||current.rows.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:['البحث المباشر: $term · صفحة ${page+1} · ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)}',for(final row in current.rows)'${row['id']} · ${str(byId[studioResultBookId(row['id']!)]?['book_name'])}\n${studioSearchHitText(row)}'].join('\n\n'))),icon:const Icon(Icons.copy),label:const Text('نسخ الصفحة')),
            ]),
          ],
+         if(current!=null)Padding(padding:const EdgeInsets.only(top:8),child:Text('الصفحات المخزنة مؤقتًا لجلستك فقط: ${snapshots.length} (حتى 6، 12 MiB، دقيقتان). لإعادة التحقق من الفهرس اضغط تحديث.',style:TextStyle(color:muted,fontSize:12))),
          if(busy)Row(children:[const Expanded(child:LinearProgressIndicator()),TextButton(onPressed:active?.cancelled==true?null:(){active?.cancel();change((){});},child:const Text('إلغاء'))]),
          if(error.isNotEmpty)SelectableText(error,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
          const Divider(),
@@ -265,21 +316,22 @@ extension StudioAcceptance on _LibraryScreenState{
    },icon:const Icon(Icons.folder_open_outlined),label:const Text('اختيار مجلد'))])));
  }
  Future<void> showEngineAcceptance()async{
-   String term='الحمد لله',report='';bool busy=false;
+   String term='الحمد لله',report='',runningLabel='';bool busy=false,showRaw=false;
    int passed=0,failed=0,skipped=0;
+   final entries=<StudioAcceptanceEntry>[];
    StudioSearchCancellation? active;
    try{await showDialog<void>(context:studioContext,barrierDismissible:false,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:StatefulBuilder(builder:(ctx,change){
      Future<void> run()async{
        if(busy||term.trim().isEmpty)return;
        final input=term.trim(),token=StudioSearchCancellation();active=token;
        final log=StringBuffer('Shamela Studio — فحص التكامل المحلي\nعبارة: $input\nمجلد المكتبة: $root\n');
-       change((){busy=true;passed=0;failed=0;skipped=0;report=log.toString();});
+       change((){busy=true;passed=0;failed=0;skipped=0;entries.clear();runningLabel='';report=log.toString();});
        void emit(String label,String status,String detail,int ms){
          log.writeln('$status | $label | $ms ms | $detail');
-         if(ctx.mounted)change((){if(status=='نجح'){passed++;}else if(status=='فشل'){failed++;}else{skipped++;}report=log.toString();});
+         if(ctx.mounted)change((){entries.add((label:label,status:status,detail:detail,ms:ms));if(status=='نجح'){passed++;}else if(status=='فشل'){failed++;}else{skipped++;}report=log.toString();});
        }
        Future<void> stage(String label,Future<String?> Function() action)async{
-         token.check();final timer=Stopwatch()..start();
+         token.check();if(ctx.mounted)change(()=>runningLabel=label);final timer=Stopwatch()..start();
          try{final detail=await action();token.check();emit(label,detail==null?'لم يُحسم':'نجح',detail??'لا توجد عينة كافية',timer.elapsedMilliseconds);}
          catch(e){if(token.cancelled)rethrow;emit(label,'فشل',str(e),timer.elapsedMilliseconds);}
        }
@@ -333,21 +385,71 @@ extension StudioAcceptance on _LibraryScreenState{
            return '${page.total} وثيقة عند مسافة Lucene الافتراضية 4';
          });
        }catch(e){log.writeln('توقف الفحص: $e');}
-       finally{if(identical(active,token))active=null;if(ctx.mounted)change((){busy=false;report=log.toString();});}
+       finally{if(identical(active,token))active=null;if(ctx.mounted)change((){busy=false;runningLabel='';report=log.toString();});}
      }
-     return Dialog.fullscreen(child:Scaffold(backgroundColor:surface,appBar:AppBar(title:const Text('مختبر قبول محرك المكتبة'),leading:IconButton(onPressed:busy?null:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       studioBanner('فحص المكتبة الحقيقية','تشغيل طلبات قراءة وبحث فعلية محليًا دون تعديل الكتب أو موضع القراءة.',Icons.fact_check_outlined),
-       const SizedBox(height:12),const Text('لا يُعد غياب النتائج نجاحًا أو فشلًا؛ اختر عبارة لها مواضع كثيرة في المتون والعناوين. الأزمنة تشمل تشغيل العمليات وليست معيارًا ثابتًا للسرعة.'),
-       TextFormField(initialValue:term,enabled:!busy,decoration:const InputDecoration(labelText:'عبارة اختبار محلية'),onChanged:(v)=>change(()=>term=v)),
-       Wrap(spacing:12,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
-         FilledButton.icon(onPressed:busy||term.trim().isEmpty?null:run,icon:const Icon(Icons.play_arrow),label:const Text('تشغيل فحص التكامل')),
-         if(busy)TextButton(onPressed:()=>active?.cancel(),child:const Text('إيقاف بعد الطلب الجاري')),
-         Text('ناجح: $passed · فشل: $failed · غير محسوم: $skipped'),
-         TextButton.icon(onPressed:report.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:report)),icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),
+     final complete=entries.length==studioAcceptanceStageNames.length&&!busy;
+     final totalMs=entries.fold<int>(0,(sum,e)=>sum+e.ms);
+     final maxMs=entries.fold<int>(1,(n,e)=>e.ms>n?e.ms:n);
+     final theme=Theme.of(ctx),danger=theme.colorScheme.error;
+     final good=accent,warning=night?const Color(0xffffcf82):const Color(0xff91611f);
+     Widget metric(String label,String value,IconData icon,Color color)=>Container(width:185,padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       Icon(icon,color:color,size:23),const SizedBox(height:9),Text(value,style:TextStyle(fontSize:28,fontWeight:FontWeight.bold,color:color)),Text(label,style:TextStyle(color:muted,fontSize:13)),
+     ]));
+     return Dialog.fullscreen(child:Scaffold(backgroundColor:canvas,appBar:AppBar(title:const Text('مختبر قبول محرك المكتبة'),leading:IconButton(tooltip:'إغلاق',onPressed:busy?null:()=>Navigator.pop(dialog),icon:const Icon(Icons.close))),body:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1160),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:night?const Color(0xff263b33):const Color(0xff234b40),borderRadius:BorderRadius.circular(20)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+         const Text('SHAMELA STUDIO / QUALITY LAB',style:TextStyle(color:Color(0xffd9c79d),fontSize:12,letterSpacing:1.2)),
+         const SizedBox(height:10),
+         Text(complete?(failed==0&&skipped==0?'اجتاز المحرك جميع مراحل الفحص':'اكتمل الفحص — راجع النتائج'):busy?'يجري فحص المكتبة المحلية':'تحقق من محرك المكتبة',style:const TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),
+         const SizedBox(height:8),
+         const Text('ثماني مراحل فعلية على الفهرس والكتب المحلية دون تعديل المحتوى أو موضع القراءة.',style:TextStyle(color:Color(0xffd3e4da),fontSize:15,height:1.6)),
+         const SizedBox(height:16),LinearProgressIndicator(value:entries.length/studioAcceptanceStageNames.length,color:const Color(0xffd9c79d),backgroundColor:Colors.white24,minHeight:6),
+         const SizedBox(height:8),Text('${entries.length} / ${studioAcceptanceStageNames.length} مراحل مكتملة',style:const TextStyle(color:Colors.white70)),
+       ])),
+       const SizedBox(height:16),
+       Wrap(spacing:10,runSpacing:10,children:[
+         metric('اختبارات ناجحة','$passed',Icons.check_circle_outline,good),
+         metric('اختبارات فاشلة','$failed',Icons.error_outline,danger),
+         metric('غير محسومة','$skipped',Icons.help_outline,warning),
+         metric('مجموع أزمنة المراحل','${(totalMs/1000).toStringAsFixed(2)} s',Icons.speed,ink),
        ]),
-       if(busy)const LinearProgressIndicator(),const Divider(),
-       Expanded(child:SingleChildScrollView(child:SelectableText(report.isEmpty?'لم يبدأ الفحص.':report,textDirection:TextDirection.rtl))),
-     ]))));
+       const SizedBox(height:16),
+       Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(14)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         Text('إعداد الفحص',style:TextStyle(color:ink,fontSize:18,fontWeight:FontWeight.bold)),
+         const SizedBox(height:8),
+         TextFormField(initialValue:term,enabled:!busy,decoration:const InputDecoration(labelText:'عبارة اختبار محلية',prefixIcon:Icon(Icons.search)),onChanged:(v)=>change(()=>term=v),onFieldSubmitted:(_)=>run()),
+         const SizedBox(height:10),Text('غياب النتائج لا يعني نجاحًا أو فشلًا. الأزمنة تشمل تشغيل العمليات والتخزين المؤقت، ولا تمثل معيار سرعة ثابتًا.',style:TextStyle(color:muted,fontSize:13,height:1.5)),
+         const SizedBox(height:10),
+         Wrap(spacing:10,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+           FilledButton.icon(onPressed:busy||term.trim().isEmpty?null:run,icon:const Icon(Icons.play_arrow),label:const Text('تشغيل فحص التكامل')),
+           if(busy)OutlinedButton.icon(onPressed:()=>active?.cancel(),icon:const Icon(Icons.stop_circle_outlined),label:const Text('إيقاف الفحص')),
+           OutlinedButton.icon(onPressed:report.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:report));if(ctx.mounted)notice('نُسخ التقرير');},icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),
+           if(report.isNotEmpty)TextButton.icon(onPressed:()=>change(()=>showRaw=!showRaw),icon:const Icon(Icons.article_outlined),label:Text(showRaw?'إخفاء التقرير النصي':'عرض التقرير النصي')),
+         ]),
+       ])),
+       const SizedBox(height:24),
+       Text('نتائج مراحل الفحص',style:TextStyle(color:ink,fontSize:22,fontWeight:FontWeight.bold)),
+       const SizedBox(height:4),Text('مرجع المقارنة: تقرير المستخدم بتاريخ 5 ديسمبر 2026، عبارة «الحمد لله». اختلاف الجهاز أو العبارة أو ذاكرة النظام يؤثر في الأزمنة.',style:TextStyle(color:muted,fontSize:12)),
+       const SizedBox(height:10),
+       for(var i=0;i<studioAcceptanceStageNames.length;i++)Builder(builder:(_){
+         final entry=i<entries.length?entries[i]:null;
+         final running=busy&&runningLabel==studioAcceptanceStageNames[i];
+         final color=entry==null?muted:entry.status=='نجح'?good:entry.status=='فشل'?danger:warning;
+         return Container(margin:const EdgeInsets.only(bottom:8),padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:surface,border:Border.all(color:line),borderRadius:BorderRadius.circular(12)),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Container(width:40,height:40,alignment:Alignment.center,decoration:BoxDecoration(color:color.withAlpha(26),borderRadius:BorderRadius.circular(10)),child:running?SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:accent)):Icon(entry==null?Icons.radio_button_unchecked:entry.status=='نجح'?Icons.check_circle_outline:entry.status=='فشل'?Icons.error_outline:Icons.help_outline,color:color,size:23)),
+           const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+             Text('${i+1}. ${studioAcceptanceStageNames[i]}',style:TextStyle(color:ink,fontSize:16,fontWeight:FontWeight.bold)),
+             const SizedBox(height:4),
+             if(entry!=null)...[
+               SelectableText(entry.detail,style:TextStyle(color:ink,fontSize:14,height:1.5)),
+               const SizedBox(height:8),LinearProgressIndicator(value:entry.ms/maxMs,color:color,backgroundColor:line,minHeight:4),
+               const SizedBox(height:5),Text('${entry.ms} ms · المرجع: ${studioAcceptanceBaselineMs[i]} ms',style:TextStyle(color:muted,fontSize:12)),
+             ]else Text(running?'يجري التنفيذ...':'لم يُنفذ بعد',style:TextStyle(color:muted)),
+           ])),const SizedBox(width:8),Text(entry?.status??(running?'جارٍ':'—'),style:TextStyle(color:color,fontWeight:FontWeight.w700)),
+         ]));
+       }),
+       if(showRaw&&report.isNotEmpty)...[const SizedBox(height:18),Text('التقرير النصي الكامل',style:TextStyle(color:ink,fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:8),SelectableText(report,style:TextStyle(color:ink,fontSize:14,height:1.6))],
+       const SizedBox(height:20),
+     ]))))));
    })));}finally{active?.cancel();}
  }
 }

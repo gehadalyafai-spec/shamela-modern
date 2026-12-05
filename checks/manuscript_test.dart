@@ -28,6 +28,40 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('cursor page snapshots are immutable, bounded and expire by query version',(){
+    var now=1000;
+    final cache=StudioCursorCache(capacity:2,budget:8000,ttlMs:100,now:()=>now);
+    final row=<String,String>{'id':'1-1','body':'نص','foot':'','matched_field':'body'};
+    StudioCursorPage page(String version)=>(total:300,version:version,next:'1:ff',rows:[row]);
+    expect(cache.put(0,page('1')),isTrue);
+    row['body']='تعديل';
+    expect(cache.get(0,'1',300)!.rows.single['body'],'نص');
+    expect(()=>cache.get(0,'1',300)!.rows.single['body']='x',throwsUnsupportedError);
+    expect(cache.put(1,page('1')),isTrue);
+    expect(cache.put(2,page('1')),isTrue);
+    expect(cache.length,2);expect(cache.get(0,'1',300),isNull);
+    expect(cache.get(1,'2',300),isNull);
+    now=1100;expect(cache.get(2,'1',300),isNull);
+    expect(cache.put(0,page('1')),isTrue);cache.clear();expect(cache.length,0);
+  });
+  test('oversized cursor snapshots do not exceed budget',(){
+    final cache=StudioCursorCache(budget:1024);
+    final page=(total:1,version:'1',next:'1:ff',rows:[{'id':'1-1','body':List.filled(2000,'a').join(),'foot':'','matched_field':'body'}]);
+    expect(cache.put(0,page),isFalse);expect(cache.weight,0);
+    expect(studioCursorRange(1,100,250),'101–200 / 250');
+    expect(studioCursorRange(2,50,250),'201–250 / 250');
+    expect(studioCursorRange(0,0,0),'0 / 0');
+  });
+  test('Word footnotes preserve multiline quotes and citations with explicit breaks',(){
+    final blocks=<Map<String,dynamic>>[{'kind':'quote','text':'سطر أول\r\nسطر ثان','citation':'كتاب\nصفحة & 2'},{'kind':'quote','text':'اقتباس','citation':'كتاب\nصفحة & 2'}];
+    final zip=readStoredZip(manuscriptDocx({'name':'بحث'},blocks,footnotes:true));
+    expect(zip['word/document.xml'],contains('<w:br/>'));
+    expect(zip['word/document.xml'],contains('w:footnoteReference w:id="2"'));
+    expect(zip['word/footnotes.xml'],contains('<w:br/>'));
+    expect(zip['word/footnotes.xml'],contains('&amp;'));
+    expect(zip['word/document.xml'],isNot(contains('[1] كتاب')));
+  });
+
   test('draft recovery keeps incomplete editable text separate from saved draft',(){
     final db=sql.sqlite3.openInMemory();
     try{
