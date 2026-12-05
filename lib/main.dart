@@ -11,6 +11,7 @@ import 'dart:ui' show FrameTiming;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart' as studioMarkdown;
+import 'package:lucide_icons_flutter/lucide_icons.dart' as studioLucide;
 import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks,kDebugMode,kProfileMode;
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfx;

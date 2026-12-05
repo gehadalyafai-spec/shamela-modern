@@ -28,6 +28,14 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('AI consent keys are account-specific and do not expose subjects',(){
+    final first=studioChatConsentKey('account-one');
+    expect(first,studioChatConsentKey('account-one'));
+    expect(first,isNot(studioChatConsentKey('account-two')));
+    expect(first,isNot(contains('account-one')));
+    expect(first,startsWith('shamela.ai.research-consent.v1.'));
+  });
+
   test('chat reads actual local catalog counts without model guesses',(){
     final catalog=studioChatCatalog([
       {'book_id':1,'book_category':3,'main_author':7},

@@ -62,6 +62,22 @@ class StudioConnectClient{
  List<({String slug,String name})> models=[];
  String get email=>str(_record?['email']??'حساب ChatGPT');
  bool get connected=>_record!=null;
+ String? get consentKey{
+   final sub=_record?['subject'];
+   if(sub is! String||sub.isEmpty)return null;
+   return studioChatConsentKey(sub);
+ }
+ Future<bool> hasResearchConsent()async{
+   final key=consentKey;
+   if(key==null)return false;
+   try{return await _studioStorage.read(key:key)=='accepted';}catch(_){return false;}
+ }
+ Future<void> setResearchConsent(bool allowed)async{
+   final key=consentKey;
+   if(key==null)throw StateError('اربط حساب ChatGPT أولًا');
+   if(allowed){await _studioStorage.write(key:key,value:'accepted');}
+   else{await _studioStorage.delete(key:key);}
+ }
  bool get usable=>connected&&(_record!['expires_at'] as int)>DateTime.now().millisecondsSinceEpoch+60000;
  void resetCancel(){cancelled=false;}
  void cancel(){cancelled=true;_http?.close(force:true);unawaited(_listener?.close(force:true)??Future<void>.value());}
@@ -162,6 +178,8 @@ class StudioConnectClient{
  }
  Future<void> disconnect()async{
    resetCancel();
+   final key=consentKey;
+   if(key!=null)await _studioStorage.delete(key:key);
    final r=_record;_record=null;models=[];
    bool revoked=r==null;
    try{

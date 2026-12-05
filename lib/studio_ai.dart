@@ -259,6 +259,9 @@ String studioChatMarkdown(String text,int count){
    return n>0&&n<=count?'[[$n]](shamela-source:$n)':'[مرجع غير متاح]';
  });
 }
+// The scope is versioned, tied to the authenticated subject, and never
+// written to an exported conversation.
+String studioChatConsentKey(String subject)=>'shamela.ai.research-consent.v1.${studioCrypto.sha256.convert(utf8.encode(subject))}';
 class _StudioAiScreen extends StatefulWidget{
  const _StudioAiScreen({required this.owner});
  final _LibraryScreenState owner;
@@ -270,9 +273,12 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  StudioConnectClient get connect=>owner.studioAiConnection;
  List<StudioChatConversation> get conversations=>owner.studioAiConversations;
  late StudioChatConversation conversation;
+ BuildContext? _chatThemeContext;
+ ThemeData get chatTheme=>Theme.of(_chatThemeContext??context);
  String? model;
  String noticeText='';
- bool busy=false,library=true,cancelled=false,showHistory=true,consented=false,smartPlan=true;
+ bool busy=false,library=true,cancelled=false,showHistory=true,consented=false,consentLoading=false,smartPlan=true;
+ final modelMenu=MenuController(),modeMenu=MenuController(),accountMenu=MenuController();
  StudioSearchCancellation? token;
  Timer? repaintTimer;
  StudioChatTurn? active;
@@ -282,6 +288,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    conversation=conversations.first;
    if(connect.models.isNotEmpty)model=connect.models.first.slug;
    composer.addListener(composerChanged);
+   if(connect.usable)unawaited(loadConsent());
    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
  }
  void composerChanged(){if(mounted)setState((){});}
@@ -312,7 +319,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  }
  Future<void> signIn()=>accountAction(()async{
    await connect.signIn();
-   if(mounted&&!cancelled)setState(()=>model=connect.models.first.slug);
+   if(mounted&&!cancelled){setState(()=>model=connect.models.first.slug);await loadConsent();}
  });
  Future<void> disconnect()=>accountAction(()async{
    try{await connect.disconnect();}finally{if(mounted)setState((){model=null;consented=false;});}
@@ -326,14 +333,26 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    setState((){conversation=StudioChatConversation();conversations.insert(0,conversation);composer.clear();noticeText='';});
    focus.requestFocus();
  }
- Future<bool> consent()async{
+ Future<void> loadConsent()async{
+   if(!mounted)return;
+   setState((){consentLoading=true;consented=false;});
+   final key=connect.consentKey;
+   final saved=await connect.hasResearchConsent();
+   if(mounted&&key==connect.consentKey)setState((){consented=saved;consentLoading=false;});
+ }
+ Future<void> revokeConsent()=>accountAction(()async{
+   await connect.setResearchConsent(false);
+   if(mounted)setState(()=>consented=false);
+ });
+ Future<bool> consent({required bool explicit})async{
    if(consented)return true;
-   final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
-     title:const Text('استخدام حساب ChatGPT'),
-     content:const Text('ستُرسل أسئلتك والسياق الأخير إلى OpenAI، وفي وضع المكتبة تُرسل مقتطفات مختارة وإحصاءات الفهرس. التخطيط الذكي قد يستخدم طلبًا إضافيًا من حصة حسابك. تُستخدم حصة حسابك؛ أوقف الرصيد الإضافي من إعدادات ChatGPT إن كنت لا تريد تكلفة إضافية. يمكنك تغيير وضع البحث في أي وقت.'),
-     actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('موافق لهذه الجلسة'))],
-   ));
-   if(ok==true&&mounted){consented=true;return true;}return false;
+   if(!explicit||consentLoading)return false;
+   // The visible, labelled activation button is the consent action.
+   // Failure to persist must not silently enable future sessions.
+   try{await connect.setResearchConsent(true);}
+   catch(_){if(mounted)setState(()=>noticeText='تعذر حفظ الموافقة بأمان. لم يُرسل السؤال.');return false;}
+   if(!mounted)return false;
+   setState(()=>consented=true);return true;
  }
  Future<List<StudioAiEvidence>> collect(StudioChatTurn turn,List<StudioChatTurn> history,List<String> phrases)async{
    if(!owner.researchReady||!owner.scopedReady)throw StateError('محرك المكتبة غير جاهز. يمكنك اختيار المحادثة العامة دون مصادر.');
@@ -376,7 +395,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    }
    t.check();return result;
  }
- Future<void> send()async{
+ Future<void> send({bool explicitConsent=false})async{
    final q=composer.text.trim(),chosen=model;
    if(busy||q.isEmpty||q.length>2000)return;
    final catalog=library?studioChatCatalog(owner.books,owner.categories):null;
@@ -387,11 +406,12 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      focus.requestFocus();return;
    }
    if(!connect.usable||chosen==null){await signIn();return;}
+   if(consentLoading||(!consented&&!explicitConsent))return;
    // Set busy before opening consent, preventing duplicate sends.
    setState((){busy=true;cancelled=false;noticeText='';});
    StudioChatTurn? turn;
    try{
-     if(!await consent()||!mounted||cancelled)return;
+     if(!await consent(explicit:explicitConsent)||!mounted||cancelled)return;
      final history=List<StudioChatTurn>.of(conversation.turns);
      final message=StudioChatTurn(q,chosen,library);turn=message;active=message;
      setState((){conversation.turns.add(message);composer.clear();message.status=library?'أبحث في المصادر…':'جارٍ التحليل…';});
@@ -467,13 +487,13 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    }catch(e){if(mounted)setState(()=>noticeText='$e');}
  }
  Widget answer(StudioChatTurn turn){
-   final theme=Theme.of(context),colors=theme.colorScheme;
-   final base=(theme.textTheme.bodyLarge??const TextStyle()).copyWith(fontSize:18,height:1.85,color:colors.onSurface,fontFamilyFallback:studioArabicFallbacks);
-   return Padding(padding:const EdgeInsets.only(bottom:30),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     Align(alignment:AlignmentDirectional.centerStart,child:Container(constraints:const BoxConstraints(maxWidth:650),padding:const EdgeInsets.symmetric(horizontal:20,vertical:14),decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(22)),child:SelectableText(turn.question,style:base.copyWith(fontSize:16,height:1.55)))),
-     const SizedBox(height:26),
+   final theme=chatTheme,colors=theme.colorScheme;
+   final base=(theme.textTheme.bodyLarge??const TextStyle()).copyWith(fontFamily:'Studio IBM Plex Arabic',fontSize:19,height:1.8,color:colors.onSurface,fontFamilyFallback:studioArabicFallbacks);
+   return Padding(padding:const EdgeInsets.only(bottom:40),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Align(alignment:AlignmentDirectional.centerStart,child:Container(constraints:const BoxConstraints(maxWidth:650),padding:const EdgeInsets.symmetric(horizontal:20,vertical:14),decoration:BoxDecoration(color:colors.surfaceContainerHigh,borderRadius:const BorderRadius.only(topLeft:Radius.circular(22),topRight:Radius.circular(22),bottomLeft:Radius.circular(22),bottomRight:Radius.circular(6))),child:SelectableText(turn.question,style:base.copyWith(fontSize:17,height:1.6)))),
+     const SizedBox(height:32),
      Row(children:[
-       CircleAvatar(radius:17,backgroundColor:colors.primaryContainer,child:Icon(Icons.auto_awesome,size:19,color:colors.onPrimaryContainer)),
+       Container(width:36,height:36,decoration:BoxDecoration(color:colors.primary,borderRadius:BorderRadius.circular(12)),child:Icon(studioLucide.LucideIcons.sparkles,size:20,color:colors.onPrimary)),
        const SizedBox(width:10),Text('الباحث الذكي',style:theme.textTheme.titleSmall?.copyWith(fontWeight:FontWeight.w700)),
        const SizedBox(width:8),Text(turn.catalogAnswer?'· الفهرس المحلي مباشرة':turn.library?'· بحث في المكتبة':'· محادثة عامة',style:theme.textTheme.bodySmall),
      ]),
@@ -482,7 +502,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(turn.answer.isNotEmpty)studioMarkdown.MarkdownBody(
        data:studioChatMarkdown(turn.answer,turn.sources.length),
        selectable:true,fitContent:false,
-       styleSheet:studioMarkdown.MarkdownStyleSheet.fromTheme(theme).copyWith(p:base,h1:base.copyWith(fontSize:25,fontWeight:FontWeight.bold),h2:base.copyWith(fontSize:23,fontWeight:FontWeight.bold),h3:base.copyWith(fontSize:20,fontWeight:FontWeight.bold),strong:base.copyWith(fontWeight:FontWeight.bold),a:base.copyWith(color:colors.primary,fontSize:14,fontWeight:FontWeight.w700,decoration:TextDecoration.underline),blockquote:base.copyWith(color:colors.onSurfaceVariant),blockSpacing:15),
+       styleSheet:studioMarkdown.MarkdownStyleSheet.fromTheme(theme).copyWith(p:base,h1:base.copyWith(fontSize:25,fontWeight:FontWeight.bold),h2:base.copyWith(fontSize:23,fontWeight:FontWeight.bold),h3:base.copyWith(fontSize:20,fontWeight:FontWeight.bold),strong:base.copyWith(fontWeight:FontWeight.bold),a:base.copyWith(color:colors.primary,fontSize:14,fontWeight:FontWeight.w700,decoration:TextDecoration.underline),blockquote:base.copyWith(color:colors.onSurfaceVariant),blockSpacing:18),
        imageBuilder:(uri,title,alt)=>const SizedBox.shrink(),
        onTapLink:(text,href,title){
          if(busy||href==null)return;
@@ -501,70 +521,169 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      ])),
    ]));
  }
+ MenuStyle menuStyle(){
+   final c=chatTheme.colorScheme;
+   return MenuStyle(
+     backgroundColor:WidgetStatePropertyAll(c.surface),
+     surfaceTintColor:const WidgetStatePropertyAll(Colors.transparent),
+     elevation:const WidgetStatePropertyAll(9),
+     shadowColor:WidgetStatePropertyAll(Colors.black.withValues(alpha:.16)),
+     padding:const WidgetStatePropertyAll(EdgeInsets.all(7)),
+     shape:WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius:BorderRadius.circular(17),side:BorderSide(color:c.outlineVariant))),
+     maximumSize:const WidgetStatePropertyAll(Size(330,440)),
+   );
+ }
+ Widget menuItem({required String title,required String detail,required IconData icon,required VoidCallback? onPressed,bool selected=false}){
+   final c=chatTheme.colorScheme;
+   return MenuItemButton(onPressed:onPressed,style:ButtonStyle(
+     padding:const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal:12,vertical:12)),
+     shape:WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius:BorderRadius.circular(10))),
+     backgroundColor:WidgetStateProperty.resolveWith((states)=>selected?c.primaryContainer:states.contains(WidgetState.hovered)?c.surfaceContainerHigh:Colors.transparent),
+   ),child:SizedBox(width:252,child:Row(children:[
+     Icon(icon,size:20,color:c.primary),const SizedBox(width:12),
+     Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+       Text(title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600,fontSize:14)),
+       if(detail.isNotEmpty)Text(detail,style:TextStyle(color:c.onSurfaceVariant,fontSize:12,height:1.45),maxLines:2,overflow:TextOverflow.ellipsis),
+     ])),
+     if(selected)Icon(Icons.check_rounded,size:17,color:c.primary),
+   ])));
+ }
+ Widget modelPicker(){
+   final c=chatTheme.colorScheme;
+   final item=connect.models.where((m)=>m.slug==model);
+   final name=item.isEmpty?'اختر النموذج':item.first.name;
+   return MenuAnchor(controller:modelMenu,style:menuStyle(),alignmentOffset:const Offset(0,8),menuChildren:[
+     Padding(padding:const EdgeInsets.fromLTRB(12,8,12,7),child:Text('النماذج المتاحة في حسابك',style:TextStyle(fontSize:12,color:c.onSurfaceVariant))),
+     for(final m in connect.models)menuItem(title:m.name,detail:'ضمن النماذج المتاحة للحساب',icon:studioLucide.LucideIcons.sparkles,selected:m.slug==model,onPressed:busy?null:()=>setState(()=>model=m.slug)),
+   ],builder:(ctx,controller,child)=>TextButton(onPressed:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},style:TextButton.styleFrom(backgroundColor:c.surfaceContainerLow,padding:const EdgeInsets.symmetric(horizontal:14,vertical:11),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13),side:BorderSide(color:c.outlineVariant))),child:Row(mainAxisSize:MainAxisSize.min,children:[
+     Icon(studioLucide.LucideIcons.sparkles,size:17,color:c.primary),const SizedBox(width:9),ConstrainedBox(constraints:const BoxConstraints(maxWidth:180),child:Text(name,overflow:TextOverflow.ellipsis,style:TextStyle(color:c.onSurface,fontWeight:FontWeight.w600))),const SizedBox(width:8),Icon(studioLucide.LucideIcons.chevronDown,size:16,color:c.onSurfaceVariant),
+   ])));
+ }
+ Widget modePicker(){
+   final c=chatTheme.colorScheme;
+   return MenuAnchor(controller:modeMenu,style:menuStyle(),alignmentOffset:const Offset(0,-7),menuChildren:[
+     menuItem(title:'بحث في المكتبة',detail:'تحليل موثق بنصوص الكتب الأصلية',icon:studioLucide.LucideIcons.bookOpen,selected:library,onPressed:busy?null:()=>setState(()=>library=true)),
+     menuItem(title:'محادثة عامة',detail:'دون استرجاع نصوص المكتبة',icon:Icons.chat_bubble_outline,selected:!library,onPressed:busy?null:()=>setState(()=>library=false)),
+     const Divider(),
+     menuItem(title:'التخطيط الذكي',detail:'تحسين الاسترجاع بطلب إضافي من حصة الحساب',icon:studioLucide.LucideIcons.sparkles,selected:smartPlan,onPressed:busy?null:()=>setState(()=>smartPlan=!smartPlan)),
+   ],builder:(ctx,controller,child)=>TextButton(onPressed:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:11,vertical:8),backgroundColor:c.surfaceContainerLow,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(11))),child:Row(mainAxisSize:MainAxisSize.min,children:[
+     Icon(library?studioLucide.LucideIcons.bookOpen:Icons.chat_bubble_outline,size:17,color:c.primary),const SizedBox(width:7),Text(library?'بحث في المكتبة':'محادثة عامة',style:TextStyle(fontSize:13,color:c.onSurface)),const SizedBox(width:7),Icon(studioLucide.LucideIcons.chevronDown,size:15,color:c.onSurfaceVariant),
+   ])));
+ }
+ Widget accountPicker(){
+   final c=chatTheme.colorScheme;
+   return MenuAnchor(controller:accountMenu,style:menuStyle(),menuChildren:[
+     menuItem(title:'إدارة حصة ChatGPT',detail:'الحدود والرصيد الإضافي',icon:Icons.speed_outlined,onPressed:busy?null:()=>accountAction(()=>studioConnectOpen(Uri.parse('https://chatgpt.com/settings/usage')))),
+     if(consented)menuItem(title:'إلغاء موافقة إرسال البيانات',detail:'سيُطلب الإذن مجددًا عند البحث',icon:Icons.privacy_tip_outlined,onPressed:busy?null:revokeConsent),
+     if(connect.connected)menuItem(title:'فصل الحساب',detail:'إنهاء الربط المحلي',icon:Icons.logout,onPressed:busy?null:disconnect),
+     if(!connect.usable)menuItem(title:'ربط ChatGPT',detail:'التفويض الرسمي للحساب',icon:Icons.login,onPressed:busy?null:signIn),
+   ],builder:(ctx,controller,child)=>InkWell(borderRadius:BorderRadius.circular(14),onTap:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
+     CircleAvatar(radius:19,backgroundColor:c.primaryContainer,child:Icon(Icons.person_outline,color:c.onPrimaryContainer,size:21)),
+     const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       Text(connect.usable?'حساب ChatGPT':'ربط الحساب',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:14)),
+       Text(connect.usable?'متصل · حصة حسابك':'غير متصل',style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
+     ])),Icon(studioLucide.LucideIcons.chevronDown,size:16,color:c.onSurfaceVariant),
+   ]))));
+ }
  Widget historyPanel(){
-   final theme=Theme.of(context),c=theme.colorScheme;
-   return Container(width:250,color:c.surfaceContainerLow,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     Padding(padding:const EdgeInsets.all(14),child:OutlinedButton.icon(onPressed:busy?null:newChat,icon:const Icon(Icons.add_comment_outlined),label:const Text('محادثة جديدة'))),
-     Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:Text('محادثات هذه الجلسة',style:theme.textTheme.labelMedium)),
-     Expanded(child:ListView.builder(padding:const EdgeInsets.symmetric(horizontal:8),itemCount:conversations.length,itemBuilder:(_,i){
-       final item=conversations[i];
-       return Padding(padding:const EdgeInsets.symmetric(vertical:2),child:ListTile(dense:true,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),selected:identical(item,conversation),selectedTileColor:c.secondaryContainer,title:Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis),onTap:busy?null:(){setState(()=>conversation=item);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});}));
+   final theme=chatTheme,c=theme.colorScheme;
+   return Container(width:282,color:c.surfaceContainerLow,padding:const EdgeInsets.fromLTRB(15,20,15,16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Row(children:[
+       Container(width:36,height:36,decoration:BoxDecoration(color:c.primary,borderRadius:BorderRadius.circular(11)),child:Icon(studioLucide.LucideIcons.bookOpen,color:c.onPrimary,size:20)),
+       const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('الباحث الذكي',style:theme.textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),Text('Shamela Studio',style:TextStyle(color:c.onSurfaceVariant,fontSize:11,letterSpacing:.5))])),
+       IconButton(tooltip:'إخفاء القائمة',onPressed:()=>setState(()=>showHistory=false),icon:const Icon(studioLucide.LucideIcons.panelRight,size:19)),
+     ]),
+     const SizedBox(height:24),
+     FilledButton.icon(onPressed:busy?null:newChat,style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:15),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),icon:const Icon(Icons.add,size:20),label:const Text('محادثة جديدة',style:TextStyle(fontWeight:FontWeight.w600))),
+     const SizedBox(height:26),
+     Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Text('المحادثات الأخيرة',style:theme.textTheme.labelMedium?.copyWith(color:c.onSurfaceVariant))),
+     const SizedBox(height:10),
+     Expanded(child:ListView.builder(itemCount:conversations.length,itemBuilder:(_,i){
+       final item=conversations[i],selected=identical(item,conversation);
+       return Padding(padding:const EdgeInsets.only(bottom:5),child:Material(color:selected?c.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(12),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:busy?null:(){setState(()=>conversation=item);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});},child:Padding(padding:const EdgeInsets.symmetric(horizontal:11,vertical:13),child:Row(children:[
+         Icon(Icons.chat_bubble_outline,size:17,color:selected?c.primary:c.onSurfaceVariant),const SizedBox(width:10),Expanded(child:Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:14,fontWeight:selected?FontWeight.w600:FontWeight.w400))),
+       ])))));
      })),
-     const Divider(height:1),
-     ListTile(leading:Icon(connect.usable?Icons.account_circle_outlined:Icons.login),title:Text(connect.usable?'حساب ChatGPT مرتبط':'ربط ChatGPT'),subtitle:Text(connect.usable?'استخدام حصة الحساب':'تسجيل الدخول مرة واحدة للجلسة'),onTap:busy||connect.usable?null:signIn),
-     if(connect.connected)TextButton(onPressed:busy?null:disconnect,child:const Text('فصل الحساب')),
-     TextButton(onPressed:busy?null:()=>accountAction(()=>studioConnectOpen(Uri.parse('https://chatgpt.com/settings/usage'))),child:const Text('إدارة الحصة')),
-     const SizedBox(height:12),
+     const Divider(),
+     accountPicker(),
    ]));
  }
  Widget welcome(){
-   final theme=Theme.of(context),c=theme.colorScheme;
-   return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:710),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
-     Container(width:66,height:66,decoration:BoxDecoration(color:c.primaryContainer,borderRadius:BorderRadius.circular(22)),child:Icon(Icons.auto_awesome,size:34,color:c.onPrimaryContainer)),
-     const SizedBox(height:20),
-     Text('بماذا نبحث اليوم؟',textAlign:TextAlign.center,style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700)),
-     const SizedBox(height:10),
-     Text('اسأل عن مسألة، قارن بين الأقوال، أو اطلب شرحًا لنص.\nيتولى الباحث الذكي البحث والتحليل في مكان واحد.',textAlign:TextAlign.center,style:theme.textTheme.bodyLarge?.copyWith(height:1.7,color:c.onSurfaceVariant)),
+   final theme=chatTheme,c=theme.colorScheme;
+   return Center(child:SingleChildScrollView(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:770),child:Padding(padding:const EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[
+     Container(width:78,height:78,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topRight,end:Alignment.bottomLeft,colors:[c.primary,c.primary.withValues(alpha:.76)]),borderRadius:BorderRadius.circular(25),boxShadow:[BoxShadow(color:c.primary.withValues(alpha:.16),blurRadius:24,offset:const Offset(0,10))]),child:Icon(studioLucide.LucideIcons.sparkles,size:37,color:c.onPrimary)),
+     const SizedBox(height:24),
+     Text('ماذا تريد أن تبحث اليوم؟',textAlign:TextAlign.center,style:theme.textTheme.headlineMedium?.copyWith(fontSize:32,fontWeight:FontWeight.w700)),
      const SizedBox(height:12),
-     Text('${owner.books.length} سجل كتاب · ${owner.categories.length} قسمًا في الفهرس المحلي',style:theme.textTheme.bodyMedium?.copyWith(color:c.onSurfaceVariant)),
+     Text('اسأل، استكشف، وقارن بين أقوال العلماء.\nمع نصوص المكتبة الأصلية ومراجع قابلة للمراجعة.',textAlign:TextAlign.center,style:theme.textTheme.bodyLarge?.copyWith(fontSize:17,height:1.8,color:c.onSurfaceVariant)),
      const SizedBox(height:18),
+     Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(30)),child:Text('${owner.books.length} سجل كتاب  ·  ${owner.categories.length} قسمًا',style:TextStyle(color:c.onSurfaceVariant,fontSize:13))),
+     const SizedBox(height:30),
      if(!connect.usable)FilledButton.icon(onPressed:busy?null:signIn,icon:const Icon(Icons.login),label:const Text('Continue with ChatGPT')),
-     if(connect.usable)Wrap(spacing:10,runSpacing:10,alignment:WrapAlignment.center,children:[
-       for(final q in ['ما أثر النية على صحة الأعمال؟','ما أقوال العلماء في التلفظ بالنية؟','كم عدد الكتب وأقسام المكتبة؟'])OutlinedButton(onPressed:busy?null:(){composer.text=q;focus.requestFocus();},child:Text(q)),
+     if(connect.usable)Wrap(spacing:12,runSpacing:12,alignment:WrapAlignment.center,children:[
+       for(final item in [('استكشف مسألة','ما أثر النية على صحة الأعمال؟',studioLucide.LucideIcons.bookOpen),('قارن الأقوال','ما أقوال العلماء في التلفظ بالنية؟',Icons.compare_arrows),('فهرس المكتبة','كم عدد الكتب وأقسام المكتبة؟',Icons.library_books_outlined)])
+         SizedBox(width:216,child:Material(color:c.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:c.outlineVariant)),child:InkWell(borderRadius:BorderRadius.circular(16),onTap:busy?null:(){composer.text=item.$2;focus.requestFocus();},child:Padding(padding:const EdgeInsets.all(17),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(item.$3,color:c.primary,size:22),const SizedBox(height:10),Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:15)),const SizedBox(height:5),Text(item.$2,style:TextStyle(color:c.onSurfaceVariant,fontSize:13,height:1.5))]))))),
      ]),
-   ]))));
+   ])))));
  }
  Widget input(){
-   final c=Theme.of(context).colorScheme;
-   return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:860),child:Padding(padding:const EdgeInsets.fromLTRB(20,8,20,14),child:Column(mainAxisSize:MainAxisSize.min,children:[
+   final c=chatTheme.colorScheme;
+   final needsConsent=connect.usable&&!consented&&!consentLoading;
+   final isCatalog=library&&studioChatCatalogQuestion(composer.text);
+   return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:960),child:Padding(padding:const EdgeInsets.fromLTRB(28,9,28,16),child:Column(mainAxisSize:MainAxisSize.min,children:[
      if(noticeText.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:SelectableText(noticeText,style:TextStyle(color:c.error))),
-     Container(decoration:BoxDecoration(color:c.surface,border:Border.all(color:c.outlineVariant),borderRadius:BorderRadius.circular(24)),padding:const EdgeInsets.fromLTRB(16,10,16,9),child:Column(mainAxisSize:MainAxisSize.min,children:[
-       CallbackShortcuts(bindings:{const SingleActivator(LogicalKeyboardKey.enter,control:true):(){if(!busy)unawaited(send());}},child:TextField(controller:composer,focusNode:focus,enabled:!busy,minLines:1,maxLines:5,maxLength:2000,textInputAction:TextInputAction.newline,style:const TextStyle(fontSize:17,height:1.5),decoration:const InputDecoration(hintText:'اسأل الباحث الذكي…',border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,counterText:'',filled:false))),
+     if(needsConsent&&!isCatalog)Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(12)),child:Row(children:[
+       Icon(Icons.privacy_tip_outlined,size:20,color:c.primary),const SizedBox(width:10),Expanded(child:Text('تفعيل مرة واحدة: يُرسل السؤال والسياق والمقتطفات وإحصاءات الفهرس إلى OpenAI. قد يستخدم التخطيط طلبًا إضافيًا من حصتك. أوقف الرصيد الإضافي لتجنب التكلفة. يمكنك إلغاء الموافقة من قائمة الحساب.',style:TextStyle(fontSize:12,height:1.6,color:c.onSurfaceVariant))),
+     ])),
+     Container(decoration:BoxDecoration(color:c.surface,border:Border.all(color:c.outlineVariant),borderRadius:BorderRadius.circular(26),boxShadow:[BoxShadow(color:Colors.black.withValues(alpha:.045),blurRadius:20,offset:const Offset(0,5))]),padding:const EdgeInsets.fromLTRB(18,12,18,10),child:Column(mainAxisSize:MainAxisSize.min,children:[
+       CallbackShortcuts(bindings:{const SingleActivator(LogicalKeyboardKey.enter,control:true):(){if(!busy&&(consented||isCatalog))unawaited(send());}},child:TextField(controller:composer,focusNode:focus,enabled:!busy,minLines:1,maxLines:5,maxLength:2000,textInputAction:TextInputAction.newline,style:const TextStyle(fontSize:17,height:1.6),decoration:const InputDecoration(hintText:'اسأل عن أي مسألة أو كتاب…',border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,counterText:'',filled:false))),
        Row(children:[
-         FilterChip(selected:library,onSelected:busy?null:(v)=>setState(()=>library=v),avatar:const Icon(Icons.menu_book_outlined,size:16),label:Text(library?'بحث في المكتبة':'محادثة عامة')),
-         if(library)Padding(padding:const EdgeInsetsDirectional.only(start:6),child:FilterChip(selected:smartPlan,onSelected:busy?null:(v)=>setState(()=>smartPlan=v),label:const Text('تخطيط ذكي'),tooltip:'يستخدم طلبًا إضافيًا من حصة ChatGPT لتحسين عبارات الاسترجاع')),
+         modePicker(),
+         if(library&&smartPlan)Padding(padding:const EdgeInsetsDirectional.only(start:9),child:Tooltip(message:'التخطيط الذكي مفعّل',child:Icon(studioLucide.LucideIcons.sparkles,size:17,color:c.primary))),
          const Spacer(),
-         if(busy)IconButton.filled(tooltip:'إيقاف التوليد',onPressed:stop,icon:const Icon(Icons.stop_rounded))else IconButton.filled(tooltip:'إرسال (Ctrl+Enter)',onPressed:composer.text.trim().isEmpty?null:send,icon:const Icon(Icons.arrow_upward_rounded)),
+         if(busy)IconButton.filled(tooltip:'إيقاف التوليد',onPressed:stop,icon:const Icon(Icons.stop_rounded))else if(needsConsent&&!isCatalog)
+           FilledButton(onPressed:composer.text.trim().isEmpty?null:()=>send(explicitConsent:true),child:const Text('موافقة وإرسال'))
+         else IconButton.filled(tooltip:'إرسال (Ctrl+Enter)',onPressed:composer.text.trim().isEmpty||consentLoading?null:()=>send(),style:IconButton.styleFrom(minimumSize:const Size(44,44)),icon:const Icon(studioLucide.LucideIcons.arrowUp,size:22)),
        ]),
      ])),
-     const SizedBox(height:8),
-     Text('قد يخطئ الذكاء الاصطناعي. راجع المصادر والأحكام العلمية.',style:Theme.of(context).textTheme.bodySmall?.copyWith(color:c.onSurfaceVariant),textAlign:TextAlign.center),
+     const SizedBox(height:9),
+     Text('قد يخطئ الذكاء الاصطناعي. راجع المصادر قبل الاعتماد.',style:TextStyle(color:c.onSurfaceVariant,fontSize:11),textAlign:TextAlign.center),
    ]))));
  }
  @override Widget build(BuildContext context){
-   final theme=Theme.of(context),c=theme.colorScheme;
-   return PopScope(canPop:!busy,child:Scaffold(backgroundColor:c.surface,appBar:AppBar(backgroundColor:c.surface,surfaceTintColor:Colors.transparent,leading:IconButton(tooltip:'إغلاق الباحث',onPressed:busy?null:()=>Navigator.pop(context),icon:const Icon(Icons.close)),title:Row(children:[
-     IconButton(tooltip:'إظهار أو إخفاء المحادثات',onPressed:()=>setState(()=>showHistory=!showHistory),icon:const Icon(Icons.view_sidebar_outlined)),
-     const SizedBox(width:8),
-     const Expanded(child:Text('Shamela AI',overflow:TextOverflow.ellipsis)),
-     if(connect.usable)ConstrainedBox(constraints:const BoxConstraints(maxWidth:240),child:DropdownButton<String>(isExpanded:true,underline:const SizedBox.shrink(),value:model,items:[for(final m in connect.models)DropdownMenuItem(value:m.slug,child:Text(m.name,overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState(()=>model=v))),
-     if(!connect.usable)TextButton(onPressed:busy?null:signIn,child:const Text('ربط ChatGPT')),
-     IconButton(tooltip:'محادثة جديدة',onPressed:busy?null:newChat,icon:const Icon(Icons.add_comment_outlined)),
-     IconButton(tooltip:'تصدير المحادثة',onPressed:busy||conversation.turns.isEmpty?null:exportChat,icon:const Icon(Icons.download_outlined)),
-   ])),body:LayoutBuilder(builder:(ctx,box)=>Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     if(showHistory&&box.maxWidth>=850)...[historyPanel(),const VerticalDivider(width:1)],
+   final parent=Theme.of(context),dark=parent.brightness==Brightness.dark;
+   final colors=ColorScheme.fromSeed(seedColor:const Color(0xff245b48),brightness:parent.brightness).copyWith(
+     surface:dark?const Color(0xff1c211f):const Color(0xfffdfdfb),
+     surfaceContainerLow:dark?const Color(0xff222925):const Color(0xfff3f5f1),
+     surfaceContainerHigh:dark?const Color(0xff303a34):const Color(0xffe8eee8),
+     primary:dark?const Color(0xffa0d2b6):const Color(0xff285b49),
+     onPrimary:dark?const Color(0xff173529):Colors.white,
+     primaryContainer:dark?const Color(0xff304a3c):const Color(0xffe3eee6),
+     outlineVariant:dark?const Color(0xff414b45):const Color(0xffdce3dc),
+   );
+   final localTheme=ThemeData(useMaterial3:true,brightness:parent.brightness,colorScheme:colors,fontFamily:'Studio IBM Plex Arabic',fontFamilyFallback:studioArabicFallbacks,scaffoldBackgroundColor:colors.surface,
+     textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10)))),
+     dialogTheme:DialogThemeData(backgroundColor:colors.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),
+   );
+   return Theme(data:localTheme,child:Builder(builder:(ctx)=>chatShell(ctx)));
+ }
+ Widget chatShell(BuildContext ctx){
+   _chatThemeContext=ctx;
+   final c=Theme.of(ctx).colorScheme;
+   return PopScope(canPop:!busy,child:Scaffold(backgroundColor:c.surface,body:LayoutBuilder(builder:(inner,box)=>Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     if(showHistory&&box.maxWidth>=900)...[historyPanel(),VerticalDivider(width:1,thickness:1,color:c.outlineVariant)],
      Expanded(child:Column(children:[
-       Expanded(child:conversation.turns.isEmpty?welcome():ListView.builder(controller:scroll,padding:const EdgeInsets.only(top:28,bottom:10),itemCount:conversation.turns.length,itemBuilder:(_,i)=>Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:860),child:Padding(padding:const EdgeInsets.symmetric(horizontal:24),child:answer(conversation.turns[i])))))),
+       Container(height:72,padding:const EdgeInsets.symmetric(horizontal:22),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:c.outlineVariant))),child:Row(children:[
+         IconButton(tooltip:'إظهار أو إخفاء المحادثات',onPressed:()=>setState(()=>showHistory=!showHistory),icon:const Icon(studioLucide.LucideIcons.panelRight,size:21)),
+         if(connect.usable)modelPicker()else TextButton(onPressed:busy?null:signIn,child:const Text('ربط ChatGPT')),
+         const Spacer(),
+         if(box.maxWidth>=850)Text('مساحة البحث العلمي',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
+         const SizedBox(width:12),
+         IconButton(tooltip:'محادثة جديدة',onPressed:busy?null:newChat,icon:const Icon(Icons.add_comment_outlined,size:21)),
+         IconButton(tooltip:'تصدير المحادثة',onPressed:busy||conversation.turns.isEmpty?null:exportChat,icon:const Icon(Icons.download_outlined,size:21)),
+         IconButton(tooltip:'إغلاق الباحث',onPressed:busy?null:()=>Navigator.pop(context),icon:const Icon(Icons.close,size:21)),
+       ])),
+       Expanded(child:conversation.turns.isEmpty?welcome():ListView.builder(controller:scroll,padding:const EdgeInsets.only(top:36,bottom:12),itemCount:conversation.turns.length,itemBuilder:(_,i)=>Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:960),child:Padding(padding:const EdgeInsets.symmetric(horizontal:32),child:answer(conversation.turns[i])))))),
        input(),
      ])),
    ]))));
