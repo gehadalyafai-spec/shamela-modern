@@ -196,8 +196,9 @@ List<StudioReferenceSample> studioParseReferencePack(String content){
 Map<String,Object?> studioReferencePack(List<StudioReferenceSample> samples)=>{'format':'shamela-reference-pack-v1','samples':[for(final s in samples){'id':s.key,'printed_page':s.printedPage,'field':s.field,'anchors':s.anchors,'other_field_empty':s.otherFieldEmpty}]};
 
 /// Bounded diagnostic handoff: no local text, paths or personal data.
-Map<String,Object?> studioReferenceRequests(List<AuditBookResult> books,{int limit=500}){
+Map<String,Object?> studioReferenceRequests(List<AuditBookResult> books,{int limit=500,int offset=0}){
  if(limit<1||limit>500)throw ArgumentError.value(limit);
+ if(offset<0)throw ArgumentError.value(offset);
  final rows=<Map<String,Object?>>[],seen=<String>{};
  var candidates=0;
  for(final b in books){
@@ -205,13 +206,14 @@ Map<String,Object?> studioReferenceRequests(List<AuditBookResult> books,{int lim
      for(final id in group.$2){
        if(!seen.add(id))continue;
        candidates++;
-       if(rows.length>=limit)continue;
+       if(candidates<=offset||rows.length>=limit)continue;
        final p=studioPageKey(id);
        rows.add({'id':id,'book_id':p.book,'page_id':p.page,'reason':group.$1,'url':'https://shamela.ws/book/${p.book}/${p.page}'});
      }
    }
  }
- return {'format':'shamela-reference-requests-v1','total_candidates':candidates,'truncated':candidates>rows.length,'requests':rows};
+ final next=offset+rows.length;
+ return {'format':'shamela-reference-requests-v1','total_candidates':candidates,'offset':offset,'next_offset':next<candidates?next:null,'truncated':candidates>rows.length,'requests':rows};
 }
 String studioReferenceStatus(Object? value)=>switch(value){
  'sample_match'=>'العينة متوافقة',
@@ -317,7 +319,8 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
  final categories=<Object?,int>{};
  StudioLiveReader? worker;
  bool busy=false,stop=false,complete=false,deep=false,issuesOnly=true,exporting=false;
- int done=0,total=0,checked=0;
+ int done=0,total=0,checked=0,requestOffset=0;
+ bool requestsFinished=false;
  String message='',query='',scope='all',active='',startedAt='',scannedScope='all';
  bool scannedDeep=false;
  @override void dispose(){stop=true;worker?.close();super.dispose();}
@@ -334,7 +337,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){setState(()=>message='$ex');return;}
    final selectedIds=ids;
    final chosen=widget.catalog.where((b)=>selectedIds==null||selectedIds.contains(b['book_id'])).toList();
-   setState((){busy=true;stop=false;complete=false;done=0;checked=0;total=chosen.length;results.clear();categories.clear();message='';startedAt=DateTime.now().toIso8601String();scannedScope=scope;scannedDeep=deep;});
+   setState((){busy=true;stop=false;complete=false;done=0;checked=0;requestOffset=0;requestsFinished=false;total=chosen.length;results.clear();categories.clear();message='';startedAt=DateTime.now().toIso8601String();scannedScope=scope;scannedDeep=deep;});
    try{
      if(deep){
        final exe=widget.executable,args=widget.arguments;
@@ -462,12 +465,14 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    if(busy||exporting)return;
    setState(()=>exporting=true);
    try{
-     final data=requests?studioReferenceRequests(results):studioReferencePack(referenceSamples);
-     final target=await fs.getSaveLocation(suggestedName:requests?'Shamela-reference-requests.json':'Shamela-reference-pack.json',acceptedTypeGroups:const [fs.XTypeGroup(label:'JSON',extensions:['json'])]);
+     final data=requests?studioReferenceRequests(results,offset:requestOffset):studioReferencePack(referenceSamples);
+     if(requests&&(data['requests'] as List).isEmpty){if(mounted)setState(()=>message='لا توجد طلبات في هذه الدفعة');return;}
+     final target=await fs.getSaveLocation(suggestedName:requests?'Shamela-reference-requests-${requestOffset+1}.json':'Shamela-reference-pack.json',acceptedTypeGroups:const [fs.XTypeGroup(label:'JSON',extensions:['json'])]);
      if(target==null||!mounted)return;
      final file=File(target.path);await file.create(exclusive:true);
      await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data),flush:true);
-     if(mounted)setState(()=>message='حُفظ الملف: ${file.path}');
+     if(mounted)setState((){if(requests){final next=data['next_offset'] as int?;requestsFinished=next==null;requestOffset=next??(data['total_candidates'] as int);}
+       message='حُفظ الملف: ${file.path}${requests?' · طلبات مصدرة: $requestOffset من ${data['total_candidates']}':''}';});
    }catch(ex){if(mounted)setState(()=>message='تعذر التصدير: $ex');}
    finally{if(mounted)setState(()=>exporting=false);}
  }
@@ -501,7 +506,8 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
        OutlinedButton.icon(onPressed:busy||exporting?null:()=>studioShowIntegrityReview(context,current:results.isEmpty?null:report()),icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة التقارير وخطة المعالجة')),
        OutlinedButton.icon(onPressed:busy||exporting?null:importReferences,icon:const Icon(Icons.file_upload_outlined),label:const Text('استيراد حزمة مرجعية')),
        TextButton(onPressed:busy||exporting?null:()=>exportReferenceData(requests:false),child:const Text('تصدير الحزمة')),
-       TextButton(onPressed:busy||exporting||results.isEmpty?null:()=>exportReferenceData(requests:true),child:const Text('تصدير طلبات التحقق')),
+       TextButton(onPressed:busy||exporting||results.isEmpty||requestsFinished?null:()=>exportReferenceData(requests:true),child:Text('تصدير طلبات التحقق (${requestOffset+1})')),
+       if(requestOffset>0)TextButton(onPressed:busy||exporting?null:()=>setState((){requestOffset=0;requestsFinished=false;}),child:const Text('إعادة التصدير من البداية')),
        TextButton(onPressed:busy||exporting||referenceOrigin.startsWith('builtin')?null:()=>setState((){referenceSamples=List.of(studioReferenceSamples);referenceOrigin='builtin_shamela_2026-12-05';referenceResults.clear();referenceComplete=false;referenceStartedAt='';referenceFinishedAt='';}),child:const Text('استعادة العينات الأصلية')),
        OutlinedButton.icon(onPressed:busy||exporting||(results.isEmpty&&referenceResults.isEmpty)?null:export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير JSON')),
      ]),

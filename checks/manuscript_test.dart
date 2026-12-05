@@ -28,6 +28,20 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('reference requests paginate without losing or repeating later candidates',(){
+    final a=AuditBookResult(1,'أ',1),b=AuditBookResult(2,'ب',2);
+    for(var i=1;i<=3;i++)a.accept('1-$i','','حاشية');
+    for(var i=1;i<=2;i++)b.accept('2-$i','','حاشية');
+    final first=studioReferenceRequests([a,b],limit:2);
+    final second=studioReferenceRequests([a,b],limit:2,offset:first['next_offset'] as int);
+    final third=studioReferenceRequests([a,b],limit:2,offset:second['next_offset'] as int);
+    final ids=[for(final batch in [first,second,third])for(final row in batch['requests'] as List)row['id']];
+    expect(ids,['1-1','1-2','1-3','2-1','2-2']);
+    expect(third['next_offset'],isNull);
+    expect(third['total_candidates'],5);
+    expect(studioReferenceRequests([a,b],offset:5)['requests'],isEmpty);
+  });
+
   test('audit comparison never treats incomplete scans as repaired',(){
     Map<String,dynamic> report({required bool complete,required bool issue, int pages=1})=>{
       'format':'shamela-integrity-v8','root':'D:/shamela','scope':'30100','deep':true,'complete':complete,
