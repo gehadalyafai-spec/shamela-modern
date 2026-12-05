@@ -14,6 +14,40 @@ Future<int> studioCreateProfileSnapshot(Database source,String destination)async
    return await target.length();
  }catch(_){try{await target.delete();}catch(_){}rethrow;}
 }
+typedef StudioProfileInspection=({int bytes,Map<String,int> counts,List<String> extraTables});
+/// Inspect a candidate snapshot without attaching it to the active profile.
+/// Only fixed table identifiers are queried. No writes or SQL from the file.
+StudioProfileInspection studioInspectProfileSnapshot(String path){
+ final file=File(path),size=file.lengthSync();
+ if(size<100||size>512*1024*1024)throw const FormatException('حجم النسخة خارج الحد المدعوم (512 MiB)');
+ final db=sqlite3.open(file.absolute.path,mode:OpenMode.readOnly);
+ try{
+   db.execute('PRAGMA trusted_schema=OFF');
+   final check=db.select('PRAGMA quick_check');
+   if(check.length!=1||check.first.values.first!='ok')throw const FormatException('فشل فحص SQLite');
+   final tables=db.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'] as String).toSet();
+   const known={'preferences','scan_binding','scan_anchor','draft_recovery','scientific_datasets'};
+   if(!tables.contains('preferences'))throw const FormatException('ليست نسخة قاعدة الباحث: جدول التفضيلات مفقود');
+   final rows=db.select('SELECT data FROM preferences WHERE id=1');
+   if(rows.length!=1||rows.single['data'] is! String)throw const FormatException('بيانات الباحث غير موجودة');
+   final value=jsonDecode(rows.single['data'] as String);
+   if(value is! Map||value['projects'] is! List||value['saved'] is! List)throw const FormatException('بنية بيانات الباحث غير صالحة');
+   final counts=<String,int>{};
+   for(final key in ['projects','saved','favorites','recent','pageMarks','personalCollections','readingSessions','readingPrograms','searchRecipes']){
+     final list=value[key];if(list!=null&&list is! List)throw FormatException('حقل غير صالح: $key');
+     counts[key]=list is List?list.length:0;
+   }
+   for(final table in known.where((t)=>t!='preferences'&&tables.contains(t))){
+     counts[table]=db.select('SELECT count(*) AS n FROM $table').single['n'] as int;
+   }
+   if(tables.contains('scientific_datasets')){
+     final kinds=db.select('SELECT kind FROM scientific_datasets');
+     if(kinds.length>studioDatasetKinds.length)throw const FormatException('عدد مراجع غير صالح');
+     for(final row in kinds){final kind=row['kind'];if(kind is! String||!studioDatasetKinds.contains(kind))throw const FormatException('نوع مرجع غير معروف');studioReadDataset(db,kind);}
+   }
+   return (bytes:size,counts:Map.unmodifiable(counts),extraTables:List.unmodifiable(tables.difference(known).toList()..sort()));
+ }finally{db.dispose();}
+}
 List<Map<String,Object?>> studioMergeReadingHistory(List<Map<String,Object?>> current,Object? incoming,Set<int> knownBooks){
  final imported=studioReadingHistory(incoming,knownBooks:knownBooks);
  final all=[...studioReadingHistory(current,knownBooks:knownBooks),...imported];
@@ -21,6 +55,25 @@ List<Map<String,Object?>> studioMergeReadingHistory(List<Map<String,Object?>> cu
  return studioReadingHistory(all,knownBooks:knownBooks);
 }
 extension StudioProfileMaintenance on _LibraryScreenState{
+ Future<void> inspectFullProfile()async{
+   final picked=await fs.openFile(acceptedTypeGroups:const [fs.XTypeGroup(label:'SQLite backup',extensions:['db'])]);
+   if(picked==null||!mounted)return;
+   final path=picked.path;
+   final future=Isolate.run(()=>studioInspectProfileSnapshot(path));
+   await showDialog<void>(context:studioContext,builder:(dialog)=>FutureBuilder<StudioProfileInspection>(future:future,builder:(ctx,snap){
+     final data=snap.data;
+     final report=data==null?'':[
+       'Shamela Studio — فحص نسخة الباحث (قراءة فقط)','الملف: ${picked.name}','الحجم: ${data.bytes} bytes',
+       for(final e in data.counts.entries)'${e.key}: ${e.value}',
+       if(data.extraTables.isNotEmpty)'جداول إضافية لم تُفحص دلاليًا: ${data.extraTables.join(', ')}',
+       'نجح الفحص البنيوي فقط. لم تُستعد البيانات ولم تُستبدل قاعدة الباحث الحالية.'
+     ].join('\n');
+     return AlertDialog(title:const Text('فحص نسخة الباحث قبل الاستعادة'),content:SizedBox(width:660,height:420,child:snap.hasError?SelectableText('تعذر اعتماد بنية النسخة: ${snap.error}'):data==null?const Center(child:CircularProgressIndicator()):SingleChildScrollView(child:SelectableText(report))),actions:[
+       TextButton(onPressed:data==null?null:()=>Clipboard.setData(ClipboardData(text:report)),child:const Text('نسخ التقرير')),
+       FilledButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+     ]);
+   }));
+ }
  Future<void> backupFullProfile()async{
    if(profile==null||!profileWritable){notice('التخزين الشخصي غير متاح');return;}
    String message='';bool busy=false;
@@ -41,7 +94,9 @@ extension StudioProfileMaintenance on _LibraryScreenState{
            if(location==null||!ctx.mounted||!mounted)return;
            writeProfile();
            final bytes=await studioCreateProfileSnapshot(profile!,location.path);
-           if(ctx.mounted)change(()=>message='تم إنشاء نسخة وفحصها ($bytes بايت): ${location.path}');
+           final outputPath=location.path;
+           final inspection=await Isolate.run(()=>studioInspectProfileSnapshot(outputPath));
+           if(ctx.mounted)change(()=>message='تم إنشاء النسخة وفحص بنيتها ( $bytes بايت): $outputPath\nالمشروعات: ${inspection.counts['projects']} · الفوائد: ${inspection.counts['saved']}');
          }catch(ex){if(ctx.mounted)change(()=>message='تعذر إنشاء النسخة: $ex');}
          finally{if(ctx.mounted)change(()=>busy=false);}
        },icon:const Icon(Icons.save_alt),label:const Text('حفظ نسخة كاملة')),

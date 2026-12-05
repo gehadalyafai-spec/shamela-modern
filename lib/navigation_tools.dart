@@ -88,6 +88,9 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showCommandPalette()async{
    final commands=<({String label,String hint,IconData icon,VoidCallback run})>[
+     (label:'مركز الاعتماد النهائي',hint:'اختبارات الإصدار والأداء والبيانات والتوزيع',icon:Icons.verified_outlined,run:showReleaseReadiness),
+     (label:'فحص نسخة الباحث قبل الاستعادة',hint:'فحص SQLite وبيانات النسخة دون تغيير الملف الحالي',icon:Icons.storage_outlined,run:inspectFullProfile),
+     (label:'فحص المراجع العلمية المستوردة',hint:'إعادة التحقق من بنية المراجع المحلية',icon:Icons.fact_check_outlined,run:showDatasetReadiness),
      (label:'فحص تكامل محرك المكتبة',hint:'اختبار Lucene الفعلي ومطابقة محرك الجلسة مع المسار المستقل',icon:Icons.fact_check_outlined,run:showEngineAcceptance),
      (label:'مجلد المكتبة المحلية',hint:'تحديد مجلد الشاملة للتشغيل القادم',icon:Icons.folder_open_outlined,run:showLibraryLocation),
      (label:'شجرة الأسانيد المستوردة',hint:'مسارات الرواة والطرق من ملف موثق بمعرفات صريحة',icon:Icons.account_tree_outlined,run:()=>showNarratorTree()),
@@ -127,7 +130,7 @@ extension DesktopNavigation on _LibraryScreenState {
      if(readingActive)(label:'تشخيص شجرة الفهرس',hint:'روابط العناوين الأصلية والأب والعمق',icon:Icons.account_tree_outlined,run:showOutlineEvidence),
      if(readingActive)(label:'تشخيص البسملة وتنسيق الصفحة',hint:'Unicode والترميز الخام للمتن والحواشي',icon:Icons.text_fields,run:showPageTypography),
      (label:'قياس سلاسة الواجهة',hint:'إطارات البناء والرسم أثناء القراءة',icon:Icons.speed,run:showFrameDiagnostics),
-     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.8')),
+     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.9')),
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'مجموعات الكتب الشخصية',hint:'تنظيم الكتب والبحث في مجموعة محددة',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections),
@@ -266,7 +269,7 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.99.8',
+     'Shamela Studio 0.99.9',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
      'وضع التشغيل: $studioBuildMode',readerFrameSamples.report,
      'مسار المكتبة: $root',

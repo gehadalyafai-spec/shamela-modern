@@ -28,6 +28,36 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('snapshot inspection rejects non-profile database and preserves counts',()async{
+    final dir=await Directory.systemTemp.createTemp('studio-inspect-profile');
+    try{
+      final file=File('${dir.path}${Platform.pathSeparator}profile.db');
+      final db=sql.sqlite3.open(file.path);
+      try{db.execute('CREATE TABLE preferences(id INTEGER PRIMARY KEY,data TEXT NOT NULL)');db.execute('INSERT INTO preferences VALUES(1,?)',[jsonEncode({'projects':[{'id':'1'}],'saved':[],'favorites':[1,2]})]);studioWriteDataset(db,'lexicon',(name:'lexicon.tsv',content:'علم\tعلم\tمصدر'));}finally{db.dispose();}
+      final before=await file.readAsBytes(),result=studioInspectProfileSnapshot(file.path);
+      expect(result.counts['projects'],1);expect(result.counts['favorites'],2);expect(result.counts['scientific_datasets'],1);expect(await file.readAsBytes(),before);
+      final other=File('${dir.path}${Platform.pathSeparator}other.db');
+      final invalid=sql.sqlite3.open(other.path);invalid.execute('CREATE TABLE page(id INTEGER)');invalid.dispose();
+      expect(()=>studioInspectProfileSnapshot(other.path),throwsFormatException);
+    }finally{await dir.delete(recursive:true);}
+  });
+  test('direct search export retains rank, title identity and separate source fields',(){
+    final page=(total:102,version:'15',next:'1:aa',rows:[{'id':'10-20','matched_field':'foot','body':'','foot':'حاشية\nنص'},{'id':'10-21','matched_field':'body','body':'متن','foot':''}]);
+    final output=jsonDecode(studioCursorExportJson(page,index:1,term:'نص',mode:'phrase',field:'both',titles:false,exclude:'',scope:{10},slop:4,books:{10:{'book_name':'كتاب','author_name':'مؤلف'}})) as Map;
+    expect(output['totalSourceDocuments'],102);expect(output['linkedExpansion'],isFalse);
+    final rows=output['results'] as List;expect(rows.first['rank'],101);expect(rows.first['foot'],'حاشية\nنص');expect(rows.first['body'],'');
+    expect(rows.first['idKind'],'page');expect(rows.last['sourceId'],'10-21');
+  });
+  test('search export is exclusive and leaves existing data intact',()async{
+    final dir=await Directory.systemTemp.createTemp('studio-search-export');
+    try{
+      final path='${dir.path}${Platform.pathSeparator}results.json';
+      await studioWriteNewSearchExport(path,'{"test":1}');
+      await expectLater(studioWriteNewSearchExport(path,'{"test":2}'),throwsA(isA<FileSystemException>()));
+      expect(await File(path).readAsString(),'{"test":1}');
+    }finally{await dir.delete(recursive:true);}
+  });
+
   test('tafsir source newlines are not doubled by synthetic heading breaks',(){
     final page=parseReaderPage('<span data-type="title" id=toc-189>سورة الأسراء</span>\n\uFDFD\n\n<span data-type="title" id=toc-190>[سورة الإسراء (١٧) : الآيات ٨٠ الى ٨٢]</span>\nنص \uFDFA');
     expect(page.text,'سورة الأسراء\n\uFDFD\n\n[سورة الإسراء (١٧) : الآيات ٨٠ الى ٨٢]\nنص \uFDFA');

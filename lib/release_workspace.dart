@@ -47,6 +47,33 @@ StudioCursorPage studioDecodeCursorPage(String output,{required String field,req
  return (total:total,version:version,next:next,rows:rows);
 }
 
+/// An export is a snapshot of ONE loaded result page. Keep stored fields
+/// separate; title IDs are not silently converted into page IDs.
+String studioCursorExportJson(StudioCursorPage page,{required int index,required String term,required String mode,required String field,required bool titles,required String exclude,required Set<int>? scope,required int slop,required Map<int,Map<String,Object?>> books}){
+ if(index<0||page.rows.length>studioCursorPageSize)throw const FormatException('Invalid export page');
+ final offset=index*studioCursorPageSize;
+ if(offset>page.total||offset+page.rows.length>page.total)throw const FormatException('Invalid export range');
+ return const JsonEncoder.withIndent('  ').convert({
+   'format':'shamela-direct-search-page-v1','term':term,'mode':mode,'field':field,'titles':titles,'exclude':exclude,'slop':mode=='near'?slop:null,
+   'scope':scope==null?null:(scope.toList()..sort()),'indexVersion':page.version,'totalSourceDocuments':page.total,'page':index+1,'offset':offset,
+   'linkedExpansion':false,'results':[for(var i=0;i<page.rows.length;i++) {
+     'rank':offset+i+1,'sourceId':page.rows[i]['id'],'idKind':titles?'title':'page',
+     'book':str(books[studioResultBookId(page.rows[i]['id']??'')]?['book_name']),
+     'author':str(books[studioResultBookId(page.rows[i]['id']??'')]?['author_name']),
+     'matchedField':page.rows[i]['matched_field'],'body':page.rows[i]['body']??'','foot':page.rows[i]['foot']??'',
+   }]
+ });
+}
+Future<int> studioWriteNewSearchExport(String path,String json)async{
+ final file=File(path);
+ if(!path.toLowerCase().endsWith('.json'))throw const FormatException('امتداد الملف يجب أن يكون json');
+ final bytes=utf8.encode(json);
+ if(bytes.length>64*1024*1024)throw const FormatException('صفحة التصدير أكبر من 64 MiB');
+ await file.create(exclusive:true);
+ try{await file.writeAsBytes(bytes,flush:true);if(await file.length()!=bytes.length)throw StateError('حجم الملف غير مطابق');return bytes.length;}
+ catch(_){try{await file.delete();}catch(_){}rethrow;}
+}
+
 // Per-query snapshots only: reset at new query/refresh, bounded LRU, no disk writes.
 class StudioCursorCache{
  StudioCursorCache({int capacity=6,int budget=12*1024*1024,this.ttlMs=120000,int Function()? now})
@@ -270,6 +297,17 @@ extension ReleaseWorkspace on _LibraryScreenState{
              IconButton(tooltip:'الصفحة التالية',onPressed:busy||!hasNext?null:()=>run(page+1),icon:const Icon(Icons.chevron_left)),
              Text(studioCursorRange(page,current.rows.length,current.total)),
              if(elapsed!=null)Text('${fromCache?'لقطة مؤقتة':sessionUsed?'جلسة Lucene مستمرة':sessionFallback?'المحرك الاحتياطي':'استعلام مباشر'} · $elapsed ms',style:TextStyle(color:accent,fontWeight:FontWeight.w600)),
+             TextButton.icon(onPressed:busy||current.rows.isEmpty?null:()async{
+               change(()=>busy=true);
+               try{
+                 final target=await fs.getSaveLocation(suggestedName:'Shamela-search-page-${page+1}.json',acceptedTypeGroups:const [fs.XTypeGroup(label:'UTF-8 JSON',extensions:['json'])]);
+                 if(target==null||!ctx.mounted)return;
+                 final data=studioCursorExportJson(current,index:page,term:term,mode:mode,field:field,titles:titles,exclude:exclude,scope:scope,slop:slop,books:byId);
+                 final count=await studioWriteNewSearchExport(target.path,data);
+                 if(ctx.mounted)notice('تم حفظ صفحة النتائج فقط ( $count بايت)');
+               }catch(e){if(ctx.mounted)change(()=>error='تعذر تصدير الصفحة: $e');}
+               finally{if(ctx.mounted)change(()=>busy=false);}
+             },icon:const Icon(Icons.save_alt),label:const Text('حفظ الصفحة JSON')),
              TextButton.icon(onPressed:busy||current.rows.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:['البحث المباشر: $term · صفحة ${page+1} · ${titles?'عناوين الأبواب':studioSearchFieldLabel(field)}',for(final row in current.rows)'${row['id']} · ${str(byId[studioResultBookId(row['id']!)]?['book_name'])}\n${studioSearchHitText(row)}'].join('\n\n'))),icon:const Icon(Icons.copy),label:const Text('نسخ الصفحة')),
            ]),
          ],
@@ -583,5 +621,42 @@ extension StudioAcceptance on _LibraryScreenState{
        const SizedBox(height:20),
      ]))))));
    })));}finally{active?.cancel();}
+ }
+}
+
+const studioReleaseChecks=[
+ (title:'تحليل الكود والاختبارات',detail:'Check-Desktop.cmd — تحقق من نجاح جميع الاختبارات في الطرفية.'),
+ (title:'تكامل المحرك',detail:'تسع مراحل؛ لا تفعّل جلسة Lucene التجريبية قبل المطابقة.'),
+ (title:'النصوص والفهارس والصور',detail:'مقارنة مع الشاملة الأصلية، ومنها 23606-347 ومواضع المخطوطات.'),
+ (title:'الأداء الفعلي',detail:'Run-Optimized.cmd، قياس السلاسة والقراءة والبحث.'),
+ (title:'الأبحاث والنسخ الاحتياطية',detail:'معاينة Word/PDF واسترداد مسودة وفحص نسخة مستقلة.'),
+ (title:'التوزيع المحلي',detail:'Build-Release.cmd ثم Verify-Release.cmd والتثبيت على جهاز آخر.'),
+ (title:'حقوق التوزيع والتوقيع',detail:'تراخيص المصادر ومراجعة قانونية وتوقيع موثوق؛ لا تكفي تجزئات الملفات.')
+];
+extension StudioReleaseReadiness on _LibraryScreenState{
+ Future<void> showReleaseReadiness()async{
+   final actions=<({String name,VoidCallback run,IconData icon})>[
+     (name:'تكامل محرك المكتبة',run:showEngineAcceptance,icon:Icons.fact_check_outlined),
+     (name:'سلامة المكتبة',run:showIntegrityAudit,icon:Icons.library_books_outlined),
+     (name:'سلاسة الواجهة',run:showFrameDiagnostics,icon:Icons.speed),
+     (name:'المراجع المستوردة',run:showDatasetReadiness,icon:Icons.account_tree_outlined),
+     (name:'فحص نسخة الباحث',run:inspectFullProfile,icon:Icons.storage_outlined),
+     (name:'النسخ الاحتياطي الكامل',run:backupFullProfile,icon:Icons.backup_outlined),
+   ];
+   final done=<int>{};
+   final selected=await showDialog<int>(context:studioContext,builder:(d)=>StatefulBuilder(builder:(ctx,change)=>Dialog.fullscreen(child:Scaffold(
+     appBar:AppBar(title:const Text('Shamela Studio · مركز الاعتماد النهائي'),leading:IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))),
+     body:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1050),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Text('0.99.9 — مرشح للاعتماد',style:Theme.of(ctx).textTheme.headlineMedium),
+       const SizedBox(height:8),Text('وضع التشغيل: $studioBuildMode · حالة المحرك: ${researchReady?'متاح':'غير جاهز'}'),
+       const Text('القائمة إقرار يدوي لهذه الجلسة وليست شهادة اختبار. لا تُمنح علامة نجاح تلقائيًا ولا تُرسل بيانات خارج الجهاز.'),
+       const SizedBox(height:12),LinearProgressIndicator(value:done.length/studioReleaseChecks.length),
+       Text('${done.length} من ${studioReleaseChecks.length} عناصر راجعتها يدويًا'),
+       for(var i=0;i<studioReleaseChecks.length;i++)CheckboxListTile(value:done.contains(i),onChanged:(v)=>change((){if(v==true){done.add(i);}else{done.remove(i);}}),title:Text(studioReleaseChecks[i].title),subtitle:Text(studioReleaseChecks[i].detail),controlAffinity:ListTileControlAffinity.leading),
+       const Divider(),Text('أدوات التحقق المحلية',style:Theme.of(ctx).textTheme.titleLarge),
+       const SizedBox(height:10),Wrap(spacing:10,runSpacing:10,children:[for(var i=0;i<actions.length;i++)OutlinedButton.icon(onPressed:()=>Navigator.pop(d,i),icon:Icon(actions[i].icon),label:Text(actions[i].name))]),
+       const SizedBox(height:16),OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:['Shamela Studio 0.99.9 — مراجعة يدوية','وضع التشغيل: $studioBuildMode',for(var i=0;i<studioReleaseChecks.length;i++)'${done.contains(i)?'تمت المراجعة':'لم تُراجع'} | ${studioReleaseChecks[i].title}','لا يمثل التقرير نجاح الاختبارات تلقائيًا.'].join('\n'))),icon:const Icon(Icons.copy),label:const Text('نسخ قائمة المراجعة')),
+     ]))))))));
+   if(selected!=null&&mounted)actions[selected].run();
  }
 }

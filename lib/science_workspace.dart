@@ -345,3 +345,31 @@ extension ScienceWorkspace on _LibraryScreenState{
    ])))))]);
  });
 }
+
+extension StudioDatasetReadiness on _LibraryScreenState{
+ Future<void> showDatasetReadiness()async{
+   final entries=<String,String>{};
+   final db=profile;
+   for(final kind in studioDatasetKinds){
+     if(db==null){entries[kind]='ملف الباحث غير متاح';continue;}
+     try{
+       final value=studioReadDataset(db,kind);
+       if(value==null){entries[kind]='لم يُستورد ملف';continue;}
+       final count=switch(kind){
+         'sources'=>studioParseSourceLinks(value.content,byId.keys.toSet()).length,
+         'lexicon'=>studioParseLexicon(value.content).length,
+         'narrators'=>studioParseNarratorChains(value.content).length,
+         'verses'=>studioParseVerseReferences(value.content).length,
+         _=>throw const FormatException('نوع غير معروف')
+       };
+       entries[kind]='${value.name} · $count سجل — بنية صالحة، لا يعني اعتمادًا علميًا';
+     }catch(e){entries[kind]='تعذر التحقق: $e';}
+   }
+   const names={'sources':'المراجع والشواهد','lexicon':'الجذور والصيغ','narrators':'الأسانيد والرواة','verses':'مراجع الآيات'};
+   final report=[for(final entry in entries.entries)'${names[entry.key]}: ${entry.value}'].join('\n\n');
+   await showDialog<void>(context:studioContext,builder:(d)=>AlertDialog(title:const Text('فحص المراجع العلمية المستوردة'),content:SizedBox(width:660,height:360,child:SingleChildScrollView(child:SelectableText(report))),actions:[
+     TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:report)),child:const Text('نسخ التقرير')),
+     TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق')),
+   ]));
+ }
+}
