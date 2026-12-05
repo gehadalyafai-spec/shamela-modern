@@ -126,7 +126,7 @@ class StudioMemoryCache<K,V extends Object>{
 }
 const studioPageBudget=12*1024*1024,studioCoverBudget=24*1024*1024,studioFootBudget=4*1024*1024;
 int studioTextWeight(String text)=>text.length*2+128;
-int studioPageWeight(ReaderPage page)=>studioTextWeight(page.text)+page.headings.length*32;
+int studioPageWeight(ReaderPage page)=>studioTextWeight(page.text)+page.headings.length*32+page.images.fold<int>(0,(n,i)=>n+studioTextWeight(i.source)+studioTextWeight(i.alt));
 String studioCacheMiB(int bytes)=>(bytes/1048576).toStringAsFixed(2);
 typedef StudioBookMetadata=({List<Map<String,Object?>> pages,List<Map<String,Object?>> headings});
 String studioExactStoredFoot(Map<String,dynamic> result,String key){
@@ -906,7 +906,7 @@ extension StudioDesign on _LibraryScreenState{
  Widget studioPageProblem(){
    final missing=studioMissingBody(error),exactProblem=studioExactPageProblem(error);
    final book=selected;
-   if(missing&&alternatePageText.trim().isNotEmpty&&book!=null&&pages.isNotEmpty)return studioAlternatePage(book);
+   if(missing&&(alternatePageText.trim().isNotEmpty||hasCurrentImages)&&book!=null&&pages.isNotEmpty)return studioAlternatePage(book);
    return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Icon(missing?Icons.article_outlined:Icons.error_outline,size:44,color:muted),const SizedBox(height:12),
      Text(exactProblem=='missing'?'هذا الموضع غير موجود في فهرس النصوص':exactProblem=='duplicate'?'توجد وثائق متعددة لهذا الموضع':missing?'متن الصفحة غير متاح في الفهرس المحلي':'تعذرت قراءة الصفحة',textAlign:TextAlign.center,style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:22)),
@@ -926,12 +926,13 @@ extension StudioDesign on _LibraryScreenState{
    final ref=citation(book,pages[pos]),key='$bookId-$currentPageId';
    return SingleChildScrollView(key:ValueKey('alternate-$key'),padding:EdgeInsets.symmetric(horizontal:readerFillWidth?8:20,vertical:readerFillWidth?10:18),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:readerFillWidth?double.infinity:readerMeasure),child:Container(width:double.infinity,padding:EdgeInsets.all(readerFillWidth?18:24),decoration:BoxDecoration(color:documentColors.paper,border:Border.all(color:documentColors.line),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Text(ref,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:12),
-     Row(children:[Icon(Icons.info_outline,color:accent,size:18),const SizedBox(width:8),Expanded(child:Text('نص متاح من حقل الحواشي (foot) — لا يوجد متن نصي قابل للاقتباس',style:TextStyle(color:muted,fontSize:13,height:1.5)))]),
+     Row(children:[Icon(Icons.info_outline,color:accent,size:18),const SizedBox(width:8),Expanded(child:Text(alternatePageText.trim().isNotEmpty?'نص متاح من حقل الحواشي (foot) — لا يوجد متن نصي قابل للاقتباس':'لا يوجد متن نصي قابل للاقتباس — مراجع الصور أدناه',style:TextStyle(color:muted,fontSize:13,height:1.5)))]),
      const SizedBox(height:20),
-     SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:readerAppearance.align),
-     const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key · الحقل: foot',textDirection:TextDirection.ltr,textAlign:TextAlign.right,style:TextStyle(color:muted,fontSize:12)),
+     if(alternatePageText.trim().isNotEmpty)SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:readerAppearance.align),
+     if(hasCurrentImages||studioHasImageCaption(alternatePageText))studioPageImageSection(book),
+     const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key${alternatePageText.trim().isNotEmpty?' · النص: foot':''}',textDirection:TextDirection.ltr,textAlign:TextAlign.right,style:TextStyle(color:muted,fontSize:12)),
      const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[
-       OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'[المحتوى المخزن في حقل foot؛ المتن غير متاح]\n$alternatePageText\n\n$ref\nمعرف الموضع: $key')),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ مع بيان الحقل')),
+       OutlinedButton.icon(onPressed:alternatePageText.trim().isEmpty?null:()=>Clipboard.setData(ClipboardData(text:'[المحتوى المخزن في حقل foot؛ المتن غير متاح]\n$alternatePageText\n\n$ref\nمعرف الموضع: $key')),icon:const Icon(Icons.copy,size:16),label:const Text('نسخ مع بيان الحقل')),
        OutlinedButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:17),label:const Text('فحص الموضع')),
        OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:17),label:const Text('النسخة المصورة')),
      ]),
@@ -1137,4 +1138,27 @@ class _StudioFootnotesState extends State<_StudioFootnotes>{
      Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(14),child:foot.isEmpty?const Text('لا توجد حاشية مخزنة لهذه الصفحة.'):SelectableText.rich(TextSpan(style:TextStyle(fontFamily:widget.font,fontFamilyFallback:studioArabicFallbacks,fontSize:21,height:1.8),children:spans)))),
    ]);
  });
+}
+
+extension StudioIllustratedReader on _LibraryScreenState{
+ bool get hasCurrentImages=>currentIllustrations?.body.isNotEmpty==true||currentIllustrations?.foot.isNotEmpty==true;
+ Widget studioPageImageSection(Map<String,Object?> book){
+   final images=currentIllustrations;
+   final sourceKey='${book['book_id']}-$currentPageId';
+   String source=sourceKey;
+   try{source=studioAliases.resolve(sourceKey);}catch(_){}
+   final sourceBook=int.tryParse(source.split('-').first)??(book['book_id'] as int);
+   final folder=File(bookFile(sourceBook)).parent.path;
+   return Padding(padding:const EdgeInsets.only(top:16,bottom:12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     if(!hasCurrentImages)Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(12)),child:Column(children:[
+       Icon(Icons.image_not_supported_outlined,size:34,color:muted),const SizedBox(height:8),
+       Text('ورد عنوان لصورة في النص، ولم نجد مرجع صورة في الترميز المسترجع.',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:15,height:1.6)),
+       const SizedBox(height:8),OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('فتح النسخة المصورة المطابقة')),
+     ])),
+     if(images!=null)for(final field in [(name:'body',refs:images.body),(name:'foot',refs:images.foot)])if(field.refs.isNotEmpty)...[
+       Text('مراجع الصور من الحقل ${field.name} · ${field.refs.length}',style:TextStyle(color:muted,fontSize:13)),
+       for(var i=0;i<field.refs.length;i++)StudioInlineImage(key:ValueKey('$source-${field.name}-$i'),image:field.refs[i],library:root,bookDirectory:folder),
+     ],
+   ]));
+ }
 }

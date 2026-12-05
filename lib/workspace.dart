@@ -49,8 +49,9 @@ extension ResearchWorkspace on _LibraryScreenState {
       on StudioExactPageCountException{rethrow;}
       catch(ex){liveReaderStatus='المسار الاحتياطي: $ex';worker.close();if(identical(liveReader,worker))liveReader=null;}
       if(stored!=null){
-        final parsed=parseReaderPage(stored.body);
-        final foot=parseReaderPage(stored.foot).text;
+        final parsed=parseReaderPage(stored.body),footPage=parseReaderPage(stored.foot);
+        final foot=footPage.text;
+        if(mounted&&(parsed.images.isNotEmpty||footPage.images.isNotEmpty))pageIllustrations.put(key,(body:parsed.images,foot:footPage.images));
         if(mounted)footCache.put(key,foot);
         if(parsed.text.trim().isEmpty){
           if(mounted)footOnlyCache.put(key,foot);
@@ -69,6 +70,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       final result=await Future.wait<Object>([out,err,proc.exitCode]).timeout(const Duration(seconds:45));
       if(result[2]!=0)throw Exception(result[1]);
       final parsed=parseReaderPage((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
+      if(mounted&&parsed.images.isNotEmpty)pageIllustrations.put(key,(body:parsed.images,foot:const <StudioImageRef>[]));
       if(parsed.text.trim().isEmpty)throw StateError('SHAMELA_NO_BODY $key body=empty after markup conversion');
       if(mounted)pageCache.put(key,parsed);
       return parsed.text;
@@ -93,13 +95,13 @@ extension ResearchWorkspace on _LibraryScreenState {
       final source=studioAliases.resolve(key);
       final worker=liveReader;
       if(worker!=null){
-        try{final stored=await worker.read(source);liveReads++;final foot=parseReaderPage(stored.foot).text;if(mounted)footCache.put(key,foot);return foot;}
+        try{final stored=await worker.read(source);liveReads++;final f=parseReaderPage(stored.foot),b=parseReaderPage(stored.body);if(mounted){footCache.put(key,f.text);if(f.images.isNotEmpty||b.images.isNotEmpty)pageIllustrations.put(key,(body:b.images,foot:f.images));}return f.text;}
         on StudioExactPageCountException{rethrow;}
         catch(ex){worker.close();if(identical(liveReader,worker)){liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';}}
       }
       final result=await research('page','page',source,'',1);
       final foot=studioExactStoredFoot(result,source);
-      if(mounted)footCache.put(key,foot);
+      if(mounted){footCache.put(key,foot);final row=(result['rows'] as List).single as Map;final b=parseReaderPage(str(row['body'])),f=parseReaderPage(str(row['foot']));if(b.images.isNotEmpty||f.images.isNotEmpty)pageIllustrations.put(key,(body:b.images,foot:f.images));}
       return foot;
     });
   }

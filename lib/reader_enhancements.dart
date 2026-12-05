@@ -34,14 +34,93 @@ double studioReaderMargin(double preferred,double width,bool fill)=>preferred.cl
 
 // The text and offsets come from one pass through the original page markup.
 // A heading is recognized only by the source's explicit heading tags.
+typedef StudioImageRef=({String source,String alt});
+typedef StudioPageIllustrations=({List<StudioImageRef> body,List<StudioImageRef> foot});
 class ReaderPage{
- const ReaderPage(this.text,this.headings);
+ const ReaderPage(this.text,this.headings,{this.images=const []});
  final String text;
  final List<({int start,int end})> headings;
+ final List<StudioImageRef> images;
 }
+const studioImageByteLimit=8*1024*1024;
+const studioImageSourceLimit=12*1024*1024;
+const studioImageTypes={'png','jpeg','jpg','gif','webp','bmp'};
+bool studioImageDataSource(String value)=>RegExp(r'^data:image/(png|jpeg|jpg|gif|webp|bmp);base64,',caseSensitive:false).hasMatch(value);
+List<String>? studioLocalImageSegments(String value){
+ try{
+   final decoded=Uri.decodeComponent(value.trim()).replaceAll('\\','/');
+   if(decoded.isEmpty||decoded.startsWith('/')||decoded.contains(RegExp(r'[:?*<>|"#\x00-\x1f]')))return null;
+   final parts=decoded.split('/');
+   final reserved=RegExp(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)',caseSensitive:false);
+   if(parts.any((p)=>p.isEmpty||p=='.'||p=='..'||p.endsWith('.')||p.endsWith(' ')||reserved.hasMatch(p)))return null;
+   final ext=parts.last.split('.').last.toLowerCase();
+   return studioImageTypes.contains(ext)?parts:null;
+ }catch(_){return null;}
+}
+bool studioImageBytesSupported(List<int> b){
+ if(b.length<12)return false;
+ bool starts(List<int> signature)=>b.length>=signature.length&&List<int>.generate(signature.length,(i)=>i).every((i)=>b[i]==signature[i]);
+ return starts([137,80,78,71,13,10,26,10])||starts([255,216,255])||starts([71,73,70,56])||starts([66,77])||(starts([82,73,70,70])&&b[8]==87&&b[9]==69&&b[10]==66&&b[11]==80);
+}
+String studioComparableImagePath(String value)=>Platform.isWindows?value.replaceAll('\\','/').toLowerCase():value;
+bool studioPathInsideLibrary(String candidate,String directory){
+ final base=studioComparableImagePath(directory).replaceFirst(RegExp(r'/+$'),'');
+ return studioComparableImagePath(candidate).startsWith('$base/');
+}
+Future<Uint8List> studioReadImage(StudioImageRef image,String library,String bookDirectory)async{
+ final source=image.source;
+ if(source.length>studioImageSourceLimit)throw const FormatException('مرجع الصورة يتجاوز الحد المدعوم');
+ Uint8List bytes;
+ if(studioImageDataSource(source)){
+   bytes=base64Decode(source.substring(source.indexOf(',')+1));
+ }else{
+   final parts=studioLocalImageSegments(source);
+   if(parts==null)throw const FormatException('مرجع صورة غير محلي أو غير مدعوم');
+   final libraryReal=await Directory(library).resolveSymbolicLinks();
+   final matches=<String,String>{};
+   for(final folder in {library,bookDirectory}){
+     final candidate=File([folder,...parts].join(Platform.pathSeparator));
+     if(!await candidate.exists())continue;
+     final actual=await candidate.resolveSymbolicLinks();
+     if(!studioPathInsideLibrary(actual,libraryReal))continue;
+     matches[studioComparableImagePath(actual)]=actual;
+   }
+   if(matches.length!=1)throw StateError(matches.isEmpty?'ملف الصورة غير موجود في المسار المحلي الصريح':'مرجع الصورة يطابق أكثر من ملف؛ يلزم التحقق');
+   final file=File(matches.values.single);
+   if(await file.length()>studioImageByteLimit)throw const FormatException('الصورة أكبر من الحد المدعوم');
+   final stream=await file.open();
+   try{bytes=await stream.read(studioImageByteLimit+1);}finally{await stream.close();}
+ }
+ if(bytes.length>studioImageByteLimit||!studioImageBytesSupported(bytes))throw const FormatException('صيغة الصورة غير مدعومة أو الملف تالف');
+ return bytes;
+}
+class StudioInlineImage extends StatefulWidget{
+ const StudioInlineImage({super.key,required this.image,required this.library,required this.bookDirectory});
+ final StudioImageRef image;
+ final String library,bookDirectory;
+ @override State<StudioInlineImage> createState()=>_StudioInlineImageState();
+}
+class _StudioInlineImageState extends State<StudioInlineImage>{
+ late Future<Uint8List> _data;
+ @override void initState(){super.initState();_load();}
+ void _load(){_data=studioReadImage(widget.image,widget.library,widget.bookDirectory);}
+ @override void didUpdateWidget(covariant StudioInlineImage old){super.didUpdateWidget(old);if(old.image!=widget.image||old.library!=widget.library||old.bookDirectory!=widget.bookDirectory)_load();}
+ @override Widget build(BuildContext context)=>FutureBuilder<Uint8List>(future:_data,builder:(ctx,snap){
+   final alt=widget.image.alt;
+   Widget unavailable(String message)=>Padding(padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.broken_image_outlined,size:32),const SizedBox(height:6),Text(alt.isEmpty?'صورة من المصدر':alt,textAlign:TextAlign.center),Text(message,textAlign:TextAlign.center,style:Theme.of(ctx).textTheme.bodySmall)]));
+   return Card(clipBehavior:Clip.antiAlias,child:snap.hasError?unavailable('تعذر عرض مرجع الصورة: ${snap.error}'):!snap.hasData?const Padding(padding:EdgeInsets.all(24),child:Center(child:CircularProgressIndicator())):Column(children:[
+     ConstrainedBox(constraints:const BoxConstraints(maxHeight:650),child:Image.memory(snap.data!,fit:BoxFit.contain,cacheWidth:1400,errorBuilder:(_,__,___)=>unavailable('تعذر فك ترميز الصورة'))),
+     if(alt.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(alt,textAlign:TextAlign.center)),
+   ]));
+ });
+}
+bool studioHasImageCaption(String text)=>RegExp(r'(^|\n)\s*(صور من النسخ الخطيه|صور من النسخ الخطية|صوره عنوان المخطوط|صورة عنوان المخطوط|صورة اللوحه|صورة اللوحة|صورة الورقة|صورة الصفحة|صورة من المخطوط)').hasMatch(norm(text));
+int studioIllustrationWeight(StudioPageIllustrations value)=>[...value.body,...value.foot].fold<int>(256,(n,i)=>n+studioTextWeight(i.source)+studioTextWeight(i.alt));
+
 ReaderPage parseReaderPage(String source){
  final fragment=html.parseFragment(source),out=StringBuffer();
  final headings=<({int start,int end})>[];
+ final images=<StudioImageRef>[];int imageChars=0;
  bool atLineStart=true;
  void append(String value){
    if(value.isEmpty)return;
@@ -55,6 +134,11 @@ ReaderPage parseReaderPage(String source){
    if(node is dom.Element){
      final tag=node.localName;
      if(tag=='script'||tag=='style')return;
+     if(tag=='img'){
+       final src=(node.attributes['src']??'').trim(),alt=(node.attributes['alt']??'').trim();
+       if(src.isNotEmpty&&images.length<12&&imageChars+src.length<=studioImageSourceLimit){imageChars+=src.length;images.add((source:src,alt:alt.length<=500?alt:alt.substring(0,500)));}
+       return;
+     }
      if(tag=='br'){append('\n');return;}
      if(tag=='hr'){boundary();return;}
      final isHeading=headingTags.contains(tag)||node.attributes['data-type']=='title';
@@ -81,7 +165,7 @@ ReaderPage parseReaderPage(String source){
      ranges.add((start:last.start,end:b>last.end?b:last.end));
    }else{ranges.add((start:a,end:b));}
  }
- return ReaderPage(text,List.unmodifiable(ranges));
+ return ReaderPage(text,List.unmodifiable(ranges),images:List.unmodifiable(images));
 }
 
 String studioSelectedText(String text,TextSelection selection){

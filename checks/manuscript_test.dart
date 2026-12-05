@@ -28,6 +28,34 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('page parsing retains exact image references without adding them to citable text',(){
+    final page=parseReaderPage('<p>النص</p><img src="images/a.png" alt="صورة المخطوط"><p>بعد</p>');
+    expect(page.text,'النص\nبعد');expect(page.images.single.source,'images/a.png');
+    expect(page.images.single.alt,'صورة المخطوط');
+    expect(parseReaderPage('<img src="a.jpg">').text,isEmpty);
+    expect(studioHasImageCaption('صور من النسخ الخطية\nصورة عنوان المخطوط'),isTrue);
+    expect(studioHasImageCaption('هذا نص في الفقه'),isFalse);
+  });
+  test('local image references reject network traversal devices and non-raster files',(){
+    expect(studioLocalImageSegments(r'images\page.png'),['images','page.png']);
+    for(final path in ['https://example.com/a.png','//server/a.png','../a.png','%2e%2e/a.png','C:/a.png','a.png:stream','a.svg','/a.png','images//a.png','NUL.png']){
+      expect(studioLocalImageSegments(path),isNull,reason:path);
+    }
+    expect(studioImageDataSource('data:image/png;base64,abc'),isTrue);
+    expect(studioImageDataSource('data:image/svg+xml;base64,abc'),isFalse);
+  });
+  test('embedded and exact local raster image bytes are bounded and read locally',()async{
+    final dir=await Directory.systemTemp.createTemp('studio-image-test');
+    try{
+      final bytes=base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=');
+      final image=File('${dir.path}${Platform.pathSeparator}page.png');await image.writeAsBytes(bytes);
+      expect(await studioReadImage((source:'page.png',alt:''),dir.path,dir.path),bytes);
+      expect(await studioReadImage((source:'data:image/png;base64,${base64Encode(bytes)}',alt:''),dir.path,dir.path),bytes);
+      await expectLater(studioReadImage((source:'missing.png',alt:''),dir.path,dir.path),throwsStateError);
+      await expectLater(studioReadImage((source:'https://example.com/a.png',alt:''),dir.path,dir.path),throwsFormatException);
+    }finally{await dir.delete(recursive:true);}
+  });
+
   test('cursor page snapshots are immutable, bounded and expire by query version',(){
     var now=1000;
     final cache=StudioCursorCache(capacity:2,budget:8000,ttlMs:100,now:()=>now);
