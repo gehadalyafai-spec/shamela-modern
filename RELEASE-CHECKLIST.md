@@ -1,8 +1,8 @@
-# Shamela Studio 0.99.3 — integrated reader acceptance
+# Shamela Studio 0.99.4 — reader responsiveness
 
-Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 159 authored tests; Windows analyzer and complete test suite still pending.
+Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 160 authored tests; Windows analyzer and complete test suite still pending.
 
-- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 159 tests.
+- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 160 tests.
 - [x] 0.99.0 baseline: 8/8 actual engine checks succeeded with the reported query and sample.
 - [ ] 0.99.1 dashboard and cached search: first page, next page, return to cached first, refresh from index, repeat after TTL. Ctrl+K > فحص تكامل محرك المكتبة; run a common phrase; copy report; investigate failures and repeat inconclusive tests with a suitable term. Actual bridge bytes, body cursor, next/previous, scope, sample read, title mapping, slop.
 - [ ] Wide/narrow RTL, navigation groups, scientific launchpad, fonts, light/dark and reading focus. Measure real reader performance. Rapid page navigation, normal exit/reopen, explicit saves.
@@ -16,3 +16,5 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 - [ ] 0.99.2: 154 authored tests. Check gallery and sidebar at various sizes; book 297 printed pages 3, 7, 8; distinguish caption-only from explicit local image reference; no redundant retry and correct provenance. Validate actual image storage before claiming complete support.
 
 - [ ] 0.99.3: main continuous reader, single-page toggle, current position/tab/footnotes sync, outline rail and library toggle, slider release, tab switching, focus, narrow layouts, heritage/modern presets. Book 297 printed page 14 heading punctuation; inspect raw markup if still split. Images/foot-only compare with single-page reader. No new dependencies. 159 authored tests; check nearest heading page highlight and exact single-page inspection of images.
+
+- [ ] 0.99.4: cold/retained book metadata open, long book and large outline, lazy scrolling, seek in mounted cards and across windows, cancellation while switching books, toolbar response, profile persistence after idle/normal close. Compare actual performance; inspect diagnostics. 160 authored tests.

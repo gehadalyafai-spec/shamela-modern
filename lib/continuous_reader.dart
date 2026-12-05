@@ -78,22 +78,27 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  late String _term;
  int _generation=0;
  bool _loading=false,_framePending=false;
+ int? _reportedIndex;
+ StudioDisplayPage? _reportedPage;
  _LibraryScreenState get owner=>widget.owner;
  int get _book=>widget.book['book_id'] as int;
  String _key(int index)=>'$_book-${widget.rows[index]['id']}';
  bool _valid(int generation)=>mounted&&generation==_generation;
  @override void initState(){
    super.initState();
+   if(widget.embedded)owner.embeddedReader=this;
    _window=StudioReadingWindow(total:widget.rows.length,start:widget.initial);
    _active=widget.initial;_size=owner.size;_wide=owner.readerFillWidth;_term=owner.highlight;
    _scroll.addListener(_scheduleTrack);
    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(_append());});
  }
- @override void dispose(){_generation++;_scroll.dispose();super.dispose();}
- Future<_StudioContinuousEntry> _read(int index)async{
-   try{return _StudioContinuousEntry(page:await owner.readDisplayPage(_key(index)));}
+ @override void dispose(){_generation++;if(identical(owner.embeddedReader,this))owner.embeddedReader=null;_scroll.dispose();super.dispose();}
+ Future<_StudioContinuousEntry> _read(int index,{bool background=false})async{
+   final generation=_generation;
+   bool wanted()=>_valid(generation);
+   try{return _StudioContinuousEntry(page:await owner.readDisplayPage(_key(index),background:background,stillWanted:wanted));}
    catch(ex){
-     if(studioMissingBody('$ex')){
+     if(wanted()&&studioMissingBody('$ex')){
        final key=_key(index);
        if(!owner.pageIllustrations.containsKey(key)){try{await owner.readImageEvidence(key);}catch(_){}}
        final images=owner.pageIllustrations.get(key);
@@ -109,7 +114,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    final generation=_generation;
    setState(()=>_loading=true);
    for(final index in batch){
-     final entry=await _read(index);
+     final entry=await _read(index,background:_entries.isNotEmpty);
      if(!_valid(generation))return;
      setState(()=>_entries[index]=entry);
      _scheduleTrack();
@@ -131,7 +136,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    if(_scroll.hasClients)_scroll.jumpTo(0);
    setState((){
      _window=StudioReadingWindow(total:widget.rows.length,start:start);
-     _entries.clear();_keys.clear();_retrying.clear();_active=_window.start;_loading=false;
+     _entries.clear();_keys.clear();_retrying.clear();_reportedIndex=null;_reportedPage=null;_active=_window.start;_loading=false;
    });
    unawaited(_append());
  }
@@ -148,18 +153,33 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
      final visible=<({int index,double top,double bottom,bool readable})>[];
      for(final entry in _keys.entries){
        final render=entry.value.currentContext?.findRenderObject();
-       if(render is! RenderBox||!render.hasSize)continue;
+       if(render is! RenderBox||!render.attached||!render.hasSize)continue;
        final top=render.localToGlobal(Offset.zero).dy,bottom=top+render.size.height;
        if(bottom>origin&&top<origin+viewport.size.height){
          visible.add((index:entry.key,top:top,bottom:bottom,readable:_entries[entry.key]?.readable??false));
        }
      }
      final found=studioVisibleReadingPosition(visible,anchor);
-     if(found!=null){widget.onPosition(found);final value=_entries[found]?.page;if(value!=null)widget.onVisiblePage?.call(found,value);if(found!=_active)setState(()=>_active=found);}
-     if(!_loading&&_scroll.position.hasContentDimensions&&_scroll.position.extentAfter<650&&_entries.length<_window.end-_window.start&&_entries.values.any((e)=>e.readable)){
+     if(found!=null){_report(found);if(found!=_active)setState(()=>_active=found);}
+     if(!_loading&&_scroll.position.hasContentDimensions&&_scroll.position.extentAfter<1200&&_entries.length<_window.end-_window.start&&_entries.values.any((e)=>e.readable)){
        unawaited(_append());
      }
    });
+ }
+ void _report(int index){
+   final value=_entries[index]?.page;
+   if(value==null||(_reportedIndex==index&&_reportedPage==value))return;
+   _reportedIndex=index;_reportedPage=value;widget.onPosition(index);widget.onVisiblePage?.call(index,value);
+ }
+ bool seekVisible(int index){
+   if(!mounted||!widget.embedded||owner.bookId!=_book||!identical(owner.pages,widget.rows)||!_scroll.hasClients||_entries[index]?.readable!=true)return false;
+   final ctx=_keys[index]?.currentContext,render=ctx?.findRenderObject();
+   if(ctx==null||render is! RenderBox||!render.attached||!render.hasSize)return false;
+   unawaited(Scrollable.ensureVisible(ctx,duration:Duration.zero,alignment:0.03));
+   if(_active!=index)setState(()=>_active=index);
+   _report(index);
+   _scheduleTrack();
+   return true;
  }
  Future<void> _jump()async{
    String ordinal='${_active+1}',part='',printed='';
@@ -194,9 +214,9 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    if(ctx!=null)unawaited(Scrollable.ensureVisible(ctx,duration:const Duration(milliseconds:160),alignment:0.05));
  }
  @override Widget build(BuildContext context){
-   if(widget.embedded){_size=owner.size;_wide=owner.readerFillWidth;_term=owner.highlight;_scheduleTrack();}
+   if(widget.embedded){final layoutChanged=_size!=owner.size||_wide!=owner.readerFillWidth;_size=owner.size;_wide=owner.readerFillWidth;_term=owner.highlight;if(layoutChanged)_scheduleTrack();}
    final row=widget.rows[_active];
-   final matches=[for(final entry in _entries.entries)if(entry.value.page!=null&&studioArabicHighlightRanges(entry.value.page!.text,_term).isNotEmpty)entry.key];
+   final matches=<int>[if(!widget.embedded&&_term.trim().isNotEmpty)for(final entry in _entries.entries)if(entry.value.page!=null&&studioArabicHighlightRanges(entry.value.page!.text,_term).isNotEmpty)entry.key];
    final next=_window.next,previous=_window.previous;
    final canAppend=_entries.length<_window.end-_window.start;
    final content=Column(children:[
@@ -208,14 +228,23 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
        TextButton.icon(onPressed:_jump,icon:const Icon(Icons.numbers,size:17),label:const Text('انتقال')),
      ])),
      if(!widget.embedded)LinearProgressIndicator(value:(_active+1)/widget.rows.length,minHeight:3),
-     Expanded(child:LayoutBuilder(builder:(ctx,box)=>Container(key:_viewport,child:Scrollbar(controller:_scroll,thumbVisibility:true,child:SingleChildScrollView(controller:_scroll,padding:EdgeInsets.symmetric(horizontal:_wide?8:18,vertical:8),child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:_wide?double.infinity:owner.readerMeasure),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       if(previous!=null)Align(alignment:Alignment.center,child:TextButton.icon(onPressed:()=>_openWindow(previous),icon:const Icon(Icons.keyboard_arrow_up),label:const Text('نطاق الصفحات السابق'))),
-       for(final entry in _entries.entries)Padding(padding:const EdgeInsets.only(bottom:7),child:Container(key:_keys.putIfAbsent(entry.key,()=>GlobalKey()),child:_card(entry.key,entry.value))),
-       if(_loading)const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator())),
-       if(!_loading&&canAppend)OutlinedButton.icon(onPressed:_append,icon:const Icon(Icons.expand_more),label:const Text('تحميل صفحات أخرى')),
-       if(!_loading&&!canAppend&&next!=null)FilledButton.icon(onPressed:()=>_openWindow(next),icon:const Icon(Icons.arrow_downward),label:const Text('متابعة إلى نطاق الصفحات التالي')),
-       if(!_loading&&!canAppend&&next==null)Padding(padding:const EdgeInsets.all(16),child:Text('نهاية الكتاب',textAlign:TextAlign.center,style:TextStyle(color:owner.muted))),
-     ])))))))),
+     Expanded(child:Container(key:_viewport,child:Scrollbar(controller:_scroll,thumbVisibility:true,child:ListView.builder(
+       controller:_scroll,padding:EdgeInsets.symmetric(horizontal:_wide?8:18,vertical:8),
+       // Only the visible and nearby cards are laid out. Loaded text remains
+       // in the bounded window; off-screen widgets need not stay mounted.
+       itemCount:_entries.length+2,
+       itemBuilder:(ctx,slot){
+         Widget child;
+         if(slot==0){child=previous==null?const SizedBox.shrink():Align(alignment:Alignment.center,child:TextButton.icon(onPressed:()=>_openWindow(previous),icon:const Icon(Icons.keyboard_arrow_up),label:const Text('نطاق الصفحات السابق')));}
+         else if(slot==_entries.length+1){
+           child=_loading?const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator())):canAppend?OutlinedButton.icon(onPressed:_append,icon:const Icon(Icons.expand_more),label:const Text('تحميل صفحات أخرى')):next!=null?FilledButton.icon(onPressed:()=>_openWindow(next),icon:const Icon(Icons.arrow_downward),label:const Text('متابعة إلى نطاق الصفحات التالي')):Padding(padding:const EdgeInsets.all(16),child:Text('نهاية الكتاب',textAlign:TextAlign.center,style:TextStyle(color:owner.muted)));
+         }else{
+           final index=_window.start+slot-1;
+           child=Padding(padding:const EdgeInsets.only(bottom:7),child:Container(key:_keys.putIfAbsent(index,()=>GlobalKey()),child:_card(index,_entries[index]!)));
+         }
+         return Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:_wide?double.infinity:owner.readerMeasure),child: SizedBox(width:double.infinity,child:child)));
+       },
+     )))),
      if(!widget.embedded)Container(color:owner.surface,padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:Row(children:[
        Expanded(child:Text('النطاق ${_window.start+1}–${_window.end} · المحمّل ${_entries.length}',style:TextStyle(color:owner.muted,fontSize:12))),
        if(previous!=null)IconButton(tooltip:'النطاق السابق',onPressed:()=>_openWindow(previous),icon:const Icon(Icons.keyboard_arrow_up)),

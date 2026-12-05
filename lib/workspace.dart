@@ -1,5 +1,17 @@
 part of 'main.dart';
 
+// Run catalog SQLite reads off the UI isolate, with no shared database handle.
+StudioBookMetadata studioReadBookMetadata(String file){
+ final db=sqlite3.open(file,mode:OpenMode.readOnly);
+ try{
+   final rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.unmodifiable(r)).toList();
+   List<Map<String,Object?>> headings=[];
+   try{headings=db.select('SELECT id,page,parent FROM title ORDER BY id').map((r)=>Map<String,Object?>.unmodifiable(r)).toList();}catch(_){}
+   return (pages:List<Map<String,Object?>>.unmodifiable(rows),headings:List<Map<String,Object?>>.unmodifiable(headings));
+ }finally{db.dispose();}
+}
+Future<StudioBookMetadata> studioLoadBookMetadata(String file)=>Isolate.run(()=>studioReadBookMetadata(file));
+
 // The workspace uses only read-only book connections and the existing Java page reader.
 extension ResearchWorkspace on _LibraryScreenState {
   String bookFile(int id)=>path('database\\book\\${(id%1000).toString().padLeft(3,'0')}\\$id.db');
@@ -120,9 +132,9 @@ extension ResearchWorkspace on _LibraryScreenState {
     if(mounted)pageIllustrations.put(key,(body:b.images,foot:f.images));
     return (source:source,body:body,foot:foot);
   }
-  Future<StudioDisplayPage> readDisplayPage(String key)async{
-    try{return (text:await readPageText(key),footOnly:false);}
-    catch(ex){if(!studioMissingBody('$ex'))rethrow;final foot=await readStoredFoot(key);if(foot.trim().isEmpty)rethrow;return (text:foot,footOnly:true);}
+  Future<StudioDisplayPage> readDisplayPage(String key,{bool background=false,bool Function()? stillWanted})async{
+    try{return (text:await readPageText(key,background:background,stillWanted:stillWanted),footOnly:false);}
+    catch(ex){if(!studioMissingBody('$ex'))rethrow;if(stillWanted!=null&&!stillWanted())throw const StudioPrefetchCancelled();final foot=await readStoredFoot(key);if(foot.trim().isEmpty)rethrow;return (text:foot,footOnly:true);}
   }
   Future<void> prefetchReaderNeighbors(int generation,int index)async{
     if(liveReader==null||selected==null)return;

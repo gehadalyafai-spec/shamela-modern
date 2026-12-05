@@ -236,12 +236,12 @@ extension ReaderEnhancements on _LibraryScreenState{
        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حفظ المظهر')),
      ]);
    })));
-   if(apply==true&&mounted)setting((){readerAppearance=StudioReaderAppearance(theme:theme,margin:margin,justified:justified);size=fontSize;spacing=leading;readerFillWidth=wide;});
+   if(apply==true&&mounted)readerSetting((){readerAppearance=StudioReaderAppearance(theme:theme,margin:margin,justified:justified);size=fontSize;spacing=leading;readerFillWidth=wide;});
  }
  Widget studioFocusTools(){
    final available=!loading&&currentPageId!=null&&body.isNotEmpty;
    return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:3),child:Wrap(spacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
-     IconButton(tooltip:readerContinuous?'صفحة مفردة':'قراءة متصلة',onPressed:()=>setting(()=>readerContinuous=!readerContinuous),icon:Icon(readerContinuous?Icons.view_agenda_outlined:Icons.article_outlined)),
+     IconButton(tooltip:readerContinuous?'صفحة مفردة':'قراءة متصلة',onPressed:()=>readerSetting(()=>readerContinuous=!readerContinuous),icon:Icon(readerContinuous?Icons.view_agenda_outlined:Icons.article_outlined)),
      IconButton(tooltip:'مظهر القراءة',onPressed:showReaderAppearance,icon:const Icon(Icons.tune)),
      IconButton(tooltip:'الفهرس',onPressed:loading||pages.isEmpty?null:showToc,icon:const Icon(Icons.list_alt)),
      IconButton(tooltip:'الحواشي',onPressed:currentPageId==null||loading?null:showFootnotes,icon:const Icon(Icons.notes_outlined)),
@@ -249,7 +249,7 @@ extension ReaderEnhancements on _LibraryScreenState{
      IconButton(tooltip:'إشارة مرجعية',onPressed:available?editCurrentPageMark:null,icon:Icon(studioCurrentMark==null?Icons.bookmark_border:Icons.bookmark)),
      IconButton(tooltip:'حفظ فائدة',onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined)),
      IconButton(tooltip:'قراءة متصلة',onPressed:currentPageId==null||loading?null:showContinuousReader,icon:const Icon(Icons.view_agenda_outlined)),
-     IconButton(tooltip:'ملء العرض أو العودة للورق',onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz)),
+     IconButton(tooltip:'ملء العرض أو العودة للورق',onPressed:()=>readerSetting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz)),
      TextButton.icon(onPressed:()=>refreshState(()=>focus=false),icon:const Icon(Icons.fullscreen_exit),label:const Text('إنهاء التركيز')),
    ]));
  }
@@ -270,7 +270,7 @@ extension ReaderEnhancements on _LibraryScreenState{
          final m=matches[i];
          return ListTile(title:Text.rich(TextSpan(children:[TextSpan(text:m.before),TextSpan(text:m.hit,style:const TextStyle(backgroundColor:Color(0xffefd58a),color:Color(0xff29271e))),TextSpan(text:m.after)]),style:TextStyle(fontFamily:readerFont,fontSize:20,height:1.6)),subtitle:Text('التطابق ${i+1}'),trailing:IconButton(tooltip:'نسخ الكلمة الأصلية مع المصدر',onPressed:()=>Clipboard.setData(ClipboardData(text:'${m.hit}\n\n$reference')),icon:const Icon(Icons.copy,size:18)));
        })),
-     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق')),FilledButton(onPressed:(){if(mounted&&ticket==generation&&bookId==book['book_id']&&currentPageId==pg)setting(()=>highlight=term.trim());Navigator.pop(d);},child:const Text('تمييز في الصفحة'))]);
+     ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق')),FilledButton(onPressed:(){if(mounted&&ticket==generation&&bookId==book['book_id']&&currentPageId==pg)readerSetting(()=>highlight=term.trim());Navigator.pop(d);},child:const Text('تمييز في الصفحة'))]);
    })));
  }
 

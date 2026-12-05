@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks;
@@ -80,6 +81,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
  bool readerInspector=false;
  bool readerContinuous=true,readerOutlineRail=true;
  int readerNavigationRevision=0;
+ _StudioContinuousReaderState? embeddedReader;
+ int readerWindowSeeks=0;
+ int? lastMetadataMs,lastProfileWriteMs;
  bool get contextualReaderRail=>!home&&!studioBrowsing&&selected!=null&&readerOutlineRail;
  bool get wideReaderRail=>contextualReaderRail&&!focus&&!railCollapsed&&MediaQuery.sizeOf(context).width>=1060;
  String readerInspectorTab='toc';
@@ -219,13 +223,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
    profileError='';
  }
  Timer? readingPersistTimer;
- void scheduleReadingPersist(){readingPersistTimer?.cancel();readingPersistTimer=Timer(const Duration(milliseconds:450),(){readingPersistTimer=null;if(mounted)persist();});}
+ void scheduleReadingPersist(){readingPersistTimer?.cancel();readingPersistTimer=Timer(const Duration(milliseconds:900),(){readingPersistTimer=null;if(mounted)persist();});}
+ // View-only controls should paint before serializing the personal profile.
+ void readerSetting(VoidCallback change){if(!mounted)return;refreshState(change);scheduleReadingPersist();}
  void persist(){
    readingPersistTimer?.cancel();readingPersistTimer=null;
    try{
      if(!profileWritable)return;
      if(profile==null){if(profileError.isEmpty)profileError='التخزين المحلي غير متاح';return;}
-     writeProfile();
+     final clock=Stopwatch()..start();writeProfile();lastProfileWriteMs=clock.elapsedMilliseconds;
    }catch(e){profileError='تعذر حفظ البيانات الشخصية: $e';}
  }
  // State updates from extension-based tools must enter through this State member.
@@ -322,7 +328,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final t=++ticket;
   final requested=targetPage??studioTabTargets[id];
   showLibrary=false;
-  setState((){if(bookId!=id)readerInspectorTab='toc';readerRequestedPage=requested;if(requested!=null)studioTabTargets[id]=requested;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';currentIllustrations=null;loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  setState((){if(bookId!=id)readerInspectorTab='toc';readerRequestedPage=requested;if(requested!=null)studioTabTargets[id]=requested;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';currentIllustrations=null;loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});scheduleReadingPersist();
   try{
     final file=bookFile(id),exists=await File(file).exists();
     if(!mounted||t!=ticket)return;
@@ -331,13 +337,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     var metadata=bookMetadata.get(id);
     if(metadata!=null){bookMetadataHits++;}
     else{
-      final db=sqlite3.open(file,mode:OpenMode.readOnly);
-      try{
-        final rows=db.select('SELECT id,part,page FROM page ORDER BY id').map((r)=>Map<String,Object?>.unmodifiable(r)).toList();
-        List<Map<String,Object?>> headings=[];
-        try{headings=db.select('SELECT id,page,parent FROM title ORDER BY id').map((r)=>Map<String,Object?>.unmodifiable(r)).toList();}catch(_){}
-        metadata=(pages:List<Map<String,Object?>>.unmodifiable(rows),headings:List<Map<String,Object?>>.unmodifiable(headings));
-      }finally{db.dispose();}
+      final clock=Stopwatch()..start();
+      metadata=await studioLoadBookMetadata(file);
+      lastMetadataMs=clock.elapsedMilliseconds;
+      if(!mounted||t!=ticket)return;
       if(metadata.pages.length+metadata.headings.length<=20000&&metadata.pages.isNotEmpty)bookMetadata.put(id,metadata);
     }
     if(!mounted||t!=ticket)return;
@@ -352,6 +355,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  }
  Future<void> loadPage(int index) async {
   if(index<0||index>=pages.length||selected==null)return;
+  if(readerContinuous&&!loading&&readerRequestedPage==null&&embeddedReader?.seekVisible(index)==true){readerWindowSeeks++;return;}
   readerNavigationRevision++;
   final t=++ticket,id='${selected!['book_id']}-${pages[index]['id']}';
   final timer=Stopwatch()..start();
@@ -359,14 +363,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
   if(cached!=null){
     pageCacheHits++;
     setState((){studioTabTargets[selected!['book_id'] as int]=pages[index]['id'] as int;readerRequestedPage=null;selectedQuote='';pos=index;loading=false;error='';body=cached.text;alternatePageText='';alternatePageError='';currentIllustrations=pageIllustrations.get(id)??(body:cached.images,foot:const <StudioImageRef>[]);positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();lastPageMs=timer.elapsedMilliseconds;});
-    scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));return;
+    scheduleReadingPersist();if(!readerContinuous)unawaited(prefetchReaderNeighbors(t,index));return;
   }
   setState((){studioTabTargets[selected!['book_id'] as int]=pages[index]['id'] as int;readerRequestedPage=null;selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';currentIllustrations=null;});
   try{
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
     final text=await readPageText(id);
     if(mounted&&t==ticket)setState((){body=text;currentIllustrations=pageIllustrations.get(id);positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();});
-    if(mounted&&t==ticket){scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));}
+    if(mounted&&t==ticket){scheduleReadingPersist();if(!readerContinuous)unawaited(prefetchReaderNeighbors(t,index));}
   }catch(e){
     if(!mounted||t!=ticket)return;
     final failure='$e';
@@ -379,7 +383,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(studioMissingBody(failure)&&!pageIllustrations.containsKey(id)&&mounted&&t==ticket){
       try{await readImageEvidence(id);}catch(_){}
     }
-    if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;currentIllustrations=pageIllustrations.get(id);if(alternate.trim().isNotEmpty||hasCurrentImages){positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;}});scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));}
+    if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;currentIllustrations=pageIllustrations.get(id);if(alternate.trim().isNotEmpty||hasCurrentImages){positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;}});scheduleReadingPersist();if(!readerContinuous)unawaited(prefetchReaderNeighbors(t,index));}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
  @override void dispose(){if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();pageIllustrations.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}

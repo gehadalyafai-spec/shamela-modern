@@ -28,6 +28,25 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('book metadata loader preserves exact rows and reads in a separate isolate',()async{
+    final dir=await Directory.systemTemp.createTemp('studio-book-metadata');
+    final file='${dir.path}${Platform.pathSeparator}book.db';
+    try{
+      final db=sql.sqlite3.open(file);
+      try{
+        db.execute('CREATE TABLE page(id INTEGER,part INTEGER,page INTEGER)');
+        db.execute('CREATE TABLE title(id INTEGER,page INTEGER,parent INTEGER)');
+        db.execute('INSERT INTO page VALUES(20,2,14),(10,NULL,3)');
+        db.execute('INSERT INTO title VALUES(5,20,0)');
+      }finally{db.dispose();}
+      final result=await studioLoadBookMetadata(file);
+      expect(result.pages.map((r)=>r['id']),[10,20]);
+      expect(result.pages.first['part'],isNull);
+      expect(result.headings.single['page'],20);
+      expect(()=>result.pages.add({'id':30}),throwsUnsupportedError);
+    }finally{await dir.delete(recursive:true);}
+  });
+
   test('outline tracks heading pages without inventing paragraph-level alignment',(){
     final rows=studioOutlineEntries(
       [{'id':1,'page':11,'parent':0},{'id':2,'page':13,'parent':0},{'id':3,'page':13,'parent':0},{'id':4,'page':99,'parent':0}],

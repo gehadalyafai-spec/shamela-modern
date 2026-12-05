@@ -944,17 +944,17 @@ extension StudioDesign on _LibraryScreenState{
    final available=!loading&&body.isNotEmpty;
    final book=selected!;
    return Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),child:Wrap(spacing:7,runSpacing:5,crossAxisAlignment:WrapCrossAlignment.center,children:[
-     FilledButton.tonalIcon(onPressed:loading||pages.isEmpty?null:()=>setting(()=>readerContinuous=!readerContinuous),icon:Icon(readerContinuous?Icons.view_agenda_outlined:Icons.article_outlined,size:18),label:Text(readerContinuous?'قراءة متصلة':'صفحة مفردة')),
+     FilledButton.tonalIcon(onPressed:loading||pages.isEmpty?null:()=>readerSetting(()=>readerContinuous=!readerContinuous),icon:Icon(readerContinuous?Icons.view_agenda_outlined:Icons.article_outlined,size:18),label:Text(readerContinuous?'قراءة متصلة':'صفحة مفردة')),
      PopupMenuButton<String>(tooltip:'أنماط القراءة',onSelected:applyReadingPreset,itemBuilder:(_)=>const [PopupMenuItem(value:'heritage',child:Text('التراثي')),PopupMenuItem(value:'modern',child:Text('العصري')),PopupMenuItem(value:'focus',child:Text('القراءة المركزة'))],child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),decoration:BoxDecoration(border:Border.all(color:line),borderRadius:BorderRadius.circular(8)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.auto_stories_outlined,size:17),SizedBox(width:5),Text('نمط القراءة')]))),
      OutlinedButton.icon(onPressed:loading||pages.isEmpty?null:()=>openReaderPanel('toc'),icon:const Icon(Icons.list_alt,size:18),label:const Text('الفهرس')),
      OutlinedButton.icon(onPressed:!loading&&pages.isNotEmpty&&researchReady?()=>openReaderPanel('foot'):null,icon:const Icon(Icons.notes_outlined,size:17),label:const Text('الحواشي')),
      OutlinedButton.icon(onPressed:()=>textSearch(inBook:true),icon:const Icon(Icons.search,size:17),label:const Text('بحث')),
      IconButton(tooltip:'البحث داخل الصفحة الحالية',onPressed:available?findOnPage:null,icon:const Icon(Icons.find_in_page_outlined,size:19)),
      OutlinedButton.icon(onPressed:available?savePage:null,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('فائدة')),
-     Tooltip(message:readerFillWidth?'العودة إلى عرض الصفحة الورقية':'ملء العرض المتاح مع إبقاء القوائم',child:OutlinedButton.icon(style:readerFillWidth?OutlinedButton.styleFrom(backgroundColor:active,foregroundColor:ink):null,onPressed:()=>setting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz,size:19),label:Text(readerFillWidth?'عرض ورقي':'العرض الكامل'))),
+     Tooltip(message:readerFillWidth?'العودة إلى عرض الصفحة الورقية':'ملء العرض المتاح مع إبقاء القوائم',child:OutlinedButton.icon(style:readerFillWidth?OutlinedButton.styleFrom(backgroundColor:active,foregroundColor:ink):null,onPressed:()=>readerSetting(()=>readerFillWidth=!readerFillWidth),icon:const Icon(Icons.swap_horiz,size:19),label:Text(readerFillWidth?'عرض ورقي':'العرض الكامل'))),
      IconButton(tooltip:'مظهر الورق والخط والهوامش',onPressed:showReaderAppearance,icon:const Icon(Icons.tune)),
      PopupMenuButton<String>(tooltip:'إعدادات القراءة',onSelected:(v){
-       switch(v){case 'plus':setting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':setting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':showReaderAppearance();break;case 'headings':setting(()=>formatHeadings=!formatHeadings);break;case 'compact':setting(()=>spacing=1.5);break;case 'medium':setting(()=>spacing=1.85);break;case 'wide':setting(()=>spacing=2.2);break;case 'narrow':setting((){readerFillWidth=false;readerMeasure=600;});break;case 'normal':setting((){readerFillWidth=false;readerMeasure=780;});break;case 'full':setting((){readerFillWidth=false;readerMeasure=1100;});break;case 'fill':setting(()=>readerFillWidth=true);break;default:setting(()=>readerFont=v);}
+       switch(v){case 'plus':readerSetting(()=>size=(size+2).clamp(16,44).toDouble());break;case 'minus':readerSetting(()=>size=(size-2).clamp(16,44).toDouble());break;case 'paper':showReaderAppearance();break;case 'headings':readerSetting(()=>formatHeadings=!formatHeadings);break;case 'compact':readerSetting(()=>spacing=1.5);break;case 'medium':readerSetting(()=>spacing=1.85);break;case 'wide':readerSetting(()=>spacing=2.2);break;case 'narrow':readerSetting((){readerFillWidth=false;readerMeasure=600;});break;case 'normal':readerSetting((){readerFillWidth=false;readerMeasure=780;});break;case 'full':readerSetting((){readerFillWidth=false;readerMeasure=1100;});break;case 'fill':readerSetting(()=>readerFillWidth=true);break;default:readerSetting(()=>readerFont=v);}
      },itemBuilder:(_)=>[
        PopupMenuItem(value:'plus',child:Text('تكبير الخط · ${size.toInt()}')),
        const PopupMenuItem(value:'minus',child:Text('تصغير الخط')),
@@ -991,17 +991,17 @@ extension StudioDesign on _LibraryScreenState{
    refreshState(()=>showLibrary=!showLibrary);
  }
  void toggleReaderInspector(){
-   if(wideReaderRail){setting((){readerOutlineRail=false;readerInspector=false;});return;}
-   if(readerInspector){setting(()=>readerInspector=false);return;}
+   if(wideReaderRail){readerSetting((){readerOutlineRail=false;readerInspector=false;});return;}
+   if(readerInspector){readerSetting(()=>readerInspector=false);return;}
    openReaderPanel(readerInspectorTab);
  }
  void openReaderPanel(String tab){
-   if(!focus&&!railCollapsed&&MediaQuery.sizeOf(context).width>=1060&&selected!=null){setting((){readerOutlineRail=true;readerInspector=false;readerInspectorTab=tab;});return;}
+   if(!focus&&!railCollapsed&&MediaQuery.sizeOf(context).width>=1060&&selected!=null){readerSetting((){readerOutlineRail=true;readerInspector=false;readerInspectorTab=tab;});return;}
    // Use existing dialogs when the page cannot accommodate an inspector.
    final width=studioContentWidth;
    final available=width-(showLibrary&&width>=760?studioCatalogWidth.clamp(260.0,(width-350).clamp(260.0,620.0).toDouble()).toDouble()+10:0);
    if(focus||available<920){if(tab=='toc'){showToc();}else if(tab=='foot'){showFootnotes();}else{showSaved();}return;}
-   setting((){readerInspector=true;readerInspectorTab=tab;});
+   readerSetting((){readerInspector=true;readerInspectorTab=tab;});
  }
  Widget studioReaderInspector(Map<String,Object?> book){
    final id=book['book_id'] as int,pg=currentPageId;
@@ -1011,7 +1011,7 @@ extension StudioDesign on _LibraryScreenState{
        for(final option in [('toc','الفهرس'),('foot','الحواشي'),('saved','الفوائد')])ChoiceChip(label:Text(option.$2),selected:readerInspectorTab==option.$1,onSelected:(_)=>refreshState(()=>readerInspectorTab=option.$1)),
      ])),
      Divider(color:line),
-     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:List.of(tocRows),pages:List.of(pages),current:pg,load:()=>loadStudioOutline(id),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),load:()=>readStoredFoot('$id-$pg'),font:readerFont,reference:'${citation(book,pages[pos])}\nمعرف الموضع: $id-$pg')):ListView(children:[
+     Expanded(child:readerInspectorTab=='toc'?_StudioOutline(key:ValueKey('outline-$id-${tocRows.length}'),rows:tocRows,pages:pages,current:pg,load:()=>loadStudioOutline(id),onOpen:loadPage):readerInspectorTab=='foot'?(loading||pg==null?const Center(child:Text('اختر صفحة')):_StudioFootnotes(key:ValueKey('foot-$id-$pg'),load:()=>readStoredFoot('$id-$pg'),font:readerFont,reference:'${citation(book,pages[pos])}\nمعرف الموضع: $id-$pg')):ListView(children:[
        Padding(padding:const EdgeInsets.all(12),child:OutlinedButton.icon(onPressed:loading||body.isEmpty?null:savePage,icon:const Icon(Icons.bookmark_add_outlined,size:17),label:const Text('حفظ فائدة من الصفحة'))),
        if(!saved.any((v)=>v['book']==id))const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد فوائد محفوظة لهذا الكتاب.')),
        for(final v in saved.where((v)=>v['book']==id))ListTile(title:Text(str(v['title']).isEmpty?str(v['text']):str(v['title']),maxLines:3,overflow:TextOverflow.ellipsis),subtitle:Text(str(v['citation']),maxLines:2,overflow:TextOverflow.ellipsis),onTap:(){final ix=pages.indexWhere((p)=>p['id']==v['pageId']);if(ix>=0)loadPage(ix);}),
@@ -1096,14 +1096,25 @@ class _StudioOutlineState extends State<_StudioOutline>{
  final collapsed=<int>{};
  Map<String,dynamic>? lastResult;
  final labels=<int,String>{};
+ List<StudioOutlineEntry>? _all,_visible;
+ List<Map<String,Object?>>? _sourceRows,_sourcePages;
+ String? _filter;
+ Set<int>? _collapsedSnapshot;
  @override void initState(){super.initState();_reload();}
- void _reload(){future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();lastResult=null;labels.clear();}
+ void _reload(){future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();lastResult=null;labels.clear();_all=null;_visible=null;}
  @override Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(future:future,builder:(ctx,snap){
    if(snap.hasData&&!identical(lastResult,snap.data)){
-     lastResult=snap.data;labels.clear();
+     lastResult=snap.data;labels.clear();_all=null;_visible=null;
      for(final hit in (snap.data?['rows'] as List? ?? [])){final id=int.tryParse(str(hit['id']).split('-').last);if(id!=null)labels[id]=readableText(str(hit['body']));}
    }
-   final all=studioOutlineEntries(widget.rows,widget.pages,labels),rows=studioVisibleOutline(all,collapsed,query);
+   if(_all==null||!identical(_sourceRows,widget.rows)||!identical(_sourcePages,widget.pages)){
+     _sourceRows=widget.rows;_sourcePages=widget.pages;_all=studioOutlineEntries(widget.rows,widget.pages,labels);_visible=null;
+   }
+   final all=_all!;
+   if(_visible==null||_filter!=query||_collapsedSnapshot==null||_collapsedSnapshot!.length!=collapsed.length||!_collapsedSnapshot!.containsAll(collapsed)){
+     _visible=studioVisibleOutline(all,collapsed,query);_filter=query;_collapsedSnapshot=Set.of(collapsed);
+   }
+   final rows=_visible!;
    final current=widget.pages.indexWhere((p)=>p['id']==widget.current);
    final activeIds=studioActiveOutlineIds(all,current);
    final previous=studioAdjacentHeading(all,current<0?null:current,-1),next=studioAdjacentHeading(all,current<0?null:current,1);
@@ -1236,8 +1247,8 @@ extension StudioReadingShell on _LibraryScreenState{
    ]));
  }
  void applyReadingPreset(String preset){
-   if(preset=='focus'){setting((){focus=true;readerContinuous=true;readerFillWidth=false;});return;}
-   setting((){
+   if(preset=='focus'){readerSetting((){focus=true;readerContinuous=true;readerFillWidth=false;});return;}
+   readerSetting((){
      focus=false;readerContinuous=true;readerOutlineRail=true;readerInspectorTab='toc';railCollapsed=false;readerInspector=false;showLibrary=false;formatHeadings=true;
      if(preset=='heritage'){
        readerAppearance=const StudioReaderAppearance(theme:'heritageReader',margin:24,justified:false);readerFillWidth=true;readerFont='Traditional Arabic';size=26;spacing=1.65;
@@ -1248,7 +1259,7 @@ extension StudioReadingShell on _LibraryScreenState{
  }
  void inspectContinuousPosition(int index){
    if(index<0||index>=pages.length)return;
-   setting(()=>readerContinuous=false);unawaited(loadPage(index));
+   readerSetting(()=>readerContinuous=false);unawaited(loadPage(index));
  }
  void syncEmbeddedPosition(int id,int index,StudioDisplayPage value){
    if(!mounted||!readerContinuous||loading||home||studioBrowsing||bookId!=id||index<0||index>=pages.length)return;
