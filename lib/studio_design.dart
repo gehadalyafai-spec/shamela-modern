@@ -126,7 +126,7 @@ class StudioMemoryCache<K,V extends Object>{
 }
 const studioPageBudget=12*1024*1024,studioCoverBudget=24*1024*1024,studioFootBudget=4*1024*1024;
 int studioTextWeight(String text)=>text.length*2+128;
-int studioPageWeight(ReaderPage page)=>studioTextWeight(page.text)+page.headings.length*32+page.images.fold<int>(0,(n,i)=>n+studioTextWeight(i.source)+studioTextWeight(i.alt));
+int studioPageWeight(ReaderPage page)=>studioTextWeight(page.text)+(page.headings.length+page.sourceRed.length)*32+page.images.fold<int>(0,(n,i)=>n+studioTextWeight(i.source)+studioTextWeight(i.alt));
 String studioCacheMiB(int bytes)=>(bytes/1048576).toStringAsFixed(2);
 typedef StudioBookMetadata=({List<Map<String,Object?>> pages,List<Map<String,Object?>> headings});
 String studioExactStoredFoot(Map<String,dynamic> result,String key){
@@ -933,7 +933,7 @@ extension StudioDesign on _LibraryScreenState{
      Text(ref,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:12),
      Row(children:[Icon(Icons.info_outline,color:accent,size:18),const SizedBox(width:8),Expanded(child:Text(alternatePageText.trim().isNotEmpty?'نص متاح من حقل الحواشي (foot) — لا يوجد متن نصي قابل للاقتباس':'لا يوجد متن نصي قابل للاقتباس — مراجع الصور أدناه',style:TextStyle(color:muted,fontSize:13,height:1.5)))]),
      const SizedBox(height:20),
-     if(alternatePageText.trim().isNotEmpty)SelectableText.rich(marked(alternatePageText,highlight,TextStyle(color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:readerAppearance.align),
+     if(alternatePageText.trim().isNotEmpty)SelectableText.rich(formattedPageText(alternatePageText,null,highlight,TextStyle(color:documentColors.ink,fontFamily:readerFont,fontFamilyFallback:studioArabicFallbacks,fontSize:size,height:spacing)),textAlign:readerAppearance.align),
      if(hasCurrentImages||studioHasImageCaption(alternatePageText))studioPageImageSection(book),
      const SizedBox(height:18),Divider(color:line),Text('معرف الموضع: $key${alternatePageText.trim().isNotEmpty?' · النص: foot':''}',textDirection:TextDirection.ltr,textAlign:TextAlign.right,style:TextStyle(color:muted,fontSize:12)),
      const SizedBox(height:8),Wrap(spacing:8,runSpacing:8,children:[

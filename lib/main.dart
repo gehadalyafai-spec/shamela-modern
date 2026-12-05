@@ -493,7 +493,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
          Row(children:[Expanded(child:Text(str(book['book_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:colors.muted,fontSize:11))),Text(page==null?'':'${page['part']==null?'':'ج ${page['part']} · '}ص ${page['page']??'—'}',style:TextStyle(color:colors.muted,fontSize:11))]),
          if(studioAliasNote(book,page).isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(studioAliasNote(book,page),style:TextStyle(color:colors.muted,fontSize:12))),
          const SizedBox(height:8),Divider(color:colors.line),const SizedBox(height:16),
-         SelectableText.rich(formattedReaderText(),textAlign:readerAppearance.align,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){selectedQuote=studioSelectedText(body,selection);}),
+         SelectableText.rich(formattedReaderText(),textAlign:readerAppearance.align,contextMenuBuilder:studioSelectionMenu,onSelectionChanged:(selection,_){selectedQuote=studioOriginalDisplaySelection(body,selection);}),
          if(hasCurrentImages||studioHasImageCaption(body))studioPageImageSection(book),
          const SizedBox(height:22),Divider(color:colors.line),Text(page==null?'':studioPrintedPageLabel(page),textAlign:TextAlign.center,style:TextStyle(color:colors.muted,fontSize:13,fontWeight:FontWeight.w600)),
        ]))))));

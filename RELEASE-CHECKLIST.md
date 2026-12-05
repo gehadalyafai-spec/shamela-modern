@@ -24,3 +24,5 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 - [ ] CursorSession: compare first/second/back pages and total/version/IDs against one-shot cursor on actual Lucene for body, foot, title, near, excluded terms and scoped books; cancel/refresh/close; fallback and version-change behavior. Packed helper structurally checked; runtime acceptance pending.
 
 - [ ] Acceptance stage 9: actual parity with the independent cursor first/second/back; do not approve the experimental session on structural Java compilation alone.
+
+- [ ] 0.99.6: actual Tafsir al-Qayyim printed page 360 and several other books, original ligature vs visible full Basmala, selection offsets, copied citations, red inline source styling, dark paper. If still incomplete, collect raw typography evidence; no unverified legacy mappings. 168 authored tests pending.

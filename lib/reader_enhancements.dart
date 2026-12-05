@@ -38,9 +38,9 @@ double studioReaderMargin(double preferred,double width,bool fill)=>preferred.cl
 typedef StudioImageRef=({String source,String alt});
 typedef StudioPageIllustrations=({List<StudioImageRef> body,List<StudioImageRef> foot});
 class ReaderPage{
- const ReaderPage(this.text,this.headings,{this.images=const []});
+ const ReaderPage(this.text,this.headings,{this.images=const [],this.sourceRed=const []});
  final String text;
- final List<({int start,int end})> headings;
+ final List<({int start,int end})> headings,sourceRed;
  final List<StudioImageRef> images;
 }
 const studioImageByteLimit=8*1024*1024;
@@ -134,9 +134,74 @@ Future<StudioParsedFields> studioParseFieldsAsync(String body,String foot)async{
  if(body.length+foot.length<studioLargeMarkupThreshold)return studioParseFields(body,foot);
  return Isolate.run(()=>studioParseFields(body,foot));
 }
+typedef StudioTextRange=({int start,int end});
+const studioBasmalaGlyph='\uFDFD';
+const studioFullBasmala='بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
+// Only the standardized Unicode Basmala ligature is expanded for display.
+// No PUA glyph, ordinary word, or unidentified legacy code is substituted.
+String studioReadingDisplay(String text)=>text.replaceAll(studioBasmalaGlyph,studioFullBasmala);
+String studioOriginalDisplaySelection(String source,TextSelection selection){
+ if(!selection.isValid||selection.isCollapsed||selection.start<0)return '';
+ if(!source.contains(studioBasmalaGlyph))return studioSelectedText(source,selection);
+ final display=studioReadingDisplay(source);
+ if(selection.end>display.length)return '';
+ int originalOffset(int offset,{required bool end}){
+   int original=0,shown=0;
+   while(true){
+     final found=source.indexOf(studioBasmalaGlyph,original);
+     if(found<0)return original+offset-shown;
+     final prefix=found-original;
+     if(offset<=shown+prefix)return original+offset-shown;
+     shown+=prefix;original=found;
+     final after=shown+studioFullBasmala.length;
+     if(offset<after)return end?original+1:original;
+     shown=after;original++;
+   }
+ }
+ return source.substring(originalOffset(selection.start,end:false),originalOffset(selection.end,end:true));
+}
+bool studioExplicitSourceRed(dom.Element element){
+ String? value=element.localName=='font'?element.attributes['color']:null;
+ // Use only the explicit color property, not class guesses or external CSS.
+ for(final declaration in (element.attributes['style']??'').split(';')){
+   final colon=declaration.indexOf(':');
+   if(colon>=0&&declaration.substring(0,colon).trim().toLowerCase()=='color')value=declaration.substring(colon+1).trim();
+ }
+ final color=(value??'').trim().toLowerCase().replaceFirst(RegExp(r'\s*!important\s*$'),'').trim();
+ if({'red','maroon','darkred','firebrick','crimson','indianred','brown'}.contains(color))return true;
+ String hex=color.startsWith('#')?color.substring(1):'';
+ if(hex.length==3)hex=hex.split('').map((c)=>c+c).join();
+ if(!RegExp(r'^[0-9a-f]{6}$').hasMatch(hex))return false;
+ final number=int.parse(hex,radix:16),red=(number>>16)&255,green=(number>>8)&255,blue=number&255;
+ return red>=96&&red>=green+48&&red>=blue+48;
+}
+List<StudioTextRange> studioTrimTextRanges(List<StudioTextRange> input,int offset,int length){
+ final ranges=<StudioTextRange>[];
+ input.sort((a,b)=>a.start.compareTo(b.start));
+ for(final h in input){
+   final a=(h.start-offset).clamp(0,length).toInt(),b=(h.end-offset).clamp(0,length).toInt();
+   if(a>=b)continue;
+   if(ranges.isNotEmpty&&a<=ranges.last.end){final last=ranges.removeLast();ranges.add((start:last.start,end:b>last.end?b:last.end));}
+   else{ranges.add((start:a,end:b));}
+ }
+ return List.unmodifiable(ranges);
+}
+String studioTypographyEvidence(String raw){
+ final page=parseReaderPage(raw);
+ final out=StringBuffer('طول الترميز: ${raw.length} · طول النص: ${page.text.length}\nالعناوين: ${page.headings.length} · مقاطع اللون الأحمر الصريح: ${page.sourceRed.length}\n');
+ out.writeln('رموز خاصة: ${studioSymbolReport(page.text)}');
+ out.writeln('الترميز الخام (أول 5000 حرف):\n${studioBoundedEvidence(raw,5000)}');
+ out.writeln('بداية النص مع نقاط Unicode (أول 12 سطرًا غير فارغ، حتى 100 حرف لكل سطر):');
+ for(final line in LineSplitter.split(page.text).where((v)=>v.trim().isNotEmpty).take(12)){
+   final sample=String.fromCharCodes(line.runes.take(100));
+   out.writeln(sample);
+   out.writeln(sample.runes.map((cp)=>'U+${cp.toRadixString(16).toUpperCase().padLeft(4,'0')}').join(' '));
+ }
+ return out.toString();
+}
 ReaderPage parseReaderPage(String source){
  final fragment=html.parseFragment(source),out=StringBuffer();
- final headings=<({int start,int end})>[];
+ final headings=<StudioTextRange>[],sourceRed=<StudioTextRange>[];
  final images=<StudioImageRef>[];int imageChars=0;
  bool atLineStart=true,syntheticHeadingBreak=false;
  void append(String value){
@@ -181,6 +246,7 @@ ReaderPage parseReaderPage(String source){
      final start=out.length;
      for(final child in node.nodes){visit(child);}
      if(isHeading&&out.length>start)headings.add((start:start,end:out.length));
+     if(out.length>start&&studioExplicitSourceRed(node))sourceRed.add((start:start,end:out.length));
      if(tag=='td'||tag=='th')append(' ');
      if(block){final inserted=!atLineStart&&out.isNotEmpty;boundary();if(isHeading&&inserted)syntheticHeadingBreak=true;}
      return;
@@ -189,17 +255,7 @@ ReaderPage parseReaderPage(String source){
  }
  visit(fragment);
  final raw=out.toString(),text=raw.trim(),offset=raw.length-raw.trimLeft().length;
- final ranges=<({int start,int end})>[];
- headings.sort((a,b)=>a.start.compareTo(b.start));
- for(final h in headings){
-   final a=(h.start-offset).clamp(0,text.length).toInt(),b=(h.end-offset).clamp(0,text.length).toInt();
-   if(a>=b)continue;
-   if(ranges.isNotEmpty&&a<=ranges.last.end){
-     final last=ranges.removeLast();
-     ranges.add((start:last.start,end:b>last.end?b:last.end));
-   }else{ranges.add((start:a,end:b));}
- }
- return ReaderPage(text,List.unmodifiable(ranges),images:List.unmodifiable(images));
+ return ReaderPage(text,studioTrimTextRanges(headings,offset,text.length),images:List.unmodifiable(images),sourceRed:studioTrimTextRanges(sourceRed,offset,text.length));
 }
 
 String studioSelectedText(String text,TextSelection selection){
@@ -290,16 +346,49 @@ extension ReaderEnhancements on _LibraryScreenState{
    return formattedPageText(text,cached,highlight,style);
  }
  TextSpan formattedPageText(String text,ReaderPage? cached,String term,TextStyle style){
-   if(!formatHeadings||cached==null||cached.text!=text||cached.headings.isEmpty)return marked(text,term,style);
+   final heritage=readerAppearance.theme=='heritageReader';
+   final red=ThemeData.estimateBrightnessForColor(documentColors.paper)==Brightness.dark?const Color(0xffff9e91):const Color(0xff8b211b);
+   final headings=formatHeadings&&cached?.text==text?cached!.headings:const <StudioTextRange>[];
+   final sourceRed=formatHeadings&&cached?.text==text?cached!.sourceRed:const <StudioTextRange>[];
    final spans=<TextSpan>[];
-   int cursor=0;
-   for(final h in cached.headings){
-     if(h.start>cursor)spans.add(marked(text.substring(cursor,h.start),term,style));
-     spans.add(marked(text.substring(h.start,h.end),term,style.copyWith(color:documentColors.heading,fontWeight:FontWeight.bold,fontSize:(style.fontSize??size)+2)));
-     cursor=h.end;
+   void append(String segment,TextStyle segmentStyle){
+     if(segment.isEmpty)return;
+     if(!segment.contains(studioBasmalaGlyph)){spans.add(marked(segment,term,segmentStyle));return;}
+     int from=0;
+     while(true){
+       final index=segment.indexOf(studioBasmalaGlyph,from);
+       if(index<0){if(from<segment.length)spans.add(marked(segment.substring(from),term,segmentStyle));break;}
+       if(index>from)spans.add(marked(segment.substring(from,index),term,segmentStyle));
+       spans.add(marked(studioFullBasmala,term,segmentStyle.copyWith(color:heritage?red:documentColors.heading,fontWeight:FontWeight.w600)));
+       from=index+1;
+     }
    }
-   if(cursor<text.length)spans.add(marked(text.substring(cursor),term,style));
+   if(headings.isEmpty&&sourceRed.isEmpty&&!text.contains(studioBasmalaGlyph))return marked(text,term,style);
+   final boundaries=<int>{0,text.length,for(final h in headings)...[h.start,h.end],for(final h in sourceRed)...[h.start,h.end]}.toList()..sort();
+   int hi=0,ri=0;
+   for(int i=0;i+1<boundaries.length;i++){
+     final a=boundaries[i],b=boundaries[i+1];
+     while(hi<headings.length&&headings[hi].end<=a){hi++;}
+     while(ri<sourceRed.length&&sourceRed[ri].end<=a){ri++;}
+     final heading=hi<headings.length&&headings[hi].start<=a;
+     final colored=ri<sourceRed.length&&sourceRed[ri].start<=a;
+     final appearance=heading?style.copyWith(color:colored?red:documentColors.heading,fontWeight:FontWeight.bold,fontSize:(style.fontSize??size)+2):colored?style.copyWith(color:red):style;
+     append(text.substring(a,b),appearance);
+   }
    return TextSpan(style:style,children:spans);
+ }
+ Future<void> showPageTypography()async{
+   final id=bookId,pg=currentPageId;
+   if(id==null||pg==null||loading){notice('افتح صفحة الكتاب أولًا');return;}
+   final key='$id-$pg';
+   final future=()async{
+     final raw=await readImageEvidence(key);
+     return 'Shamela Studio — تشخيص البسملة وتنسيق الصفحة\nالموضع المطلوب: $key\nالوثيقة: ${raw.source}\nBODY\n${studioTypographyEvidence(raw.body)}\nFOOT\n${studioTypographyEvidence(raw.foot)}';
+   }();
+   await showDialog<void>(context:studioContext,builder:(dialog)=>FutureBuilder<String>(future:future,builder:(ctx,snap)=>AlertDialog(title:const Text('تشخيص البسملة وتنسيق الصفحة'),content:SizedBox(width:820,height:550,child:snap.hasData?SingleChildScrollView(child:SelectableText(snap.data!,textDirection:TextDirection.ltr)):snap.hasError?SelectableText(str(snap.error)):const Center(child:CircularProgressIndicator())),actions:[
+     TextButton(onPressed:snap.hasData?()=>Clipboard.setData(ClipboardData(text:snap.data!)):null,child:const Text('نسخ التقرير')),
+     TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+   ])));
  }
  Future<String> probeScientificIndexes()async{
    if(java==null||jars==null||bridge==null)throw StateError('محرك Java غير جاهز');

@@ -319,7 +319,7 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
        if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:8),child:Text(page.text.isEmpty?'لا يوجد متن نصي؛ توجد مراجع صور من الوثيقة الأصلية.':'نص من حقل foot — ليس متنًا موثقًا',style:TextStyle(color:w.muted,fontSize:12))),
        if(page.text.isNotEmpty)SelectableText.rich(w.textSpan!,textAlign:w.align,onSelectionChanged:(selection,_){
          final text=page.text;
-         final selected=selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=text.length?text.substring(selection.start,selection.end):'';
+         final selected=studioOriginalDisplaySelection(text,selection);
          if(selected!=_selection)setState(()=>_selection=selected);
        }),
        if(_selection.isNotEmpty)Wrap(spacing:8,children:[

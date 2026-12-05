@@ -28,6 +28,24 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('standard basmala ligature displays the complete phrase and preserves source selection',(){
+    const source='قبل \uFDFD بعد';
+    final shown=studioReadingDisplay(source),start=shown.indexOf(studioFullBasmala),end=start+studioFullBasmala.length;
+    expect(shown,'قبل $studioFullBasmala بعد');
+    expect(studioOriginalDisplaySelection(source,TextSelection(baseOffset:start,extentOffset:end)),'\uFDFD');
+    expect(studioOriginalDisplaySelection(source,TextSelection(baseOffset:start+1,extentOffset:end-1)),'\uFDFD');
+    expect(studioOriginalDisplaySelection(source,TextSelection(baseOffset:end+1,extentOffset:shown.length)),'بعد');
+    expect(studioOriginalDisplaySelection(source,TextSelection(baseOffset:shown.length,extentOffset:0)),source);
+    expect(studioReadingDisplay('بسم \uE001'), 'بسم \uE001');
+  });
+  test('explicit red source ranges are retained without altering source words or inferring CSS classes',(){
+    final p=parseReaderPage('<p>قبل <font color="#a00">أحمر</font> <span style="color: blue">أزرق</span> <span class="red">مجهول</span></p><h2 style="color:maroon">عنوان</h2>');
+    expect(p.sourceRed.map((r)=>p.text.substring(r.start,r.end)),['أحمر','عنوان']);
+    expect(p.text,'قبل أحمر أزرق مجهول\nعنوان');
+    expect(p.headings.length,1);
+    expect(studioTypographyEvidence('<p>\uFDFD</p>'),contains('U+FDFD'));
+  });
+
   test('cursor acceptance has a distinct session parity stage',(){
     expect(studioAcceptanceStageNames.length,9);
     expect(studioAcceptanceStageNames.last,'مطابقة محرك الجلسة المستمرة');
