@@ -28,6 +28,29 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('draft history supports undo redo and clears redo on new edits',(){
+    final history=StudioDraftHistory(capacity:3,budget:100);
+    history.record('a');history.record('b');
+    expect(history.undo('c'),'b');expect(history.undo('b'),'a');
+    expect(history.redo('a'),'b');history.record('b');
+    expect(history.canRedo,isFalse);expect(history.weight,lessThanOrEqualTo(100));
+  });
+  test('draft templates contain only fresh editable headings',(){
+    final a=studioTemplateDraft('بحث علمي'),b=studioTemplateDraft('بحث علمي');
+    expect(validDraft(a),isTrue);expect(a.every((r)=>r['kind']=='heading'),isTrue);
+    a.first['text']='تعديل';expect(b.first['text'],'المقدمة');
+    expect(studioTemplateDraft('غير معروف'),isEmpty);
+  });
+  test('export cover escapes user details and creates a Word page break',(){
+    final blocks=<Map<String,dynamic>>[{'kind':'text','text':'متن'}];
+    final project=<String,dynamic>{'name':'بحث'};
+    final html=manuscriptHtml(project,blocks,coverDetails:'باحث <اسم>');
+    expect(html,contains('break-after:page'));expect(html,contains('&lt;اسم&gt;'));
+    final zip=readStoredZip(manuscriptDocx(project,blocks,coverDetails:'باحث <اسم>'));
+    expect(zip['word/document.xml'],contains('w:type="page"'));
+    expect(zip['word/document.xml'],contains('&lt;اسم&gt;'));
+  });
+
   test('source links validate exact known IDs and preserve witnesses',(){
     final rows=studioParseSourceLinks('موضوع\t2\t3\tشاهد النص\tمرجع', {2});
     expect(rows.single.book,2);expect(rows.single.page,3);

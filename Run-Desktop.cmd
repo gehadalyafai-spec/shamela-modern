@@ -4,7 +4,7 @@ cd /d "%~dp0"
 where flutter >nul 2>&1 || (echo Flutter was not found in PATH. Open VS Code terminal and run flutter doctor. & pause & exit /b 1)
 if not "%~1"=="" set "SHAMELA_ROOT=%~1"
 if not defined SHAMELA_ROOT set "SHAMELA_ROOT=D:\shamela"
-if not exist "%SHAMELA_ROOT%\database\master.db" (echo Shamela database not found. Supply the Shamela folder as the first argument. & pause & exit /b 1)
+if not exist "%SHAMELA_ROOT%\database\master.db" echo Shamela database not found at default path. The app can select a library on startup.
 if not exist "desktop\windows\CMakeLists.txt" (
   call flutter create --platforms=windows --project-name shamela_modern desktop
   if errorlevel 1 goto failed
@@ -127,7 +127,7 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.21.0-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.90.0-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
@@ -139,7 +139,7 @@ copy /Y "%~dp0PORTABLE-README.txt" "%SHAMELA_DIST%\PORTABLE-README.txt" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Install-Studio.cmd" "%SHAMELA_DIST%\Install-Studio.cmd" >nul
 if errorlevel 1 goto failed
-> "%SHAMELA_DIST%\release-version.txt" echo 0.21.0
+> "%SHAMELA_DIST%\release-version.txt" echo 0.90.0
 if errorlevel 1 goto failed
 echo Portable release built in "%SHAMELA_DIST%"
 echo Keep all DLLs and the data folder next to the EXE. Original books are not included.

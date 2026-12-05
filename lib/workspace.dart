@@ -580,6 +580,8 @@ extension CatalogAudit on _LibraryScreenState {
       if(!started){started=true;WidgetsBinding.instance.addPostFrameCallback((_){if(ctx.mounted)scan();});}
       final complete=done==expected.length&&!busy&&problem.isEmpty;
       final lectureMissing=missing.where((b)=>b['book_type']==6).length;
+      final missingButMarked=missing.where((b)=>(b['major_ondisk'] as int? ?? 0)>0).length;
+      final presentButUnmarked=expected.where((b)=>status[b['book_id']]==true&&(b['major_ondisk'] as int? ?? 0)<=0).length;
       return AlertDialog(title:const Text('فحص اكتمال ملفات المكتبة'),content:SizedBox(width:710,height:480,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text('عدد سجلات الفهرس: ${expected.length} • مؤشر عدم التثبيت: $metadataMissing'),
         const SizedBox(height:8),
@@ -587,6 +589,7 @@ extension CatalogAudit on _LibraryScreenState {
         const SizedBox(height:8),
         Text('تم فحص $done سجلًا • ملفات موجودة: ${done-missing.length} • ملفات غير موجودة: ${missing.length}'),
         Text('ملفات المحاضرات غير الموجودة: $lectureMissing'),
+        if(complete)Text('تعارض مؤشر التثبيت: مفقود ومعلّم كمثبت $missingButMarked • موجود وغير معلّم $presentButUnmarked'),
         const SizedBox(height:8),
         const Text('الفحص يتحقق من وجود ملفات SQLite المتوقعة فقط؛ لا يثبت سلامة النصوص داخل Lucene ولا يضيف كتبًا أو ينزلها.'),
         if(problem.isNotEmpty)SelectableText(problem),
@@ -598,7 +601,7 @@ extension CatalogAudit on _LibraryScreenState {
       ])),actions:[
         TextButton(onPressed:busy?null:()=>scan(),child:const Text('إعادة الفحص')),
         TextButton.icon(onPressed:!complete?null:()async{
-          final report=StringBuffer('Shamela Modern — فحص ملفات الكتب\nسجلات الفهرس: ${expected.length}\nملفات موجودة: ${done-missing.length}\nملفات مفقودة: ${missing.length}\nمؤشر عدم التثبيت: $metadataMissing\nمحاضرات مفقودة: $lectureMissing\n');
+          final report=StringBuffer('Shamela Modern — فحص ملفات الكتب\nسجلات الفهرس: ${expected.length}\nملفات موجودة: ${done-missing.length}\nملفات مفقودة: ${missing.length}\nمؤشر عدم التثبيت: $metadataMissing\nمحاضرات مفقودة: $lectureMissing\nمفقود ومعلّم كمثبت: $missingButMarked\nموجود وغير معلّم: $presentButUnmarked\n');
           for(final b in missing){report.writeln('${b['book_id']}\t${b['book_name']}\t${bookFile(b['book_id'] as int)}');}
           await Clipboard.setData(ClipboardData(text:report.toString()));if(ctx.mounted)notice('نُسخ تقرير الفحص');
         },icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),

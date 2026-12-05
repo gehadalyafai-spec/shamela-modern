@@ -519,6 +519,7 @@ extension StudioDesign on _LibraryScreenState{
      if(startup.isNotEmpty)...[
        const SizedBox(height:10),SelectableText(startup,style:TextStyle(color:ink,fontSize:12)),
        const SizedBox(height:12),Text('تحقق من مسار الشاملة ومكوناتها ثم أعد تشغيل البرنامج.',style:TextStyle(color:muted)),
+       if(!initializing&&!File(path(r'database\master.db')).existsSync())OutlinedButton.icon(onPressed:chooseInitialLibrary,icon:const Icon(Icons.folder_open_outlined),label:const Text('اختيار مجلد الشاملة')),
        OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'$root\n$startup')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ تفاصيل الخطأ')),
      ],
      const SizedBox(height:20),Text('مصدر محلي · واجهة مستقلة غير رسمية',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11)),
