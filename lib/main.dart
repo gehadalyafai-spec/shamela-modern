@@ -42,6 +42,7 @@ String norm(String s) => s.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), ''
 String readableText(String source) => parseReaderPage(source).text;
 void main(){
  WidgetsFlutterBinding.ensureInitialized();
+ root=studioStartupRoot(Platform.environment['SHAMELA_ROOT'],studioReadRememberedLibrary(),const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'),Platform.isWindows?[for(final drive in ['C','D','E','F'])'$drive:\\shamela']:const [],(p)=>File('$p\\database\\master.db').existsSync());
  LicenseRegistry.addLicense(()async*{
    for(final item in [('Tajawal','tajawal'),('IBM Plex Sans Arabic','ibmplexsansarabic'),('Cairo','cairo'),('Almarai','almarai')]){
      yield LicenseEntryWithLineBreaks([item.$1],await rootBundle.loadString('assets/fonts/${item.$2}-OFL.txt'));
@@ -211,7 +212,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
    profile!.execute('INSERT OR REPLACE INTO preferences(id,data) VALUES(1,?)',[jsonEncode({...profilePayload(),...overrides})]);
    profileError='';
  }
+ Timer? readingPersistTimer;
+ void scheduleReadingPersist(){readingPersistTimer?.cancel();readingPersistTimer=Timer(const Duration(milliseconds:450),(){readingPersistTimer=null;if(mounted)persist();});}
  void persist(){
+   readingPersistTimer?.cancel();readingPersistTimer=null;
    try{
      if(!profileWritable)return;
      if(profile==null){if(profileError.isEmpty)profileError='التخزين المحلي غير متاح';return;}
@@ -348,14 +352,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
   if(cached!=null){
     pageCacheHits++;
     setState((){studioTabTargets[selected!['book_id'] as int]=pages[index]['id'] as int;readerRequestedPage=null;selectedQuote='';pos=index;loading=false;error='';body=cached.text;alternatePageText='';alternatePageError='';positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();lastPageMs=timer.elapsedMilliseconds;});
-    persist();unawaited(prefetchReaderNeighbors(t,index));return;
+    scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));return;
   }
   setState((){studioTabTargets[selected!['book_id'] as int]=pages[index]['id'] as int;readerRequestedPage=null;selectedQuote='';pos=index;loading=true;error='';body='';alternatePageText='';alternatePageError='';});
   try{
     if(java==null||jars==null||bridge==null)throw Exception('محرك القراءة غير جاهز بعد');
     final text=await readPageText(id);
     if(mounted&&t==ticket)setState((){body=text;positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;rememberReading();});
-    if(mounted&&t==ticket){persist();unawaited(prefetchReaderNeighbors(t,index));}
+    if(mounted&&t==ticket){scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));}
   }catch(e){
     if(!mounted||t!=ticket)return;
     final failure='$e';
@@ -368,7 +372,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;});persist();}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;

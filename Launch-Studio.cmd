@@ -2,11 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if not "%~1"=="" set "SHAMELA_ROOT=%~1"
-if defined SHAMELA_ROOT if not exist "%SHAMELA_ROOT%\database\master.db" (
-  echo Shamela database not found at the specified path.
-  pause
-  exit /b 1
-)
+if defined SHAMELA_ROOT if not exist "%SHAMELA_ROOT%\database\master.db" echo Library folder missing. Choose a folder in the application.
 if not exist "shamela_modern.exe" (
   echo Keep this launcher next to the built executable and data folder.
   pause

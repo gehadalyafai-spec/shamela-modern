@@ -28,6 +28,27 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('remembered library is retained but explicit path has priority',(){
+    expect(studioStartupRoot('X','R','D',['E'],(p)=>p=='E'),'X');
+    expect(studioStartupRoot(null,'R','D',['E'],(p)=>p=='E'),'R');
+    expect(studioStartupRoot('  ',null,'D',['E'],(p)=>p=='E'),'E');
+  });
+  test('all shipped Java class assets decode with expected headers and sizes',(){
+    for(final name in studioBridgeLengths.keys){
+      final file=File('bridge/$name.class.gz.b64');
+      expect(file.existsSync(),isTrue,reason:name);
+      expect(studioDecodeBridge(name,file.readAsStringSync()).length,studioBridgeLengths[name]);
+    }
+  });
+  test('cursor acceptance detects overlapping pages and changed results',(){
+    StudioCursorPage page(String id,{String version='1',String body='text'})=>(total:200,version:version,next:'1:ff',rows:[{'id':id,'body':body,'foot':''}]);
+    expect(studioCursorPagesDisjoint(page('1-1'),page('1-2')),isTrue);
+    expect(studioCursorPagesDisjoint(page('1-1'),page('1-1')),isFalse);
+    expect(studioCursorPagesDisjoint(page('1-1'),page('1-2',version:'2')),isFalse);
+    expect(studioCursorPageSame(page('1-1'),page('1-1')),isTrue);
+    expect(studioCursorPageSame(page('1-1'),page('1-1',body:'other')),isFalse);
+  });
+
   test('narrator tree merges identical IDs in shared prefixes, not equal names',(){
     final rows=studioParseNarratorChains('a\t1\t1\tراوٍ\tموضوع\tمصدر أ\na\t2\t2\tآخر\tموضوع\tمصدر أ\nb\t1\t1\tراوٍ\tموضوع\tمصدر ب\nb\t2\t3\tآخر\tموضوع\tمصدر ب\nc\t1\t4\tراوٍ\tموضوع\tمصدر ج');
     final tree=studioNarratorTree(rows);

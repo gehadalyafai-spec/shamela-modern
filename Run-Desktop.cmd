@@ -3,8 +3,7 @@ setlocal
 cd /d "%~dp0"
 where flutter >nul 2>&1 || (echo Flutter was not found in PATH. Open VS Code terminal and run flutter doctor. & pause & exit /b 1)
 if not "%~1"=="" set "SHAMELA_ROOT=%~1"
-if not defined SHAMELA_ROOT set "SHAMELA_ROOT=D:\shamela"
-if not exist "%SHAMELA_ROOT%\database\master.db" echo Shamela database not found at default path. The app can select a library on startup.
+if defined SHAMELA_ROOT if not exist "%SHAMELA_ROOT%\database\master.db" echo Shamela database not found. Select a folder in the app.
 if not exist "desktop\windows\CMakeLists.txt" (
   call flutter create --platforms=windows --project-name shamela_modern desktop
   if errorlevel 1 goto failed
@@ -105,7 +104,7 @@ call flutter pub get
 if errorlevel 1 goto failed
 if "%SHAMELA_RELEASE%"=="1" goto release
 if "%SHAMELA_CHECK_ONLY%"=="1" goto checks
-call flutter run -d windows "--dart-define=SHAMELA_ROOT=%SHAMELA_ROOT%"
+call flutter run -d windows
 if errorlevel 1 goto failed
 exit /b 0
 :checks
@@ -120,7 +119,7 @@ call flutter analyze --no-fatal-infos
 if errorlevel 1 goto failed
 call flutter test
 if errorlevel 1 goto failed
-call flutter build windows --release "--dart-define=SHAMELA_ROOT=%SHAMELA_ROOT%"
+call flutter build windows --release
 if errorlevel 1 goto failed
 set "SHAMELA_BUILD_DIR=build\windows\x64\runner\Release"
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=build\windows\runner\Release"

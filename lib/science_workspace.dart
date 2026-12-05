@@ -247,7 +247,7 @@ extension ScienceWorkspace on _LibraryScreenState{
              token.check();if(!ctx.mounted)return;
              final rows=(response['rows'] as List).cast<Map<String,String>>();
              if(rows.any((r)=>studioResultBookId(r['id']??'')!=id))throw const FormatException('نتيجة خارج الكتاب');
-             change((){results[id]=rows;counts[id]=response['count'] as int;});
+             change((){results[id]=rows.map((r)=>{...r,'matched_field':'body','foot':''}).toList();counts[id]=response['count'] as int;});
            }catch(e){if(token.cancelled)rethrow;if(ctx.mounted)change(()=>errors[id]=str(e));}
          }
        }catch(e){if(ctx.mounted)change(()=>error=token.cancelled?'أُلغي الطلب؛ النتائج المكتملة فقط معروضة.':str(e));}

@@ -519,7 +519,8 @@ extension StudioDesign on _LibraryScreenState{
      if(startup.isNotEmpty)...[
        const SizedBox(height:10),SelectableText(startup,style:TextStyle(color:ink,fontSize:12)),
        const SizedBox(height:12),Text('تحقق من مسار الشاملة ومكوناتها ثم أعد تشغيل البرنامج.',style:TextStyle(color:muted)),
-       if(!initializing&&!File(path(r'database\master.db')).existsSync())OutlinedButton.icon(onPressed:chooseInitialLibrary,icon:const Icon(Icons.folder_open_outlined),label:const Text('اختيار مجلد الشاملة')),
+       if(!initializing&&profile==null)OutlinedButton.icon(onPressed:chooseInitialLibrary,icon:const Icon(Icons.folder_open_outlined),label:const Text('اختيار مجلد الشاملة')),
+       if(!initializing&&profile==null)OutlinedButton.icon(onPressed:(){java=null;jars=null;researchReady=false;scopedReady=false;byId.clear();init();},icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة')),
        OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:'$root\n$startup')),icon:const Icon(Icons.copy,size:17),label:const Text('نسخ تفاصيل الخطأ')),
      ],
      const SizedBox(height:20),Text('مصدر محلي · واجهة مستقلة غير رسمية',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11)),
@@ -691,7 +692,10 @@ extension StudioDesign on _LibraryScreenState{
      ])),
      Expanded(child:ListView(padding:EdgeInsets.symmetric(horizontal:compact?5:9),children:[
        if(!compact)Padding(padding:const EdgeInsets.all(9),child:Text('مساحة العمل',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
-       for(final item in main)studioNav(item.label,item.icon,ready?item.run:null,selected:item.chosen,compact:compact),
+       for(final item in main.take(6))studioNav(item.label,item.icon,ready?item.run:null,selected:item.chosen,compact:compact),
+       const SizedBox(height:8),Divider(height:16,color:line),
+       if(!compact)Padding(padding:const EdgeInsets.all(9),child:Text('مكتبتي وأبحاثي',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
+       for(final item in main.skip(6))studioNav(item.label,item.icon,ready?item.run:null,selected:item.chosen,compact:compact),
        const SizedBox(height:12),
        if(!compact&&studioPinnedCategories.isNotEmpty)...[
          Padding(padding:const EdgeInsets.all(9),child:Text('أقسامي المثبتة',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
@@ -702,6 +706,7 @@ extension StudioDesign on _LibraryScreenState{
          studioNav('مجموعات الشاملة القديمة',Icons.folder_copy_outlined,ready?showLegacyCatalog:null,compact:true),
          studioNav('القرآن والتفسير',Icons.menu_book_outlined,ready?()=>showScienceHub('quran'):null,compact:true),
          studioNav('الحديث وعلومه',Icons.hub_outlined,ready?()=>showScienceHub('hadith'):null,compact:true),
+         studioNav('اللغة والمعاجم',Icons.translate,ready?()=>showScienceHub('language'):null,compact:true),
          studioNav('جميع الأدوات',Icons.apps,ready?showCommandPalette:null,compact:true),
        ]else...[
          Padding(padding:const EdgeInsets.all(9),child:Text('العلوم والمصادر',style:TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w700))),
@@ -716,6 +721,9 @@ extension StudioDesign on _LibraryScreenState{
          const Divider(),
          studioNav('المحاضرات المفرغة',Icons.record_voice_over_outlined,ready?()=>browseCollection(_LibraryScreenState.lecturesId):null,detail:studioNumber(lectureCount)),
          studioNav('دليل المجموعات القديمة',Icons.account_tree_outlined,ready?showLegacyCatalog:null),
+         studioNav('القرآن والتفسير',Icons.menu_book_outlined,ready?()=>showScienceHub('quran'):null),
+         studioNav('الحديث وعلومه',Icons.hub_outlined,ready?()=>showScienceHub('hadith'):null),
+         studioNav('اللغة والمعاجم',Icons.translate,ready?()=>showScienceHub('language'):null),
          studioNav('فهرس الآيات',Icons.menu_book_rounded,ready?showVerseIndex:null),
          studioNav('فهرس الأسانيد',Icons.hub_outlined,ready?showIsnadIndex:null),
          studioNav('الكتب المصورة',Icons.picture_as_pdf_outlined,ready?showScanLibrary:null),
