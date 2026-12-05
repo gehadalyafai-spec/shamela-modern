@@ -114,6 +114,7 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'الكتب المصورة',hint:'PDF',icon:Icons.picture_as_pdf_outlined,run:showScanLibrary),
      (label:'المفضلة والمحفوظات',hint:'الفوائد',icon:Icons.bookmarks_outlined,run:showSaved),
      (label:'محرر البحوث',hint:'التأليف',icon:Icons.edit_outlined,run:chooseManuscript),
+     (label:'Shamela Studio AI — الباحث الذكي',hint:'سؤال علمي وشواهد ومقارنة ومساعد قراءة',icon:Icons.psychology_outlined,run:()=>showStudioAI()),
      (label:'مركز الباحث العلمي',hint:'لوحة المشروعات والفوائد والمراجع',icon:Icons.dashboard_outlined,run:showResearchCenter),
      (label:'مشروعات البحوث',hint:'المشروعات',icon:Icons.folder_special_outlined,run:showProjects),
      (label:'مقارنة كتابين',hint:'المقارنة',icon:Icons.compare_arrows,run:showComparison),

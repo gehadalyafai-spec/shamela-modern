@@ -28,6 +28,27 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('AI plan is bounded and avoids joining across stop words',(){
+    final terms=studioAiTerms('ما أثر النية على صحة الأعمال؟');
+    expect(terms,contains('أثر النية'));
+    expect(terms,contains('صحة الأعمال'));
+    expect(terms,isNot(contains('النية صحة')));
+    expect(terms.length,lessThanOrEqualTo(6));
+    expect(()=>studioAiValidatePlan({'terms':['أ','ب','ج','د','ه','و','ز']}),throwsFormatException);
+  });
+  test('AI quotes must be literal and attributable to supplied field',(){
+    final e=StudioAiEvidence(id:'4268-57',field:'body',text:'الدين النصيحة حديث عظيم',citation:'مصدر',book:'كتاب',author:'مؤلف',pageMapped:true,terms:['الدين النصيحة']);
+    Map<String,Object?> draft(String id,String quote)=>{'statements':[{'source':id,'quote':quote,'comment':'تعليق يحتاج مراجعة'}]};
+    expect(studioAiValidateDraft(draft('4268-57:body','الدين النصيحة حديث عظيم'),[e]).length,1);
+    expect(()=>studioAiValidateDraft(draft('4268-57:foot','الدين النصيحة حديث عظيم'),[e]),throwsFormatException);
+    expect(()=>studioAiValidateDraft(draft('4268-57:body','الدين النصيحة حديث صحيح'),[e]),throwsFormatException);
+    expect(studioAiCosine([1,0],[1,0]),1);
+    expect(studioAiCosine([1,0],[0,1]),0);
+    expect(()=>studioAiCosine([1],[1,2]),throwsFormatException);
+    expect(studioAiLocalModelName('qwen2.5:3b'),isTrue);
+    expect(studioAiLocalModelName('model:cloud'),isFalse);
+  });
+
   test('4268-57 reference matches quoted Arabic words without changing stored text',(){
     const sample=StudioReferenceSample('4268-57','1/63','body',['الفقه يدور على خمسة أحاديث','الدين النصيحة'],otherFieldEmpty:null);
     const raw='وفي رواية أخرى عنه أنه قال: الفقه يدورُ على خمسةِ أحاديث: "الحلال بَيِّنٌ"، وقوله: "الدِّينُ النَّصيحةُ"، وقوله ﷺ:';

@@ -334,6 +334,7 @@ extension ReleaseWorkspace on _LibraryScreenState{
      (title:'القرآن والتفسير',detail:'فهرس الآيات والنطاقات العلمية.',icon:Icons.menu_book,run:()=>showScienceHub('quran')),
      (title:'الحديث وعلومه',detail:'الأسانيد والبحث في المصادر دون أحكام آلية.',icon:Icons.hub_outlined,run:()=>showScienceHub('hadith')),
      (title:'اللغة والمعاجم',detail:'البحث اللفظي في المصادر اللغوية.',icon:Icons.translate,run:()=>showScienceHub('language')),
+     (title:'Shamela Studio AI',detail:'بحث موجّه، شواهد موثقة ونموذج محلي اختياري.',icon:Icons.psychology_outlined,run:()=>showStudioAI()),
      (title:'لوحة الأدلة متعددة العبارات',detail:'جمع نتائج عدة عبارات من الفهرس مع توثيق الحقول والمصادر.',icon:Icons.fact_check_outlined,run:()=>showEvidenceBoard()),
      (title:'مركز الباحث',detail:'المشروعات والاقتباسات والتأليف والتصدير.',icon:Icons.edit_note,run:showResearchCenter),
      (title:'قياس الأداء',detail:'قياس صفحات الكتاب المفتوح.',icon:Icons.speed,run:showReadingBenchmark),
