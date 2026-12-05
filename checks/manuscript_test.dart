@@ -28,6 +28,22 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('source links validate exact known IDs and preserve witnesses',(){
+    final rows=studioParseSourceLinks('موضوع\t2\t3\tشاهد النص\tمرجع', {2});
+    expect(rows.single.book,2);expect(rows.single.page,3);
+    expect(studioWitnessMatches('هذا شَاهِد النص هنا',rows.single.witness),isTrue);
+    expect(studioWitnessMatches('شاهد مختلف',rows.single.witness),isFalse);
+    expect(()=>studioParseSourceLinks('موضوع\t4\t3\tشاهد النص\tمرجع',{2}),throwsFormatException);
+    expect(()=>studioParseSourceLinks('موضوع\t2\t3\tشاهد النص\tمرجع\nموضوع\t2\t3\tشاهد النص\tمرجع',{2}),throwsFormatException);
+  });
+  test('imported lexicon keeps distinct forms and source attribution',(){
+    final rows=studioParseLexicon('كتب\tكاتب\tمعجم أ\nكتب\tكاتب\tمعجم ب\nكتب\tمكتوب\tمعجم أ\nقرأ\tقارئ\tمعجم أ');
+    expect(studioLexiconForms(rows,'كَتَبَ'),['كاتب','مكتوب']);
+    expect(rows[1].source,'معجم ب');
+    expect(studioLexiconForms(rows,'قرا'),isEmpty);
+    expect(()=>studioParseLexicon('كتب\tكاتب\t'),throwsFormatException);
+  });
+
   test('cursor protocol accepts a final window and rejects scope drift',(){
     final body=base64Encode(utf8.encode('متن'));
     final output='TOTAL\t101\n2-1\tbody\t$body\t\nCURSOR\t99\t120:3f800000\n';

@@ -159,6 +159,8 @@ extension LibraryAtlas on _LibraryScreenState{
        Wrap(spacing:8,runSpacing:8,children:[for(final o in studioOptions.where((o)=>studioPinnedCategories.contains(o.id)))ActionChip(avatar:Icon(Icons.push_pin_outlined,color:accent,size:16),label:Text(o.label),onPressed:()=>browseCollection(o.id))]),const SizedBox(height:20),
      ],
      if(homeSections.contains('science'))...[
+     studioSection('الاستوديوهات العلمية',link:'كل الأدوات',action:showCommandPalette),const SizedBox(height:10),
+     studioScienceLaunchpad(),const SizedBox(height:22),
      studioSection('أبواب المعرفة',link:'كل الأقسام',action:showLibraryAtlas),const SizedBox(height:8),
      LayoutBuilder(builder:(ctx,box){
        final columns=box.maxWidth>=1050?4:box.maxWidth>=680?3:box.maxWidth>=390?2:1;

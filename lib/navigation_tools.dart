@@ -88,6 +88,11 @@ extension DesktopNavigation on _LibraryScreenState {
  }
  Future<void> showCommandPalette()async{
    final commands=<({String label,String hint,IconData icon,VoidCallback run})>[
+     (label:'مختبر المراجع العلمية',hint:'استيراد الشواهد والتفاسير والروايات والتراجم والتحقق النصي',icon:Icons.fact_check_outlined,run:()=>showSourceLinks()),
+     (label:'الجذور والصيغ المستوردة',hint:'المعاجم والاشتقاقات من ملف مرجعي',icon:Icons.translate,run:()=>showLexiconWorkspace()),
+     (label:'مقابلة التفاسير',hint:'البحث الموازي في أربعة مصادر',icon:Icons.compare_arrows,run:()=>showParallelSources('quran')),
+     (label:'مقابلة روايات الحديث',hint:'المواضع اللفظية في كتب الحديث',icon:Icons.compare_arrows,run:()=>showParallelSources('hadith')),
+     (label:'مقابلة المعاجم',hint:'البحث في عدة معاجم ومصادر اللغة',icon:Icons.compare_arrows,run:()=>showParallelSources('language')),
      (label:'دليل البرنامج ومركز البدء',hint:'المساعدة وطريقة الاستخدام',icon:Icons.help_outline,run:showStudioGuide),
      (label:'البحث الممتد',hint:'تصفح كل صفحات نتائج الفهرس المباشر',icon:Icons.manage_search,run:()=>showPagedSearch()),
      (label:'قياس أداء القراءة',hint:'زمن قراءة صفحات الكتاب المفتوح والقراءة المتكررة',icon:Icons.speed,run:showReadingBenchmark),

@@ -104,6 +104,7 @@ extension ScientificIndexes on _LibraryScreenState {
            final row=shown[i],text=verseDisplay(row,field);
            return ListTile(title:SelectableText(text.isEmpty?'لا يوجد نص في الحقل المحدد':text,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:26,height:1.8)),subtitle:Text('معرف الفهرس: ${row.id}${referenceMatches[row.id]==null?'':' • مرجع مستورد ${referenceMatches[row.id]!.join('، ')}${referenceMatches[row.id]!.length>1||referenceMatches[row.id]!.any((r)=>(refCounts[r]??0)>1)?' (ملتبس)':' (مطابقة نصية)'}'}'),trailing:Wrap(children:[
              IconButton(tooltip:'نسخ النص كما هو',onPressed:text.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:text)),icon:const Icon(Icons.copy)),
+             IconButton(tooltip:'مقابلة التفاسير لفظيًا',onPressed:row.body.trim().isEmpty?null:()=>showParallelSources('quran',parent:ctx,initialTerm:row.body),icon:const Icon(Icons.compare_arrows)),
              IconButton(tooltip:'بحث لفظي في كتب التفسير',onPressed:row.body.trim().isEmpty?null:()=>showScienceHub('quran',initialTerm:row.body),icon:const Icon(Icons.manage_search)),
            ]));
          })),
@@ -134,13 +135,13 @@ extension ScientificIndexes on _LibraryScreenState {
        Expanded(child:ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(_,i){
          final row=rows[i],parts=row.id.split('-');
          final book=byId[int.tryParse(parts.first)];
-         return ListTile(title:SelectableText(row.body.isEmpty?'حقل الإسناد فارغ':row.body,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:22)),subtitle:Text('معرف السجل: ${row.id} • حقل hadeeth: ${row.extra}\n${book==null?'معرف كتاب غير مؤكد':str(book['book_name'])}'),trailing:IconButton(tooltip:'تحقق من وجود الصفحة المرشحة ومعاينتها',icon:const Icon(Icons.visibility_outlined),onPressed:book==null?null:()async{
+         return ListTile(title:SelectableText(row.body.isEmpty?'حقل الإسناد فارغ':row.body,style:const TextStyle(fontFamily:'Traditional Arabic',fontSize:22)),subtitle:Text('معرف السجل: ${row.id} • حقل hadeeth: ${row.extra}\n${book==null?'معرف كتاب غير مؤكد':str(book['book_name'])}'),trailing:Wrap(children:[IconButton(tooltip:'نسخ السجل الأصلي',onPressed:()=>Clipboard.setData(ClipboardData(text:jsonEncode({'id':row.id,'body':row.body,'hadeeth':row.extra,'third':row.third}))),icon:const Icon(Icons.copy)),IconButton(tooltip:'تحقق من وجود الصفحة المرشحة ومعاينتها',icon:const Icon(Icons.visibility_outlined),onPressed:book==null?null:()async{
            final pageId=int.tryParse(parts.last);
            if(pageId==null)return;
            final meta=pageMeta(book['book_id'] as int,pageId);
            if(meta==null){notice('لم يُعثر على صفحة محلية بهذا المعرف');return;}
            await showDialog<void>(context:ctx,builder:(confirm)=>AlertDialog(title:const Text('موضع محتمل للإسناد'),content:Text('${citation(book,meta)}\nتطابق معرف الكتاب والصفحة لا يثبت أن هذا الإسناد وارد في الموضع. راجع النص يدويًا.'),actions:[TextButton(onPressed:()=>Navigator.pop(confirm),child:const Text('إلغاء')),FilledButton(onPressed:(){Navigator.pop(confirm);previewHit(ctx,book,pageId,meta,'');},child:const Text('معاينة الصفحة'))]));
-         }));
+         })]));
        })),
      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق'))]);
    })));
