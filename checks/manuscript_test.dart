@@ -28,6 +28,39 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('draft recovery keeps incomplete editable text separate from saved draft',(){
+    final db=sql.sqlite3.openInMemory();
+    try{
+      studioEnsureRecoveryTable(db);
+      final saved=<Map<String,dynamic>>[{'kind':'text','text':'محفوظ'}];
+      final draft=<Map<String,dynamic>>[{'kind':'heading','text':'','level':2},{'kind':'text','text':'تعديل'}];
+      expect(validDraft(draft),isFalse);
+      expect(studioValidRecoveryDraft(draft),isTrue);
+      studioWriteDraftCheckpoint(db,'project',saved,draft);
+      final copy=studioReadDraftCheckpoint(db,'project')!;
+      expect(copy.base,jsonEncode(saved));expect(copy.draft,draft);
+      expect(saved.single['text'],'محفوظ');
+      expect(studioReadDraftCheckpoint(db,'other'),isNull);
+      studioClearDraftCheckpoint(db,'project');expect(studioReadDraftCheckpoint(db,'project'),isNull);
+    }finally{db.dispose();}
+  });
+  test('draft recovery rejects malformed quotes and invalid heading levels',(){
+    expect(studioValidRecoveryDraft([{'kind':'quote','text':'نص','citation':''}]),isFalse);
+    expect(studioValidRecoveryDraft([{'kind':'heading','text':'','level':4}]),isFalse);
+    expect(studioValidRecoveryDraft([{'kind':'text','text':2}]),isFalse);
+    expect(studioValidRecoveryDraft(null),isFalse);
+  });
+  test('draft checkpoint deletion is transactional with a failed save',(){
+    final db=sql.sqlite3.openInMemory();
+    try{
+      studioEnsureRecoveryTable(db);
+      final draft=<Map<String,dynamic>>[{'kind':'text','text':'تعديل'}];
+      studioWriteDraftCheckpoint(db,'p',[],draft);
+      db.execute('BEGIN');studioClearDraftCheckpoint(db,'p');db.execute('ROLLBACK');
+      expect(studioReadDraftCheckpoint(db,'p')!.draft,draft);
+    }finally{db.dispose();}
+  });
+
   test('remembered library is retained but explicit path has priority',(){
     expect(studioStartupRoot('X','R','D',['E'],(p)=>p=='E'),'X');
     expect(studioStartupRoot(null,'R','D',['E'],(p)=>p=='E'),'R');

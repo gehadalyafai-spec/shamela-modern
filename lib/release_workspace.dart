@@ -248,7 +248,7 @@ bool studioCursorPagesDisjoint(StudioCursorPage first,StudioCursorPage next){
  final ids=first.rows.map((r)=>r['id']).toSet();
  return first.version==next.version&&first.total==next.total&&next.rows.every((r)=>!ids.contains(r['id']));
 }
-bool studioCursorPageSame(StudioCursorPage a,StudioCursorPage b)=>a.version==b.version&&a.total==b.total&&a.rows.length==b.rows.length&&List<int>.generate(a.rows.length,(i)=>i).every((i)=>a.rows[i]['id']==b.rows[i]['id']&&a.rows[i]['body']==b.rows[i]['body']&&a.rows[i]['foot']==b.rows[i]['foot']);
+bool studioCursorPageSame(StudioCursorPage a,StudioCursorPage b)=>a.version==b.version&&a.total==b.total&&a.rows.length==b.rows.length&&List<int>.generate(a.rows.length,(i)=>i).every((i)=>a.rows[i]['id']==b.rows[i]['id']&&a.rows[i]['body']==b.rows[i]['body']&&a.rows[i]['foot']==b.rows[i]['foot']&&a.rows[i]['matched_field']==b.rows[i]['matched_field']);
 
 extension StudioAcceptance on _LibraryScreenState{
  Future<void> showLibraryLocation()async{

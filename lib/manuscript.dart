@@ -168,6 +168,36 @@ Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> b
     'word/_rels/document.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${footnotes?'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>':''}</Relationships>',
   });
 }
+// Recovery is not a saved manuscript: incomplete editable paragraphs may be
+// recovered, but quote citations remain mandatory. The original project is
+// not changed until the researcher presses Save.
+typedef StudioDraftCheckpoint=({String base,List<Map<String,dynamic>> draft,String updated});
+bool studioValidRecoveryDraft(Object? data){
+ if(data is! List||data.length>10000)return false;
+ return validDraft(data.map((b){
+   if(b is Map&&['text','heading'].contains(b['kind'])&&b['text'] is String&&str(b['text']).trim().isEmpty)return {...b,'text':'placeholder'};
+   return b;
+ }).toList());
+}
+void studioEnsureRecoveryTable(Database db)=>db.execute('CREATE TABLE IF NOT EXISTS draft_recovery (project_id TEXT PRIMARY KEY, base TEXT NOT NULL, draft TEXT NOT NULL, updated TEXT NOT NULL)');
+const studioRecoveryByteLimit=4*1024*1024;
+void studioWriteDraftCheckpoint(Database db,String id,List<Map<String,dynamic>> base,List<Map<String,dynamic>> draft){
+ if(id.isEmpty||!validDraft(base)||!studioValidRecoveryDraft(draft))throw const FormatException('مسودة استرداد غير صالحة');
+ final before=jsonEncode(base),after=jsonEncode(draft);
+ if(utf8.encode(before).length+utf8.encode(after).length>studioRecoveryByteLimit)throw const FormatException('حجم نسخة الاسترداد أكبر من 4 MiB');
+ db.execute('INSERT OR REPLACE INTO draft_recovery(project_id,base,draft,updated) VALUES(?,?,?,?)',[id,before,after,DateTime.now().toIso8601String()]);
+}
+StudioDraftCheckpoint? studioReadDraftCheckpoint(Database db,String id){
+ final rows=db.select('SELECT base,draft,updated FROM draft_recovery WHERE project_id=?',[id]);
+ if(rows.isEmpty)return null;
+ final row=rows.first,base=str(row['base']),draft=str(row['draft']);
+ if(utf8.encode(base).length+utf8.encode(draft).length>studioRecoveryByteLimit)throw const FormatException('حجم نسخة الاسترداد غير صالح');
+ final old=jsonDecode(base),next=jsonDecode(draft);
+ if(old is! List||!validDraft(old)||!studioValidRecoveryDraft(next))throw const FormatException('نسخة استرداد تالفة');
+ return (base:base,draft:(next as List).map((b)=>Map<String,dynamic>.from(b as Map)).toList(),updated:str(row['updated']));
+}
+void studioClearDraftCheckpoint(Database db,String id)=>db.execute('DELETE FROM draft_recovery WHERE project_id=?',[id]);
+
 extension Manuscripts on _LibraryScreenState {
   Future<void> chooseManuscript()async{
     if(!ready)return;
@@ -183,18 +213,51 @@ extension Manuscripts on _LibraryScreenState {
   Future<void> openManuscript(Map<String,dynamic> project,{BuildContext? parent})async{
     try{
       final blocks=draftBlocks(project);
+      final id=str(project['id']);
+      final db=profile;
+      var initial=blocks;
+      bool recovered=false,recoveryEnabled=false;
+      String recoveryWarning='';
+      if(db!=null&&profileWritable&&id.isNotEmpty){
+        try{
+          studioEnsureRecoveryTable(db);
+          final checkpoint=studioReadDraftCheckpoint(db,id);
+          recoveryEnabled=true;
+          if(checkpoint!=null){
+            if(jsonEncode(checkpoint.draft)==jsonEncode(blocks)){studioClearDraftCheckpoint(db,id);}
+            else{
+              final changed=checkpoint.base!=jsonEncode(blocks);
+              final choice=await showDialog<String>(context:parent??studioContext,barrierDismissible:false,builder:(d)=>AlertDialog(
+                title:const Text('نسخة استرداد غير محفوظة'),content:Text('وجدت نسخة استرداد من ${checkpoint.updated.replaceFirst('T',' ').split('.').first} تحتوي ${checkpoint.draft.length} مقطعًا.\n${changed?'تنبيه: تغيرت المسودة المحفوظة منذ إنشاء النسخة. راجعها قبل الحفظ كي لا تستبدل تغييرات أحدث.':'يمكنك استعادتها دون تغيير النسخة المحفوظة حتى تضغط حفظ.'}'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(d,'cancel'),child:const Text('إلغاء فتح المحرر')),TextButton(onPressed:()=>Navigator.pop(d,'discard'),child:const Text('حذف نسخة الاسترداد')),FilledButton(onPressed:()=>Navigator.pop(d,'recover'),child:const Text('استعادة ومراجعة'))],
+              ));
+              if(!mounted||choice==null||choice=='cancel')return;
+              if(choice=='recover'){initial=checkpoint.draft;recovered=true;}
+              else{studioClearDraftCheckpoint(db,id);}
+            }
+          }
+        }catch(e){recoveryEnabled=false;recoveryWarning='تعذر تجهيز الاسترداد التلقائي: $e';}
+      }else{recoveryWarning='الاسترداد التلقائي غير متاح لهذا المشروع.';}
+      if(!mounted||(parent!=null&&!parent.mounted))return;
       final quotes=saved.where((b)=>membership(b).contains(project['id'])).map((b)=>Map<String,dynamic>.from(b)).toList();
       await showDialog<void>(context:parent??studioContext,barrierDismissible:false,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:Dialog.fullscreen(child:_ManuscriptEditor(
-        project:project,initial:blocks,quotes:quotes,allQuotes:saved.map((b)=>Map<String,dynamic>.from(b)).toList(),
+        project:project,initial:initial,quotes:quotes,allQuotes:saved.map((b)=>Map<String,dynamic>.from(b)).toList(),
+        recovered:recovered,recoveryWarning:recoveryWarning,
+        checkpoint:recoveryEnabled&&db!=null?(next){if(!projects.contains(project)||!profileWritable)throw StateError('المشروع أو التخزين غير متاح');studioWriteDraftCheckpoint(db,id,draftBlocks(project),next);}:null,
+        clearCheckpoint:recoveryEnabled&&db!=null?()=>studioClearDraftCheckpoint(db,id):null,
         save:(next){
           if(!validDraft(next))throw const FormatException('بنية المسودة غير صالحة');
           if(profile==null||!profileWritable)throw StateError('التخزين المحلي غير متاح');
           if(!projects.contains(project))throw StateError('المشروع غير موجود');
           final before=project['draft'];
           project['draft']=next.map((b)=>Map<String,dynamic>.from(b)).toList();
+          bool transaction=false;
           try{
+            profile!.execute('BEGIN IMMEDIATE');transaction=true;
             writeProfile();
-          }catch(_){if(before==null){project.remove('draft');}else{project['draft']=before;}rethrow;}
+            if(recoveryEnabled&&db!=null)studioClearDraftCheckpoint(db,id);
+            profile!.execute('COMMIT');transaction=false;
+          }catch(_){if(transaction){try{profile!.execute('ROLLBACK');}catch(_){}}if(before==null){project.remove('draft');}else{project['draft']=before;}rethrow;}
           refreshState((){});
         },
       ))));
@@ -202,7 +265,11 @@ extension Manuscripts on _LibraryScreenState {
   }
 }
 class _ManuscriptEditor extends StatefulWidget{
-  const _ManuscriptEditor({required this.project,required this.initial,required this.quotes,required this.allQuotes,required this.save});
+  const _ManuscriptEditor({required this.project,required this.initial,required this.quotes,required this.allQuotes,required this.save,required this.recovered,required this.recoveryWarning,this.checkpoint,this.clearCheckpoint});
+  final bool recovered;
+  final String recoveryWarning;
+  final void Function(List<Map<String,dynamic>>)? checkpoint;
+  final VoidCallback? clearCheckpoint;
   final Map<String,dynamic> project;
   final List<Map<String,dynamic>> initial,quotes,allQuotes;
   final void Function(List<Map<String,dynamic>>) save;
@@ -216,19 +283,31 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   bool projectQuotesOnly=false;
   String referenceFilter='';
   final history=StudioDraftHistory();
+  Timer? checkpointTimer;
+  String checkpointStatus='';
+  void scheduleCheckpoint(){
+    if(widget.checkpoint==null)return;
+    checkpointTimer?.cancel();
+    checkpointTimer=Timer(const Duration(seconds:1),(){
+      checkpointTimer=null;if(!mounted||!dirty)return;
+      try{widget.checkpoint!(blocks);setState(()=>checkpointStatus='حُفظت نسخة استرداد محلية مستقلة');}
+      catch(e){setState(()=>checkpointStatus='تعذر تحديث نسخة الاسترداد: $e');}
+    });
+  }
+  @override void dispose(){checkpointTimer?.cancel();if(dirty&&widget.checkpoint!=null){try{widget.checkpoint!(blocks);}catch(_){}}super.dispose();}
   int typingIndex=-1;DateTime? lastTyping;
   String snapshot()=>jsonEncode(blocks);
   void resetTyping(){typingIndex=-1;lastTyping=null;}
   void restoreSnapshot(String value){blocks=(jsonDecode(value) as List).map((b)=>Map<String,dynamic>.from(b as Map)).toList();selected=-1;dirty=true;preview=false;resetTyping();}
-  @override void initState(){super.initState();blocks=widget.initial.map((x)=>Map<String,dynamic>.from(x)).toList();}
+  @override void initState(){super.initState();blocks=widget.initial.map((x)=>Map<String,dynamic>.from(x)).toList();dirty=widget.recovered;checkpointStatus=widget.recovered?'استُعيدت نسخة غير محفوظة؛ راجعها ثم احفظها.':widget.recoveryWarning;}
   void notify(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
-  void update(VoidCallback change){setState((){history.record(snapshot());resetTyping();change();dirty=true;});}
+  void update(VoidCallback change){setState((){history.record(snapshot());resetTyping();change();dirty=true;});scheduleCheckpoint();}
   void editText(Map<String,dynamic> current,String value){
     final now=DateTime.now();
-    setState((){if(typingIndex!=selected||lastTyping==null||now.difference(lastTyping!).inMilliseconds>800)history.record(snapshot());typingIndex=selected;lastTyping=now;current['text']=value;dirty=true;});
+    setState((){if(typingIndex!=selected||lastTyping==null||now.difference(lastTyping!).inMilliseconds>800)history.record(snapshot());typingIndex=selected;lastTyping=now;current['text']=value;dirty=true;});scheduleCheckpoint();
   }
-  void undoDraft(){final value=history.undo(snapshot());if(value!=null)setState(()=>restoreSnapshot(value));}
-  void redoDraft(){final value=history.redo(snapshot());if(value!=null)setState(()=>restoreSnapshot(value));}
+  void undoDraft(){final value=history.undo(snapshot());if(value!=null){setState(()=>restoreSnapshot(value));scheduleCheckpoint();}}
+  void redoDraft(){final value=history.redo(snapshot());if(value!=null){setState(()=>restoreSnapshot(value));scheduleCheckpoint();}}
   Future<void> chooseTemplate()async{
     if(blocks.isNotEmpty)return;
     final name=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:const Text('قوالب هيكل البحث'),content:SizedBox(width:540,child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('تضيف القوالب عناوين تنظيمية فقط، ولا تنشئ نتائج علمية أو مراجع وهمية.'),for(final item in studioManuscriptTemplates.entries)ListTile(title:Text(item.key),subtitle:Text(item.value.join(' · '),maxLines:2,overflow:TextOverflow.ellipsis),onTap:()=>Navigator.pop(d,item.key))])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء'))]));
@@ -237,7 +316,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
   void selectBlock(int index){setState((){resetTyping();selected=index;preview=false;});}
   void addQuote(Map<String,dynamic> choice){update((){preview=false;final at=selected<0?blocks.length:selected+1;blocks.insert(at,{'kind':'quote','text':str(choice['text']),'citation':str(choice['citation']),'book':choice['book'],'pageId':choice['pageId']});selected=at;});}
   bool saveNow(){
-    try{widget.save(blocks);setState((){dirty=false;resetTyping();});notify('حُفظت مسودة البحث');return true;}
+    try{widget.save(blocks);checkpointTimer?.cancel();checkpointTimer=null;setState((){dirty=false;resetTyping();checkpointStatus=widget.recoveryWarning;});notify('حُفظت مسودة البحث');return true;}
     catch(e){notify('تعذر حفظ المسودة: $e');return false;}
   }
   Future<void> close()async{
@@ -251,6 +330,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
     ]));
     if(!mounted)return;
     closing=false;
+    if(decision=='discard'){try{widget.clearCheckpoint?.call();checkpointTimer?.cancel();checkpointTimer=null;}catch(e){notify('تعذر حذف نسخة الاسترداد: $e');return;}}
     if(decision=='discard'||(decision=='save'&&saveNow())){
       setState(()=>dirty=false);
       Navigator.pop(context);
@@ -407,6 +487,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       if(manuscriptOutline(blocks).any((s)=>s.number.split('.').contains('0')))const Text('تنبيه: يوجد عنوان فرعي دون عنوان أعلى؛ يدل الصفر في الترقيم على المستوى المفقود.'),
       Text(dirty?'تغييرات غير محفوظة — اضغط حفظ':'المسودة محفوظة محليًا. الاقتباسات نسخ ثابتة لا تتغير عند تعديل الفوائد الأصلية.'),
       const Text('التراجع والإعادة لهذه الجلسة فقط، بحد 24 لقطة و2 MiB من النصوص؛ الحفظ الصريح يبقى مطلوبًا.',style:TextStyle(fontSize:11)),
+      if(checkpointStatus.isNotEmpty)Text(checkpointStatus,style:Theme.of(context).textTheme.bodySmall),
       const SizedBox(height:10),
       Expanded(child:LayoutBuilder(builder:(ctx,box){if(box.maxWidth<780)return editor();return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[SizedBox(width:220,child:outline()),const SizedBox(width:10),Expanded(child:editor()),if(showReferences&&box.maxWidth>=1150)...[const SizedBox(width:10),SizedBox(width:275,child:referencePane())]]);})),
     ]))),

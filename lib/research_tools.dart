@@ -26,7 +26,7 @@ extension StudioProfileMaintenance on _LibraryScreenState{
    String message='';bool busy=false;
    await showDialog<void>(context:studioContext,builder:(d)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
      title:const Text('نسخة كاملة من بيانات المستخدم'),content:SizedBox(width:600,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-       const Text('تتضمن كل الجداول المحلية: المشروعات والفوائد والتفضيلات وسجل القراءة وروابط النسخ المصورة. لا تتضمن الكتب ولا ملفات PDF نفسها.'),
+       const Text('تتضمن كل الجداول المحلية: المشروعات والفوائد والتفضيلات وسجل القراءة وروابط النسخ المصورة ونسخ استرداد المسودات. لا تتضمن الكتب ولا ملفات PDF نفسها.'),
        const SizedBox(height:10),const Text('النسخة غير مشفرة وقد تتضمن نصوصًا وملاحظات ومسارات ملفات شخصية؛ احفظها في مكان آمن. للاستعادة الكاملة يلزم إغلاق البرنامج أولًا.'),
        if(profilePath.isNotEmpty)Padding(padding:const EdgeInsets.only(top:10),child:SelectableText('ملف البيانات الحالي: $profilePath')),
        if(busy)const LinearProgressIndicator(),
