@@ -328,11 +328,54 @@ extension OriginalCovers on _LibraryScreenState {
     final id=book['book_id'] as int;
     return Container(decoration:BoxDecoration(color:colors[id%colors.length],borderRadius:BorderRadius.circular(5),border:Border.all(color:const Color(0xffcdb990))),padding:EdgeInsets.all(compact?2:10),child:compact
       ?const Center(child:Icon(Icons.menu_book_outlined,color:Color(0xffe8d7a9),size:18))
-      :Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-        const Icon(Icons.auto_stories_outlined,color:Color(0xffdfcda1)),
-        const SizedBox(height:8),
-        Flexible(child:Text(str(book['book_name']),maxLines:4,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:14,fontWeight:FontWeight.w600))),
-      ]));
+      :LayoutBuilder(builder:(context,box){
+        const icon=Icon(Icons.auto_stories_outlined,color:Color(0xffdfcda1));
+        if(!box.hasBoundedWidth||!box.hasBoundedHeight||box.maxWidth<28||box.maxHeight<54){
+          return const Center(child:FittedBox(fit:BoxFit.scaleDown,child:icon));
+        }
+        final words=str(book['book_name']).trim().split(RegExp(r'\s+')).where((w)=>w.isNotEmpty).toList();
+        final direction=Directionality.of(context),scaler=MediaQuery.textScalerOf(context);
+        final base=DefaultTextStyle.of(context).style;
+        String? label;
+        TextStyle? style;
+        // Prefer the entire title. If it cannot fit legibly, shorten only
+        // at word boundaries; the complete title remains below the cover.
+        for(final abbreviated in [false,true]){
+          for(final size in [14.0,12.0,10.0]){
+            final candidateStyle=base.merge(TextStyle(color:Colors.white,fontSize:size,fontWeight:FontWeight.w600,height:1.2));
+            final painter=TextPainter(textDirection:direction,textScaler:scaler,textAlign:TextAlign.center,maxLines:4);
+            bool fits(String value){
+              painter.text=TextSpan(text:value,style:candidateStyle);
+              painter.layout(maxWidth:box.maxWidth);
+              if(painter.didExceedMaxLines||painter.height>box.maxHeight-32)return false;
+              for(final word in value.split(' ')){
+                painter.text=TextSpan(text:word,style:candidateStyle);
+                painter.layout();
+                if(painter.width>box.maxWidth)return false;
+              }
+              return true;
+            }
+            if(!abbreviated){
+              final value=words.join(' ');
+              if(value.isNotEmpty&&fits(value)){label=value;style=candidateStyle;}
+            }else{
+              for(var n=1;n<words.length&&n<=8;n++){
+                final value='${words.take(n).join(' ')}…';
+                if(!fits(value))break;
+                label=value;style=candidateStyle;
+              }
+            }
+            painter.dispose();
+            if(label!=null)break;
+          }
+          if(label!=null)break;
+        }
+        if(label==null)return const Center(child:icon);
+        return Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+          icon,const SizedBox(height:8),
+          Text(label,textAlign:TextAlign.center,style:style,softWrap:true),
+        ]);
+      }));
   }
   Widget coverArt(Map<String,Object?> book,{bool compact=false}){
     final bytes=coverBytes(book['book_id'] as int);

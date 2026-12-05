@@ -235,16 +235,40 @@ extension LibraryAtlas on _LibraryScreenState{
        final body=rows.isEmpty?Center(child:Text('لا توجد كتب مطابقة',style:TextStyle(color:muted))):LayoutBuilder(builder:(ctx,space){
          if(studioBrowseLayout=='list')return ListView.separated(key:const PageStorageKey('gallery-list'),padding:const EdgeInsets.all(12),itemCount:rows.length,separatorBuilder:(_,__)=>Divider(height:1,color:line),itemBuilder:(_,i){
            final b=rows[i],id=b['book_id'] as int;
-           return GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(b,d.globalPosition),child:ListTile(selected:inspector&&chosen?['book_id']==id,leading:SizedBox(width:33,height:47,child:coverArt(b,compact:true)),title:Text(str(b['book_name']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${str(b['author_name'])} · ${studioCategoryOf(b)}',maxLines:1,overflow:TextOverflow.ellipsis),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:'فتح الكتاب',onPressed:()=>openBook(b),icon:const Icon(Icons.arrow_back)),studioBookActions(b,small:true)]),onTap:(){if(inspector){refreshState(()=>studioPreviewId=id);}else{openBook(b);}}));
+           return GestureDetector(onSecondaryTapDown:(d)=>studioBookMenu(b,d.globalPosition),child:ListTile(selected:inspector&&chosen?['book_id']==id,leading:SizedBox(width:33,height:47,child:coverArt(b,compact:true)),title:Text(str(b['book_name']),softWrap:true),subtitle:Text('${str(b['author_name'])} · ${studioCategoryOf(b)}',maxLines:1,overflow:TextOverflow.ellipsis),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:'فتح الكتاب',onPressed:()=>openBook(b),icon:const Icon(Icons.arrow_back)),studioBookActions(b,small:true)]),onTap:(){if(inspector){refreshState(()=>studioPreviewId=id);}else{openBook(b);}}));
          });
-         final compact=studioGalleryDensity=='compact',columns=studioGalleryColumns((space.maxWidth-24)*0.91,compact:studioGalleryDensity=='compact');
-         return GridView.builder(key:const PageStorageKey('gallery-grid'),padding:const EdgeInsets.all(12),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:columns,mainAxisSpacing:12,crossAxisSpacing:12,mainAxisExtent:(compact?260.0:300.0)+(menuAppearance.scale-1).clamp(0.0,0.5).toDouble()*110),itemCount:rows.length,itemBuilder:(_,i)=>_galleryBook(rows[i],inspector,chosen?['book_id']));
+         final compact=studioGalleryDensity=='compact';
+         final available=(space.maxWidth-24).clamp(1.0,double.infinity).toDouble();
+         final scale=menuAppearance.scale.clamp(1.0,1.5).toDouble();
+         final columns=studioGalleryColumns(available*.91/scale,compact:compact);
+         final cardWidth=(available-12*(columns-1))/columns;
+         // Build only visible rows, with enough room for their longest title.
+         return ListView.builder(key:const PageStorageKey('gallery-grid'),padding:const EdgeInsets.all(12),
+           itemCount:(rows.length+columns-1)~/columns,itemBuilder:(rowContext,row){
+             final start=row*columns;
+             final books=rows.skip(start).take(columns).toList();
+             final titleWidth=(cardWidth-20).clamp(1.0,double.infinity).toDouble();
+             var titleHeight=0.0;
+             for(final book in books){
+               final painter=TextPainter(text:TextSpan(text:str(book['book_name']),style:DefaultTextStyle.of(rowContext).style.merge(_galleryTitleStyle)),textDirection:Directionality.of(rowContext),textScaler:MediaQuery.textScalerOf(rowContext),locale:Localizations.maybeLocaleOf(rowContext))..layout(maxWidth:titleWidth);
+               if(painter.height>titleHeight)titleHeight=painter.height;
+               painter.dispose();
+             }
+             final height=(compact?240.0:280.0)+titleHeight+(scale-1)*110;
+             return Padding(padding:const EdgeInsets.only(bottom:12),child:SizedBox(height:height,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+               for(var i=0;i<columns;i++)...[
+                 if(i>0)const SizedBox(width:12),
+                 Expanded(child:i<books.length?_galleryBook(books[i],inspector,chosen?['book_id']):const SizedBox.shrink()),
+               ],
+             ])));
+           });
        });
        if(!inspector)return body;
        return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:body),VerticalDivider(width:1,color:line),SizedBox(width:box.maxWidth>=1200?330:290,child:studioBookInspector(chosen))]);
      })),
    ]);
  }
+ TextStyle get _galleryTitleStyle=>TextStyle(color:ink,fontWeight:FontWeight.w700,fontSize:14*menuAppearance.scale,height:1.35);
  Widget _galleryBook(Map<String,Object?> book,bool inspector,Object? chosen){
    final id=book['book_id'] as int,selected=inspector&&id==chosen;
    final radius=BorderRadius.circular(menuAppearance.radius);
@@ -255,7 +279,7 @@ extension LibraryAtlas on _LibraryScreenState{
      ]),
      Expanded(child:Container(decoration:BoxDecoration(color:canvas,borderRadius:BorderRadius.circular(8)),padding:const EdgeInsets.all(7),child:Center(child:AspectRatio(aspectRatio:0.7,child:coverArt(book))))),
      const SizedBox(height:10),
-     Tooltip(message:str(book['book_name']),child:Text(str(book['book_name']),maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.w700,fontSize:14*menuAppearance.scale,height:1.35))),
+     Tooltip(message:str(book['book_name']),child:Text(str(book['book_name']),softWrap:true,style:_galleryTitleStyle)),
      const SizedBox(height:4),
      Tooltip(message:str(book['author_name']),child:Text(str(book['author_name']),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12*menuAppearance.scale))),
      Row(children:[Expanded(child:Text(studioCategoryOf(book),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),IconButton(visualDensity:VisualDensity.compact,tooltip:'فتح الكتاب',onPressed:()=>openBook(book),icon:Icon(Icons.arrow_back,size:18,color:accent))]),
