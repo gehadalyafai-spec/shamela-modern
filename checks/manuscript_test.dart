@@ -28,6 +28,19 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('chat hides generic question words and retains topical phrases',(){
+    final terms=studioChatSearchTerms('ممكن تجيب لي باختصار عن حكم التلفظ بالنية حسب المذاهب والارجح فيها');
+    expect(terms,contains('التلفظ بالنية'));
+    expect(terms,isNot(contains('ممكن تجيب')));
+    expect(terms,isNot(contains('حسب المذاهب')));
+    expect(studioChatSearchTerms('وما الدليل؟',previous:'حكم التلفظ بالنية'),contains('التلفظ بالنية'));
+  });
+  test('chat citations are local to each answer and unknown numbers stay unresolved',(){
+    expect(studioChatCitedNumbers('نص [S1] [S3] [S99]',3),{1,3});
+    expect(studioChatMarkdown('قول [S1] [S99]',1),'قول [1](shamela-source:1) [مرجع غير متاح]');
+    expect(studioChatPrompt('سؤال',[],[],library:false),contains('وضع المحادثة العامة'));
+  });
+
   test('ChatGPT identity validation rejects wrong audience, nonce and expiry',(){
     final now=DateTime.utc(2026,12,5),seconds=now.millisecondsSinceEpoch~/1000;
     final claims=<String,dynamic>{'iss':'https://auth.openai.com','aud':'oaiapp_test','sub':'user','nonce':'fresh','exp':seconds+600,'iat':seconds-10};

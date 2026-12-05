@@ -174,7 +174,7 @@ class StudioConnectClient{
    }
    if(!revoked)throw StateError('فُصل الحساب محليًا. ألغِ الإذن أيضًا من إعدادات ChatGPT؛ لم يتأكد إلغاؤه عن بُعد.');
  }
- Future<String> infer(String model,String prompt,void Function(int) progress)async{
+ Future<String> infer(String model,String prompt,void Function(String) progress)async{
    resetCancel();
    if(!usable)throw StateError('أعد تفويض ChatGPT؛ انتهت الجلسة أو لم تتصل بعد');
    if(!models.any((m)=>m.slug==model))throw const FormatException('اختر نموذجًا متاحًا في حسابك');
@@ -204,7 +204,7 @@ class StudioConnectClient{
          if(type=='response.output_text.delta'){
            final d=event['delta'];if(d is! String)throw const FormatException('استجابة غير صالحة');
            output.write(d);if(output.length>100000)throw const FormatException('المسودة كبيرة');
-           progress(output.length);
+           progress(d);
          }else if(type=='response.failed'||type=='response.incomplete'||type=='error'||type=='response.refusal.delta'){
            throw StateError('لم تكتمل إجابة ChatGPT؛ لا تعرض مسودة ناقصة.');
          }else if(type=='response.completed'){complete=true;break;}
