@@ -35,6 +35,7 @@ part 'integrity_audit.dart';
 part 'release_workspace.dart';
 part 'science_workspace.dart';
 part 'evidence_board.dart';
+part 'integrity_review.dart';
 
 String root = studioDiscoverLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
 const green = Color(0xff234b40);

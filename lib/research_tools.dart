@@ -177,6 +177,15 @@ extension ResearchTools on _LibraryScreenState {
     if(ok==true&&mounted)setting((){item['title']=title.trim();item['note']=note.trim();});
   }
   Future<void> previewHit(BuildContext parent,Map<String,Object?> book,int pageId,Map<String,Object?>? meta,String term,{String matchedField='body'})async{
+    if(matchedField=='both'){
+      final selected=await showDialog<String>(context:parent,builder:(dialog)=>Directionality(textDirection:TextDirection.rtl,child:SimpleDialog(title:const Text('اختر الحقل المطابق للمعاينة'),children:[
+        SimpleDialogOption(onPressed:()=>Navigator.pop(dialog,'body'),child:const Text('المتن')),
+        SimpleDialogOption(onPressed:()=>Navigator.pop(dialog,'foot'),child:const Text('الحواشي (foot)')),
+      ])));
+      if(selected==null||!parent.mounted)return;
+      await previewHit(parent,book,pageId,meta,term,matchedField:selected);
+      return;
+    }
     final key='${book['book_id']}-$pageId';
     final Future<StudioDisplayPage> future=matchedField=='foot'
       ?readStoredFoot(key).then((text)=>(text:text,footOnly:true))

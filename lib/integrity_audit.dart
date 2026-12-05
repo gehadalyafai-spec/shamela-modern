@@ -182,7 +182,7 @@ List<StudioReferenceSample> studioParseReferencePack(String content){
    if(key is! String||page is! String||page.trim().isEmpty||page.length>80||
       (field!='body'&&field!='foot')||anchors is! List||anchors.isEmpty||anchors.length>8||
       (other!=null&&other is! bool))throw const FormatException('حقول العينة غير صالحة');
-   studioPageKey(key);
+   try{studioPageKey(key);}on StudioAliasException{throw const FormatException('معرف عينة غير صالح');}
    if(!seen.add(key))throw const FormatException('معرف عينة مكرر');
    final phrases=<String>[];
    for(final anchor in anchors){
@@ -444,7 +444,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
    }catch(ex){message='تعذر بدء الفحص المرجعي: $ex';}
    finally{worker?.close();worker=null;referenceFinishedAt=DateTime.now().toIso8601String();if(mounted)setState(()=>busy=false);}
  }
- Map<String,Object?> report()=>{'format':'shamela-integrity-v7','reference_audit':{'source':referenceOrigin,'retrieved_date':referenceOrigin.startsWith('builtin')?'2026-12-05':null,'comparison':'normalized excerpt presence and field layout; not full text','started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':referenceSamples.length,'reference_books':[for(final id in referenceSamples.map((s)=>studioPageKey(s.key).book).toSet()){'id':id,'catalog_present':widget.catalog.any((b)=>b['book_id']==id)}],'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
+ Map<String,Object?> report()=>{'format':'shamela-integrity-v8','reference_audit':{'source':referenceOrigin,'retrieved_date':referenceOrigin.startsWith('builtin')?'2026-12-05':null,'comparison':'normalized excerpt presence and field layout; not full text','started':referenceStartedAt,'finished':referenceFinishedAt,'complete':referenceComplete,'expected_samples':referenceSamples.length,'reference_books':[for(final id in referenceSamples.map((s)=>studioPageKey(s.key).book).toSet()){'id':id,'catalog_present':widget.catalog.any((b)=>b['book_id']==id)}],'results':referenceResults},'root':root,'started':startedAt,'finished':DateTime.now().toIso8601String(),'scope':scannedScope,'deep':scannedDeep,'complete':complete,'catalog_records':total,'visited':done,'successful_page_reads':checked,'message':message,'categories':[for(final c in widget.categories){'id':c['category_id'],'name':c['category_name'],'records_in_scope':categories[c['category_id']]??0}],'books':results.map((r)=>r.toJson()).toList()};
  Future<void> importReferences()async{
    if(busy||exporting)return;
    setState(()=>exporting=true);
@@ -498,6 +498,7 @@ class _IntegrityAuditState extends State<_IntegrityAudit>{
        FilledButton.icon(onPressed:busy||exporting?null:scan,icon:const Icon(Icons.play_arrow),label:const Text('ابدأ التدقيق')),
        OutlinedButton.icon(onPressed:busy&&!stop?()=>setState(()=>stop=true):null,icon:const Icon(Icons.stop),label:const Text('إيقاف بعد الطلب الحالي')),
        OutlinedButton.icon(onPressed:busy||exporting?null:scanReferences,icon:const Icon(Icons.fact_check_outlined),label:const Text('فحص عينات الشاملة المرجعية')),
+       OutlinedButton.icon(onPressed:busy||exporting?null:()=>studioShowIntegrityReview(context,current:results.isEmpty?null:report()),icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة التقارير وخطة المعالجة')),
        OutlinedButton.icon(onPressed:busy||exporting?null:importReferences,icon:const Icon(Icons.file_upload_outlined),label:const Text('استيراد حزمة مرجعية')),
        TextButton(onPressed:busy||exporting?null:()=>exportReferenceData(requests:false),child:const Text('تصدير الحزمة')),
        TextButton(onPressed:busy||exporting||results.isEmpty?null:()=>exportReferenceData(requests:true),child:const Text('تصدير طلبات التحقق')),

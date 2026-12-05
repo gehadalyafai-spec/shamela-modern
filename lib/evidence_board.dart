@@ -67,7 +67,7 @@ extension StudioEvidenceBoard on _LibraryScreenState{
            String? version;
            for(final phrase in phrases){
              cancellation.check();
-             final response=await cursorResearch(term:phrase,mode:'phrase',field:requestedField,exclude:'',books:scope,cursor:'',version:'',offset:0,cancellation:cancellation);
+             final response=await cursorResearch(term:phrase,mode:'phrase',field:requestedField,exclude:'',books:scope,cursor:'',version:version??'',offset:0,cancellation:cancellation);
              if(version!=null&&version!=response.version)throw const FormatException('تغير الفهرس أثناء البحث؛ أعد المحاولة');
              version=response.version;
              if(!ctx.mounted)return;

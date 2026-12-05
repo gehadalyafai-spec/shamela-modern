@@ -30,6 +30,8 @@ copy /Y "lib\main.dart" "desktop\lib\main.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\release_workspace.dart" "desktop\lib\release_workspace.dart" >nul
 if errorlevel 1 goto failed
+copy /Y "lib\integrity_review.dart" "desktop\lib\integrity_review.dart" >nul
+if errorlevel 1 goto failed
 copy /Y "lib\evidence_board.dart" "desktop\lib\evidence_board.dart" >nul
 if errorlevel 1 goto failed
 copy /Y "lib\science_workspace.dart" "desktop\lib\science_workspace.dart" >nul

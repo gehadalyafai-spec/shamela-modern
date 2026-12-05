@@ -28,6 +28,28 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('audit comparison never treats incomplete scans as repaired',(){
+    Map<String,dynamic> report({required bool complete,required bool issue, int pages=1})=>{
+      'format':'shamela-integrity-v8','root':'D:/shamela','scope':'30100','deep':true,'complete':complete,
+      'categories':[{'id':1,'name':'الحديث'}],
+      'books':[{'id':30100,'name':'كتاب','status':'ok','pages':pages,'checked':pages,'errors':0,'invalid_ids':0,
+       'missing_documents':0,'duplicate_page_ids':0,'empty':0,'foot_only':issue?1:0,
+       'missing_ids':[],'duplicate_ids':[],'empty_ids':[],'foot_only_ids':issue?['30100-5']:[]}],
+    };
+    final before=report(complete:true,issue:true);
+    final incomplete=studioCompareAuditReports(before,report(complete:false,issue:false));
+    expect(incomplete['page_comparison_enabled'],isFalse);
+    expect(incomplete['changes'],isEmpty);
+    final compared=studioCompareAuditReports(before,report(complete:true,issue:false));
+    expect(compared['comparable_books'],1);
+    expect((compared['changes'] as List).single['no_longer_reported'],['30100-5']);
+    expect(studioCompareAuditReports(before,report(complete:true,issue:false,pages:2))['changes'],isEmpty);
+    final plan=studioBuildReviewPlan(before);
+    expect(plan['read_only'],isTrue);
+    expect((plan['tasks'] as List).single['page_ids'],['30100-5']);
+    expect(studioReadIntegrityReport(jsonEncode(before))['scope'],'30100');
+  });
+
   test('reference packs round trip and reject duplicate or invalid IDs',(){
     final data=jsonEncode(studioReferencePack(studioReferenceSamples));
     final parsed=studioParseReferencePack(data);
