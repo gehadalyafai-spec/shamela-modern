@@ -28,13 +28,23 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
-  test('AI browser handoff requires verified evidence and checks imported quotes',(){
+  test('ChatGPT identity validation rejects wrong audience, nonce and expiry',(){
+    final now=DateTime.utc(2026,12,5),seconds=now.millisecondsSinceEpoch~/1000;
+    final claims=<String,dynamic>{'iss':'https://auth.openai.com','aud':'oaiapp_test','sub':'user','nonce':'fresh','exp':seconds+600,'iat':seconds-10};
+    expect(()=>studioConnectValidateClaims(claims,'oaiapp_test','fresh',now:now),returnsNormally);
+    expect(()=>studioConnectValidateClaims(claims,'wrong','fresh',now:now),throwsFormatException);
+    expect(()=>studioConnectValidateClaims(claims,'oaiapp_test','wrong',now:now),throwsFormatException);
+    expect(()=>studioConnectValidateClaims({...claims,'exp':seconds-1},'oaiapp_test','fresh',now:now),throwsFormatException);
+    expect(()=>studioConnectVerifyId('a.b.c',{'keys':[]},'oaiapp_test','fresh',now:now),throwsFormatException);
+  });
+
+  test('AI direct prompt requires verified evidence and checks response quotes',(){
     final e=StudioAiEvidence(id:'4268-57',field:'body',text:'الدين النصيحة حديث عظيم',citation:'مصدر',book:'كتاب',author:'مؤلف',pageMapped:true,terms:['الدين النصيحة']);
     expect(()=>studioAiWebPrompt('اشرح الحديث',[e]),throwsFormatException);
     e.exactLocalVerified=true;
     expect(studioAiWebPrompt('اشرح الحديث',[e]),contains('4268-57:body'));
-    expect(studioAiWebProviders['ChatGPT'],'https://chatgpt.com/');
-    expect(studioAiWebProviders['Claude'],'https://claude.ai/');
+    expect(studioConnectChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+    expect(studioConnectUuid(),matches(RegExp(r'^urn:uuid:[0-9a-f-]{36}$')));
     const json='{"statements":[{"comment":"تعليق","source":"4268-57:body","quote":"الدين النصيحة حديث عظيم"}]}';
     expect(studioAiValidateDraft(studioAiDecodeWebDraft(json),[e]).length,1);
     expect(()=>studioAiValidateDraft(studioAiDecodeWebDraft(json.replaceAll('حديث عظيم','حديث صحيح')),[e]),throwsFormatException);

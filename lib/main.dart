@@ -4,6 +4,9 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as studioMath;
 import 'dart:typed_data';
+import 'package:crypto/crypto.dart' as studioCrypto;
+import 'package:pointycastle/export.dart' as studioPc;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:ui' show FrameTiming;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/material.dart';
@@ -38,6 +41,7 @@ part 'science_workspace.dart';
 part 'evidence_board.dart';
 part 'integrity_review.dart';
 part 'studio_ai.dart';
+part 'studio_ai_connect.dart';
 
 String root = studioDiscoverLibraryRoot(Platform.environment['SHAMELA_ROOT'],const String.fromEnvironment('SHAMELA_ROOT',defaultValue:r'D:\shamela'));
 const green = Color(0xff234b40);
