@@ -1049,19 +1049,56 @@ int studioOutlineWeight(Map<String,dynamic> result){
  return rows.fold<int>(128,(sum,row)=>sum+(row is Map?studioTextWeight(str(row['body']))+studioTextWeight(str(row['foot']))+studioTextWeight(str(row['id'])):64));
 }
 typedef StudioOutlineEntry=({int id,int? parent,int? index,int depth,String label,bool expandable});
+// Rebuild a forest from exact stored parent IDs, keeping source sibling
+// order. Missing parents and cycles are exposed as roots, not guessed links.
 List<StudioOutlineEntry> studioOutlineEntries(List<Map<String,Object?>> rows,List<Map<String,Object?>> pages,Map<int,String> labels){
  final positions={for(var i=0;i<pages.length;i++)pages[i]['id']:i};
- final parents={for(final row in rows)if(row['id'] is int)(row['id'] as int):row['parent']};
- final parentIds=parents.values.whereType<int>().toSet();
+ final records=<int,Map<String,Object?>>{};
+ for(final row in rows){final id=row['id'];if(id is int)records.putIfAbsent(id,()=>row);}
+ final parents=<int,int?>{};
+ for(final e in records.entries){
+   final parent=e.value['parent'];
+   parents[e.key]=parent is int&&parent>0&&parent!=e.key&&records.containsKey(parent)?parent:null;
+ }
+ final resolved=<int>{};
+ for(final id in records.keys){
+   final chain=<int>{};int? cursor=id;
+   while(cursor!=null&&!resolved.contains(cursor)){
+     if(!chain.add(cursor)){parents[cursor]=null;break;}
+     cursor=parents[cursor];
+   }
+   resolved.addAll(chain);
+ }
+ final children=<int?,List<int>>{};
+ for(final id in records.keys){(children[parents[id]]??=<int>[]).add(id);}
  final result=<StudioOutlineEntry>[];
- for(final row in rows){
-   if(row['id'] is! int)continue;
-   final id=row['id'] as int,parent=row['parent'];
-   int depth=0;final seen=<int>{id};Object? ancestor=parent;
-   while(ancestor is int&&ancestor>0&&parents.containsKey(ancestor)&&seen.add(ancestor)&&depth<6){depth++;ancestor=parents[ancestor];}
-   result.add((id:id,parent:parent is int&&parent>0?parent:null,index:positions[row['page']],depth:depth,label:labels[id]??'عنوان $id',expandable:parentIds.contains(id)));
+ final stack=<({int id,int depth})>[for(final id in (children[null]??const <int>[]).reversed)(id:id,depth:0)];
+ while(stack.isNotEmpty){
+   final item=stack.removeLast(),id=item.id,depth=item.depth;
+   final branch=children[id]??const <int>[];
+   final label=labels[id]?.trim()??'';
+   result.add((id:id,parent:parents[id],index:positions[records[id]!['page']],depth:depth.clamp(0,6).toInt(),label:label.isEmpty?'عنوان $id':label,expandable:branch.isNotEmpty));
+   for(final child in branch.reversed){stack.add((id:child,depth:depth+1));}
  }
  return result;
+}
+Set<int> studioOutlineActivePath(List<StudioOutlineEntry> rows,Set<int> active){
+ final byId={for(final row in rows)row.id:row};
+ final result=<int>{};
+ for(final id in active){
+   StudioOutlineEntry? current=byId[id];
+   if(current?.expandable==true)result.add(id);
+   while(current?.parent!=null){
+     final parent=current!.parent!;
+     if(!result.add(parent))break;
+     current=byId[parent];
+   }
+ }
+ return result;
+}
+Set<int> studioOutlineCollapsed(List<StudioOutlineEntry> rows,Set<int> active,{bool follow=true,Set<int> opened=const {},Set<int> closed=const {}}){
+ final path=follow?studioOutlineActivePath(rows,active):const <int>{};
+ return {for(final row in rows)if(row.expandable&&(closed.contains(row.id)||(!opened.contains(row.id)&&!path.contains(row.id))))row.id};
 }
 List<StudioOutlineEntry> studioVisibleOutline(List<StudioOutlineEntry> rows,Set<int> collapsed,String query){
  final q=norm(query.trim()),parents={for(final row in rows)row.id:row.parent};
@@ -1097,46 +1134,93 @@ class _StudioOutline extends StatefulWidget{
 class _StudioOutlineState extends State<_StudioOutline>{
  late Future<Map<String,dynamic>> future;
  String query='';
- final collapsed=<int>{};
+ bool follow=true;
+ final opened=<int>{},closed=<int>{};
+ final scroll=ScrollController();
  Map<String,dynamic>? lastResult;
  final labels=<int,String>{};
  List<StudioOutlineEntry>? _all,_visible;
  List<Map<String,Object?>>? _sourceRows,_sourcePages;
  String? _filter;
  Set<int>? _collapsedSnapshot;
+ int? _lastCurrent;
+ bool _reveal=true;
  @override void initState(){super.initState();_reload();}
- void _reload(){future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();lastResult=null;labels.clear();_all=null;_visible=null;}
+ @override void didUpdateWidget(covariant _StudioOutline old){
+   super.didUpdateWidget(old);
+   if(!identical(old.rows,widget.rows)||!identical(old.pages,widget.pages)){
+     opened.clear();closed.clear();follow=true;_reload();
+   }
+ }
+ @override void dispose(){scroll.dispose();super.dispose();}
+ void _reload(){future=widget.rows.isEmpty?Future.value(<String,dynamic>{'rows':<Map<String,String>>[],'count':0}):widget.load();lastResult=null;labels.clear();_all=null;_visible=null;_reveal=true;}
+ void _revealRow(int index,double extent){
+   if(index<0)return;
+   WidgetsBinding.instance.addPostFrameCallback((_){
+     if(!mounted||!scroll.hasClients||query.trim().isNotEmpty)return;
+     final position=scroll.position;
+     if(!position.hasContentDimensions)return;
+     final top=index*extent,bottom=top+extent;
+     if(top<position.pixels||bottom>position.pixels+position.viewportDimension){
+       final target=(top-position.viewportDimension*.30).clamp(0.0,position.maxScrollExtent).toDouble();
+       scroll.jumpTo(target);
+     }
+   });
+ }
  @override Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(future:future,builder:(ctx,snap){
    if(snap.hasData&&!identical(lastResult,snap.data)){
-     lastResult=snap.data;labels.clear();_all=null;_visible=null;
+     lastResult=snap.data;labels.clear();_all=null;_visible=null;_reveal=true;
      for(final hit in (snap.data?['rows'] as List? ?? [])){final id=int.tryParse(str(hit['id']).split('-').last);if(id!=null)labels[id]=readableText(str(hit['body']));}
    }
    if(_all==null||!identical(_sourceRows,widget.rows)||!identical(_sourcePages,widget.pages)){
      _sourceRows=widget.rows;_sourcePages=widget.pages;_all=studioOutlineEntries(widget.rows,widget.pages,labels);_visible=null;
    }
-   final all=_all!;
+   final all=_all!,current=widget.pages.indexWhere((p)=>p['id']==widget.current);
+   final activeIds=studioActiveOutlineIds(all,current);
+   final path=studioOutlineActivePath(all,activeIds);
+   final collapsed=studioOutlineCollapsed(all,activeIds,follow:follow,opened:opened,closed:closed);
    if(_visible==null||_filter!=query||_collapsedSnapshot==null||_collapsedSnapshot!.length!=collapsed.length||!_collapsedSnapshot!.containsAll(collapsed)){
      _visible=studioVisibleOutline(all,collapsed,query);_filter=query;_collapsedSnapshot=Set.of(collapsed);
    }
    final rows=_visible!;
-   final current=widget.pages.indexWhere((p)=>p['id']==widget.current);
-   final activeIds=studioActiveOutlineIds(all,current);
    final previous=studioAdjacentHeading(all,current<0?null:current,-1),next=studioAdjacentHeading(all,current<0?null:current,1);
+   final theme=Theme.of(context),color=theme.colorScheme;
+   final textSize=theme.textTheme.bodyMedium?.fontSize??14.0;
+   final extent=(MediaQuery.textScalerOf(context).scale(textSize)*1.45+13).clamp(34.0,76.0).toDouble();
+   if((_reveal||_lastCurrent!=current)&&follow&&query.trim().isEmpty){
+     var index=rows.indexWhere((r)=>activeIds.contains(r.id));
+     if(index<0)index=rows.lastIndexWhere((r)=>path.contains(r.id));
+     _revealRow(index,extent);
+   }
+   _reveal=false;_lastCurrent=current;
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     Padding(padding:const EdgeInsets.all(8),child:TextField(decoration:const InputDecoration(hintText:'ابحث في الأبواب',prefixIcon:Icon(Icons.search,size:17)),onChanged:(v)=>setState(()=>query=v))),
-     Wrap(spacing:4,runSpacing:3,children:[
-       IconButton(tooltip:'الباب السابق',onPressed:previous==null?null:()=>widget.onOpen(previous),icon:const Icon(Icons.chevron_right)),
-       IconButton(tooltip:'الباب التالي',onPressed:next==null?null:()=>widget.onOpen(next),icon:const Icon(Icons.chevron_left)),
-       IconButton(tooltip:'طي الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState(()=>collapsed.addAll(all.where((r)=>r.expandable).map((r)=>r.id))),icon:const Icon(Icons.unfold_less)),
-       IconButton(tooltip:'توسيع الفروع',onPressed:()=>setState(()=>collapsed.clear()),icon:const Icon(Icons.unfold_more)),
-       Text('${rows.length}/${all.length} عنوان',style:Theme.of(context).textTheme.bodySmall),
-     ]),
+     Padding(padding:const EdgeInsets.fromLTRB(8,4,8,4),child:TextField(decoration:const InputDecoration(isDense:true,hintText:'ابحث في كامل الفهرس',prefixIcon:Icon(Icons.search,size:17)),onChanged:(v)=>setState((){query=v;if(v.trim().isEmpty)_reveal=true;}))),
+     Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Wrap(spacing:0,runSpacing:0,crossAxisAlignment:WrapCrossAlignment.center,children:[
+       IconButton(visualDensity:VisualDensity.compact,tooltip:'الباب السابق',onPressed:previous==null?null:()=>widget.onOpen(previous),icon:const Icon(Icons.chevron_right,size:19)),
+       IconButton(visualDensity:VisualDensity.compact,tooltip:'الباب التالي',onPressed:next==null?null:()=>widget.onOpen(next),icon:const Icon(Icons.chevron_left,size:19)),
+       IconButton(visualDensity:VisualDensity.compact,tooltip:'طي جميع الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=false;opened.clear();closed.clear();}),icon:const Icon(Icons.unfold_less,size:19)),
+       IconButton(visualDensity:VisualDensity.compact,tooltip:'توسيع جميع الفروع',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=false;closed.clear();opened.addAll(all.where((r)=>r.expandable).map((r)=>r.id));}),icon:const Icon(Icons.unfold_more,size:19)),
+       IconButton(visualDensity:VisualDensity.compact,tooltip:'اتبع موضع القراءة وأظهر فرعه',onPressed:query.trim().isNotEmpty?null:()=>setState((){follow=true;opened.clear();closed.clear();_reveal=true;}),icon:Icon(Icons.my_location,size:18,color:follow?color.primary:color.onSurfaceVariant)),
+     ])),
+     Padding(padding:const EdgeInsets.fromLTRB(10,0,10,5),child:Text('${rows.length} من ${all.length} عنوانًا · ${query.trim().isNotEmpty?'بحث في كل الفروع':follow?'متابعة القراءة':'عرض يدوي'}',style:theme.textTheme.bodySmall)),
      if(snap.connectionState==ConnectionState.waiting)const LinearProgressIndicator(),
      if(snap.hasError)Row(children:[const Expanded(child:Text('تعذر تحميل نص العناوين.')),IconButton(tooltip:'إعادة تحميل العناوين',onPressed:()=>setState(_reload),icon:const Icon(Icons.refresh))]),
      if(snap.hasData&&(snap.data!['count'] as int? ?? 0)>labels.length)const Padding(padding:EdgeInsets.all(8),child:Text('بعض العناوين لم تُحمّل.')),
-     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد عناوين مطابقة')):ListView.builder(itemCount:rows.length,itemBuilder:(_,i){
-       final r=rows[i],ix=r.index;
-       return Padding(padding:EdgeInsetsDirectional.only(start:r.depth*8.0),child:ListTile(dense:true,selected:activeIds.contains(r.id),leading:r.expandable?IconButton(tooltip:collapsed.contains(r.id)?'توسيع':'طي',onPressed:query.trim().isNotEmpty?null:()=>setState((){if(!collapsed.remove(r.id))collapsed.add(r.id);}),icon:Icon(collapsed.contains(r.id)?Icons.chevron_left:Icons.expand_more,size:17)):const Icon(Icons.segment,size:17),title:Text(r.label,maxLines:3,overflow:TextOverflow.ellipsis),subtitle:ix==null?const Text('الموضع غير موجود محليًا'):Text('ص ${widget.pages[ix]['page']??'—'}'),onTap:ix==null?null:()=>widget.onOpen(ix)));
+     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد عناوين مطابقة')):ListView.builder(controller:scroll,itemExtent:extent,itemCount:rows.length,itemBuilder:(_,i){
+       final r=rows[i],ix=r.index,selected=activeIds.contains(r.id),ancestor=path.contains(r.id),folded=collapsed.contains(r.id);
+       final searching=query.trim().isNotEmpty;
+       final label=r.label.replaceAll(RegExp(r'\s+'),' ').trim();
+       final page=ix==null?'غير مرتبط':str(widget.pages[ix]['page']);
+       return Padding(padding:const EdgeInsets.symmetric(horizontal:5,vertical:1),child:Material(color:selected?color.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(5),child:InkWell(borderRadius:BorderRadius.circular(5),onTap:ix==null?null:()=>widget.onOpen(ix),child:Padding(padding:EdgeInsetsDirectional.only(start:searching?4:(r.depth*12.0).clamp(0.0,60.0).toDouble(),end:6),child:Row(children:[
+         SizedBox(width:26,child:r.expandable?IconButton(padding:EdgeInsets.zero,constraints:const BoxConstraints(),tooltip:folded?'توسيع الفرع':'طي الفرع',onPressed:searching?null:()=>setState((){
+           if(folded){closed.remove(r.id);opened.add(r.id);}else{opened.remove(r.id);closed.add(r.id);}
+         }),icon:Icon(folded?Icons.chevron_left:Icons.expand_more,size:17)):const SizedBox.shrink()),
+         Icon(r.expandable?(folded?Icons.folder_outlined:Icons.folder_open_outlined):Icons.description_outlined,size:16,color:selected||ancestor?color.primary:color.onSurfaceVariant),
+         const SizedBox(width:6),
+         Expanded(child:Tooltip(message:'${r.label}\n${ix==null?'الموضع غير موجود محليًا':'ص $page'}',child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:theme.textTheme.bodyMedium?.copyWith(fontWeight:selected||r.expandable?FontWeight.w600:FontWeight.normal,color:selected||ancestor?color.primary:null)))),
+         if(ix!=null&&page.isNotEmpty)...[const SizedBox(width:4),Text(page,style:theme.textTheme.bodySmall)],
+         if(ix==null)Icon(Icons.link_off,size:14,color:color.onSurfaceVariant),
+       ]))))));
      })),
    ]);
  });

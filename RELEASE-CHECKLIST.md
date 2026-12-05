@@ -26,3 +26,5 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 - [ ] Acceptance stage 9: actual parity with the independent cursor first/second/back; do not approve the experimental session on structural Java compilation alone.
 
 - [ ] 0.99.6: actual Tafsir al-Qayyim printed page 360 and several other books, original ligature vs visible full Basmala, selection offsets, copied citations, red inline source styling, dark paper. If still incomplete, collect raw typography evidence; no unverified legacy mappings. 168 authored tests pending.
+
+- [ ] 0.99.7: compare Tafsir al-Qayyim outline roots and Al-Isra branch against original app, manually collapse/expand, current path following, full outline search, missing/cyclic parents, narrow and scaled UI. 170 authored tests, Windows verification pending.

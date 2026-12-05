@@ -28,6 +28,31 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('outline orders children under exact stored parents and folds other branches',(){
+    final rows=<Map<String,Object?>>[
+      {'id':1,'page':10,'parent':0},{'id':2,'page':20,'parent':0},
+      {'id':3,'page':11,'parent':1},{'id':4,'page':12,'parent':3},
+      {'id':5,'page':21,'parent':2},{'id':6,'page':99,'parent':999}];
+    final pages=<Map<String,Object?>>[for(final id in [10,11,12,20,21]){'id':id}];
+    final all=studioOutlineEntries(rows,pages,{1:'سورة أولى',2:'سورة ثانية',3:'فصل',4:'آيات',5:'تفسير',6:'عنوان مستقل'});
+    expect(all.map((r)=>r.id),[1,3,4,2,5,6]);
+    final active=studioActiveOutlineIds(all,2);
+    expect(studioOutlineActivePath(all,active),{3,1});
+    final folded=studioOutlineCollapsed(all,active);
+    expect(studioVisibleOutline(all,folded,'').map((r)=>r.id),[1,3,4,2,6]);
+    expect(studioVisibleOutline(all,folded,'تفسير').single.id,5);
+    expect(studioVisibleOutline(all,studioOutlineCollapsed(all,active,follow:false),'').map((r)=>r.id),[1,2,6]);
+    expect(studioVisibleOutline(all,studioOutlineCollapsed(all,active,closed:{1}),'').map((r)=>r.id),[1,2,6]);
+    expect(all.last.index,isNull);
+  });
+  test('outline handles forward parents and cycles without dropping or duplicating headings',(){
+    final all=studioOutlineEntries([{'id':3,'parent':1,'page':3},{'id':1,'parent':0,'page':1},{'id':4,'parent':5,'page':4},{'id':5,'parent':4,'page':5},{'id':6,'parent':6,'page':6}],[for(var i=1;i<=6;i++){'id':i}],{});
+    expect(all.map((r)=>r.id),[1,3,4,5,6]);
+    expect(all.where((r)=>r.parent==null).map((r)=>r.id),[1,4,6]);
+    expect(all.first.expandable,isTrue);
+    expect(all.last.expandable,isFalse);
+  });
+
   test('standard basmala ligature displays the complete phrase and preserves source selection',(){
     const source='قبل \uFDFD بعد';
     final shown=studioReadingDisplay(source),start=shown.indexOf(studioFullBasmala),end=start+studioFullBasmala.length;
@@ -714,7 +739,7 @@ void main(){
   });
   test('outline tolerates cyclic parent records and missing pages',(){
     final all=studioOutlineEntries([{'id':1,'parent':2,'page':4},{'id':2,'parent':1,'page':8}],[{'id':4}],{});
-    expect(all.first.depth,1);expect(all.last.index,isNull);
+    expect(all.first.depth,0);expect(all.last.index,isNull);
     expect(studioVisibleOutline(all,{},'').length,2);
     expect(studioAdjacentHeading(all,0,1),isNull);
   });

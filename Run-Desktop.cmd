@@ -146,7 +146,7 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.99.6-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.99.7-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
@@ -162,7 +162,7 @@ copy /Y "%~dp0Release-Integrity.ps1" "%SHAMELA_DIST%\Release-Integrity.ps1" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Verify-Release.cmd" "%SHAMELA_DIST%\Verify-Release.cmd" >nul
 if errorlevel 1 goto failed
-> "%SHAMELA_DIST%\release-version.txt" echo 0.99.6
+> "%SHAMELA_DIST%\release-version.txt" echo 0.99.7
 if errorlevel 1 goto failed
 powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Release-Integrity.ps1" -Mode Create -Root "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
