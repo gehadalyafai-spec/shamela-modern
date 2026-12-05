@@ -1236,6 +1236,10 @@ extension StudioReadingShell on _LibraryScreenState{
      }
    });
  }
+ void inspectContinuousPosition(int index){
+   if(index<0||index>=pages.length)return;
+   setting(()=>readerContinuous=false);unawaited(loadPage(index));
+ }
  void syncEmbeddedPosition(int id,int index,StudioDisplayPage value){
    if(!mounted||!readerContinuous||loading||home||studioBrowsing||bookId!=id||index<0||index>=pages.length)return;
    final pg=pages[index]['id'] as int,key='$id-$pg';

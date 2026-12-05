@@ -28,6 +28,23 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('continuous images retain field provenance and do not imply body text',(){
+    expect(studioHasPageImages(null),isFalse);
+    expect(studioHasPageImages((body:[],foot:[])),isFalse);
+    expect(studioHasPageImages((body:[],foot:[(source:'a.png',alt:'مخطوط')])),isTrue);
+    expect(studioHasPageImages((body:[(source:'a.png',alt:'')],foot:[])),isTrue);
+  });
+  testWidgets('reader seek slider issues a single request when the drag ends',(tester)async{
+    final requests=<int>[];
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:StudioReaderPositionSlider(index:0,total:100,enabled:true,onSeek:requests.add))));
+    final slider=tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(20);await tester.pump();
+    slider.onChanged!(30);await tester.pump();
+    expect(requests,isEmpty);
+    slider.onChangeEnd!(30);await tester.pump();
+    expect(requests,[30]);
+  });
+
   test('reader joins punctuation directly following a heading but preserves explicit breaks',(){
     final page=parseReaderPage('<span data-type="title">هل يصح أم لا</span>؟<p>الجواب</p>');
     expect(page.text,'هل يصح أم لا؟\nالجواب');

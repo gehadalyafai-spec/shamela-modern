@@ -92,7 +92,15 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
  @override void dispose(){_generation++;_scroll.dispose();super.dispose();}
  Future<_StudioContinuousEntry> _read(int index)async{
    try{return _StudioContinuousEntry(page:await owner.readDisplayPage(_key(index)));}
-   catch(ex){return _StudioContinuousEntry(error:'$ex');}
+   catch(ex){
+     if(studioMissingBody('$ex')){
+       final key=_key(index);
+       if(!owner.pageIllustrations.containsKey(key)){try{await owner.readImageEvidence(key);}catch(_){}}
+       final images=owner.pageIllustrations.get(key);
+       if(studioHasPageImages(images))return const _StudioContinuousEntry(page:(text:'',footOnly:true));
+     }
+     return _StudioContinuousEntry(error:'$ex');
+   }
  }
  Future<void> _append()async{
    if(!mounted||_loading)return;
@@ -112,6 +120,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    if(_retrying.contains(index))return;
    final generation=_generation;
    setState(()=>_retrying.add(index));
+   final key=_key(index);owner.pageCache.remove(key);owner.footOnlyCache.remove(key);owner.footCache.remove(key);owner.pageIllustrations.remove(key);
    final entry=await _read(index);
    if(!_valid(generation))return;
    setState((){_entries[index]=entry;_retrying.remove(index);});
@@ -226,18 +235,23 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    final ref=owner.citation(widget.book,row);
    final colors=owner.documentColors;
    final style=TextStyle(fontSize:_size,height:owner.spacing,color:colors.ink,fontFamily:owner.readerFont,fontFamilyFallback:studioArabicFallbacks,fontWeight:owner.readerAppearance.theme=='heritageReader'?FontWeight.w600:FontWeight.normal);
-   final cached=owner.pageCache[_key(index)];
+   final key=_key(index),cached=owner.pageCache[_key(index)];
+   final images=owner.pageIllustrations.get(key)??(body:cached?.images??const <StudioImageRef>[],foot:const <StudioImageRef>[]);
+   final caption=studioHasImageCaption(page?.text??'');
+   String resolved=key;try{resolved=owner.studioAliases.resolve(key);}catch(_){}
+   final sourceBook=int.tryParse(resolved.split('-').first)??_book;
+   final imagePanel=studioHasPageImages(images)||caption?StudioContinuousImages(illustrations:images,library:root,bookDirectory:File(owner.bookFile(sourceBook)).parent.path,caption:caption,onInspect:widget.embedded?()=>owner.inspectContinuousPosition(index):null):null;
    return _StudioContinuousCard(key:ValueKey('$_generation-$index'),index:index,row:row,reference:ref,page:page,error:entry.error,retrying:_retrying.contains(index),
      paper:colors.paper,line:colors.line,accent:colors.heading,muted:colors.muted,align:owner.readerAppearance.align,active:index==_active,margin:owner.readerAppearance.margin,
-     alias:owner.studioAliasNote(widget.book,row),
+     alias:owner.studioAliasNote(widget.book,row),imagePanel:imagePanel,
      textSpan:page==null?null:owner.formattedPageText(page.text,page.footOnly?null:cached,_term,style),
      onRetry:()=>_retry(index),onFoot:()=>_foot(index),
-     onSave:page==null||page.footOnly?null:(text)=>owner.saveCaptured(widget.book,row['id'] as int,text,ref,context),
+     onSave:page==null||page.footOnly||page.text.isEmpty?null:(text)=>owner.saveCaptured(widget.book,row['id'] as int,text,ref,context),
    );
  }
 }
 class _StudioContinuousCard extends StatefulWidget{
- const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.align,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave,required this.active,required this.margin});
+ const _StudioContinuousCard({super.key,required this.index,required this.row,required this.reference,required this.page,required this.error,required this.retrying,required this.paper,required this.line,required this.accent,required this.muted,required this.align,required this.alias,required this.textSpan,required this.onRetry,required this.onFoot,required this.onSave,required this.active,required this.margin,this.imagePanel});
  final int index;
  final Map<String,Object?> row;
  final String reference,error,alias;
@@ -247,6 +261,7 @@ class _StudioContinuousCard extends StatefulWidget{
  final Color paper,line,accent,muted;
  final TextAlign align;
  final TextSpan? textSpan;
+ final Widget? imagePanel;
  final VoidCallback onRetry,onFoot;
  final ValueChanged<String>? onSave;
  @override State<_StudioContinuousCard> createState()=>_StudioContinuousCardState();
@@ -264,7 +279,7 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
  @override Widget build(BuildContext context){
    final w=widget,page=w.page;
    return Container(decoration:BoxDecoration(color:w.paper,border:Border.all(color:w.active?w.accent:w.line),borderRadius:BorderRadius.circular(6)),padding:EdgeInsets.symmetric(horizontal:w.margin,vertical:14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     Row(children:[Expanded(child:Text(w.reference,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:w.muted,fontSize:11))),PopupMenuButton<String>(tooltip:'أدوات الصفحة',onSelected:(v){if(v=='copy'&&page!=null)_copy(page.text);if(v=='save'&&page!=null)w.onSave?.call(page.text);if(v=='foot')w.onFoot();},itemBuilder:(_)=>[PopupMenuItem(value:'copy',enabled:page!=null,child:const Text('نسخ الصفحة مع المصدر')),PopupMenuItem(value:'save',enabled:w.onSave!=null,child:const Text('حفظ فائدة')),const PopupMenuItem(value:'foot',child:Text('الحواشي'))],icon:Icon(Icons.more_horiz,size:20,color:w.muted))]),
+     Row(children:[Expanded(child:Text(w.reference,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:w.muted,fontSize:11))),PopupMenuButton<String>(tooltip:'أدوات الصفحة',onSelected:(v){if(v=='copy'&&page!=null&&page.text.isNotEmpty)_copy(page.text);if(v=='save'&&page!=null)w.onSave?.call(page.text);if(v=='foot')w.onFoot();},itemBuilder:(_)=>[PopupMenuItem(value:'copy',enabled:page!=null&&page.text.isNotEmpty,child:const Text('نسخ الصفحة مع المصدر')),PopupMenuItem(value:'save',enabled:w.onSave!=null,child:const Text('حفظ فائدة')),const PopupMenuItem(value:'foot',child:Text('الحواشي'))],icon:Icon(Icons.more_horiz,size:20,color:w.muted))]),
      if(w.alias.isNotEmpty)Text(w.alias,style:TextStyle(color:w.muted,fontSize:12)),
      Divider(color:w.line),
      if(page==null)...[
@@ -272,8 +287,8 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
        SelectableText(w.error,style:const TextStyle(fontSize:12)),
        Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:w.retrying?null:w.onRetry,icon:const Icon(Icons.refresh),label:Text(w.retrying?'جارٍ إعادة المحاولة':'إعادة المحاولة'))),
      ]else...[
-       if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:10),child:Text(studioFootLabel,style:TextStyle(color:Theme.of(context).colorScheme.error,fontWeight:FontWeight.w600))),
-       SelectableText.rich(w.textSpan!,textAlign:w.align,onSelectionChanged:(selection,_){
+       if(page.footOnly)Padding(padding:const EdgeInsets.only(bottom:8),child:Text(page.text.isEmpty?'لا يوجد متن نصي؛ توجد مراجع صور من الوثيقة الأصلية.':'نص من حقل foot — ليس متنًا موثقًا',style:TextStyle(color:w.muted,fontSize:12))),
+       if(page.text.isNotEmpty)SelectableText.rich(w.textSpan!,textAlign:w.align,onSelectionChanged:(selection,_){
          final text=page.text;
          final selected=selection.isValid&&!selection.isCollapsed&&selection.start>=0&&selection.end<=text.length?text.substring(selection.start,selection.end):'';
          if(selected!=_selection)setState(()=>_selection=selected);
@@ -283,6 +298,7 @@ class _StudioContinuousCardState extends State<_StudioContinuousCard>{
          if(w.onSave!=null)TextButton.icon(onPressed:()=>w.onSave!(_selection),icon:const Icon(Icons.bookmark_add_outlined,size:16),label:const Text('حفظ المحدد')),
        ]),
      ],
+     if(w.imagePanel!=null)w.imagePanel!,
      const SizedBox(height:8),Center(child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:w.active?w.accent:Colors.transparent,border:Border.all(color:w.active?w.accent:w.line),borderRadius:BorderRadius.circular(4)),child:Text(studioPrintedPageLabel(w.row),style:TextStyle(color:w.active?Colors.white:w.muted,fontSize:12,fontWeight:FontWeight.bold)))),
    ]));
  }
@@ -305,5 +321,30 @@ class _StudioReaderPositionSliderState extends State<StudioReaderPositionSlider>
  @override Widget build(BuildContext context){
    final max=(widget.total-1).clamp(1,10000000).toDouble(),value=(draft??widget.index.toDouble()).clamp(0.0,max).toDouble();
    return SizedBox(height:22,child:Slider(value:value,min:0,max:max,label:'الموضع ${value.round()+1}',onChanged:!widget.enabled?null:(v)=>setState(()=>draft=v),onChangeEnd:!widget.enabled?null:(v){setState(()=>draft=null);final index=v.round().clamp(0,widget.total-1).toInt();if(index!=widget.index)widget.onSeek(index);}));
+ }
+}
+
+bool studioHasPageImages(StudioPageIllustrations? images)=>images?.body.isNotEmpty==true||images?.foot.isNotEmpty==true;
+class StudioContinuousImages extends StatefulWidget{
+ const StudioContinuousImages({super.key,required this.illustrations,required this.library,required this.bookDirectory,required this.caption,this.onInspect});
+ final StudioPageIllustrations illustrations;
+ final String library,bookDirectory;
+ final bool caption;
+ final VoidCallback? onInspect;
+ @override State<StudioContinuousImages> createState()=>_StudioContinuousImagesState();
+}
+class _StudioContinuousImagesState extends State<StudioContinuousImages>{
+ bool expanded=false;
+ @override Widget build(BuildContext context){
+   final images=widget.illustrations,count=images.body.length+images.foot.length;
+   return Padding(padding:const EdgeInsets.only(top:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     if(count==0&&widget.caption)const Text('ورد عنوان صورة دون مرجع صورة صريح في المحتوى المسترجع.'),
+     if(count>0)Align(alignment:AlignmentDirectional.centerStart,child:OutlinedButton.icon(onPressed:()=>setState(()=>expanded=!expanded),icon:Icon(expanded?Icons.expand_less:Icons.image_outlined),label:Text(expanded?'إخفاء الصور':'عرض الصور الأصلية ($count)'))),
+     if(expanded)for(final field in [(name:'body',refs:images.body),(name:'foot',refs:images.foot)])if(field.refs.isNotEmpty)...[
+       Text('مراجع الصور من ${field.name}'),
+       for(var i=0;i<field.refs.length;i++)StudioInlineImage(key:ValueKey('${field.name}-$i'),image:field.refs[i],library:widget.library,bookDirectory:widget.bookDirectory),
+     ],
+     if(widget.onInspect!=null)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:widget.onInspect,icon:const Icon(Icons.manage_search),label:const Text('معاينة الموضع والصور في الصفحة المفردة'))),
+   ]));
  }
 }
