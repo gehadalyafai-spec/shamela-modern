@@ -124,7 +124,8 @@ extension DesktopNavigation on _LibraryScreenState {
      (label:'استيراد نسخة احتياطية',hint:'استعادة البيانات',icon:Icons.restore,run:restoreResearchBackup),
      (label:'تخصيص مساحة العمل',hint:'المظهر والألوان وإعدادات القراءة',icon:Icons.settings_outlined,run:showStudioSettings),
      (label:'تشخيص البرنامج',hint:'التقرير الفني',icon:Icons.info_outline,run:showDiagnostics),
-     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.4')),
+     (label:'قياس سلاسة الواجهة',hint:'إطارات البناء والرسم أثناء القراءة',icon:Icons.speed,run:showFrameDiagnostics),
+     (label:'تراخيص الخطوط والمكونات',hint:'OFL · Open source',icon:Icons.info_outline,run:()=>showLicensePage(context:studioContext,applicationName:'Shamela Studio',applicationVersion:'0.99.5')),
      (label:'مظهر القراءة',hint:'Ctrl+Alt+R',icon:Icons.tune,run:showReaderAppearance),
      (label:'إشارات الصفحات والملاحظات',hint:'Ctrl+Shift+M',icon:Icons.bookmark_outline,run:showPageMarks),
      (label:'مجموعات الكتب الشخصية',hint:'تنظيم الكتب والبحث في مجموعة محددة',icon:Icons.collections_bookmark_outlined,run:showPersonalCollections),
@@ -249,10 +250,23 @@ extension DesktopNavigation on _LibraryScreenState {
      ]));
    })));
  }
+ Future<void> showFrameDiagnostics()async{
+   await showDialog<void>(context:studioContext,builder:(dialog)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:const Text('قياس سلاسة الواجهة'),content:SizedBox(width:610,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Text('وضع التشغيل: $studioBuildMode',style:const TextStyle(fontWeight:FontWeight.bold)),
+     const SizedBox(height:8),SelectableText(readerFrameSamples.report),
+     const SizedBox(height:10),const Text('آخر 240 إطارًا وصلت أثناء وجود القارئ. P95 هو المئين 95 لمدة البناء أو الرسم، لا زمن فتح كتاب أو استجابة زر. حد 16.67 ms مرجع لشاشة 60 Hz؛ وضع Debug غير صالح للمقارنة النهائية. امسح العينة، أغلق النافذة، تصفح الكتاب ثم افتح القياس مجددًا.'),
+   ])),actions:[
+     TextButton(onPressed:()=>change(readerFrameSamples.clear),child:const Text('مسح العينات')),
+     TextButton(onPressed:()=>change((){}),child:const Text('تحديث')),
+     TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:'$studioBuildMode\n${readerFrameSamples.report}')),child:const Text('نسخ')),
+     FilledButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+   ])));
+ }
  Future<void> showDiagnostics()async{
    final report=[
-     'Shamela Studio 0.99.4',
+     'Shamela Studio 0.99.5',
      'نظام التشغيل: ${Platform.operatingSystemVersion}',
+     'وضع التشغيل: $studioBuildMode',readerFrameSamples.report,
      'مسار المكتبة: $root',
      'تهيئة المكتبة: ${ready?'ناجحة':'غير مكتملة'}',
      for(final entry in startupTimings.entries)'زمن بدء التشغيل — ${entry.key}: ${entry.value} ms',

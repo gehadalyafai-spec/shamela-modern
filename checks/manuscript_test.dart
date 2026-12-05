@@ -28,6 +28,32 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('Word package verifier checks central directory and content CRCs',(){
+    final bytes=manuscriptDocx({'name':'بحث'},[{'kind':'quote','text':'نص','citation':'كتاب'}],footnotes:true);
+    expect(studioVerifyStoredDocx(bytes,footnotes:true),contains('word/footnotes.xml'));
+    final broken=Uint8List.fromList(bytes);broken[80]^=1;
+    expect(()=>studioVerifyStoredDocx(broken),throwsFormatException);
+    expect(()=>studioVerifyStoredDocx(Uint8List.sublistView(bytes,0,bytes.length-1)),throwsFormatException);
+    expect(()=>studioVerifyStoredDocx(manuscriptDocx({'name':'بحث'},[]),footnotes:true),throwsFormatException);
+  });
+  test('frame timing sample bounds and nearest rank percentiles',(){
+    final frames=StudioFrameSamples(capacity:3);
+    frames.add(100,100);frames.add(1000,2000);frames.add(18000,1000);frames.add(3000,20000);
+    expect(frames.length,3);expect(frames.slow60,2);
+    expect(frames.percentile(false,.95),18000);expect(frames.percentile(true,.5),2000);
+    frames.clear();expect(frames.percentile(false,.95),isNull);
+  });
+  test('verified export refuses to overwrite a pre-existing file',()async{
+    final dir=await Directory.systemTemp.createTemp('studio-export');
+    try{
+      final file=File('${dir.path}${Platform.pathSeparator}research.docx');
+      final bytes=manuscriptDocx({'name':'بحث'},[]);
+      expect(await studioWriteVerifiedExport(file,bytes,'docx'),bytes.length);
+      await expectLater(studioWriteVerifiedExport(file,bytes,'docx'),throwsA(isA<FileSystemException>()));
+      expect(await file.readAsBytes(),bytes);
+    }finally{await dir.delete(recursive:true);}
+  });
+
   test('scientific dataset storage persists independent kinds and supports deletion',(){
     final db=sql.sqlite3.openInMemory();
     try{

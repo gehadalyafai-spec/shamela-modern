@@ -4,6 +4,7 @@ cd /d "%~dp0"
 where flutter >nul 2>&1 || (echo Flutter was not found in PATH. Open VS Code terminal and run flutter doctor. & pause & exit /b 1)
 if not "%~1"=="" set "SHAMELA_ROOT=%~1"
 rem Check the target before copying files or running Flutter. Never kill a running reader.
+if "%SHAMELA_OPTIMIZED%"=="1" goto optimized_preflight
 if "%SHAMELA_RELEASE%"=="1" (
   powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Check-BuildLock.ps1" -Root "%~dp0." -Configuration Release
   if errorlevel 1 goto locked
@@ -11,6 +12,11 @@ if "%SHAMELA_RELEASE%"=="1" (
   powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Check-BuildLock.ps1" -Root "%~dp0." -Configuration Debug
   if errorlevel 1 goto locked
 )
+goto preflight_done
+:optimized_preflight
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Check-BuildLock.ps1" -Root "%~dp0." -Configuration Release
+if errorlevel 1 goto locked
+:preflight_done
 if defined SHAMELA_ROOT if not exist "%SHAMELA_ROOT%\database\master.db" echo Shamela database not found. Select a folder in the app.
 if not exist "desktop\windows\CMakeLists.txt" (
   call flutter create --platforms=windows --project-name shamela_modern desktop
@@ -112,7 +118,11 @@ call flutter pub get
 if errorlevel 1 goto failed
 if "%SHAMELA_RELEASE%"=="1" goto release
 if "%SHAMELA_CHECK_ONLY%"=="1" goto checks
-call flutter run -d windows
+if "%SHAMELA_OPTIMIZED%"=="1" (
+  call flutter run -d windows --release
+) else (
+  call flutter run -d windows
+)
 if errorlevel 1 goto failed
 exit /b 0
 :checks
@@ -134,7 +144,7 @@ if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" set "SHAMELA_BUILD_DIR=bui
 if not exist "%SHAMELA_BUILD_DIR%\shamela_modern.exe" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\flutter_windows.dll" goto failed
 if not exist "%SHAMELA_BUILD_DIR%\data\flutter_assets" goto failed
-set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.99.4-%RANDOM%-%RANDOM%"
+set "SHAMELA_DIST=%~dp0dist\Shamela-Studio-0.99.5-%RANDOM%-%RANDOM%"
 if exist "%SHAMELA_DIST%" goto failed
 mkdir "%SHAMELA_DIST%"
 if errorlevel 1 goto failed
@@ -150,7 +160,7 @@ copy /Y "%~dp0Release-Integrity.ps1" "%SHAMELA_DIST%\Release-Integrity.ps1" >nul
 if errorlevel 1 goto failed
 copy /Y "%~dp0Verify-Release.cmd" "%SHAMELA_DIST%\Verify-Release.cmd" >nul
 if errorlevel 1 goto failed
-> "%SHAMELA_DIST%\release-version.txt" echo 0.99.4
+> "%SHAMELA_DIST%\release-version.txt" echo 0.99.5
 if errorlevel 1 goto failed
 powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0Release-Integrity.ps1" -Mode Create -Root "%SHAMELA_DIST%"
 if errorlevel 1 goto failed

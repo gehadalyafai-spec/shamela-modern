@@ -1,5 +1,27 @@
 part of 'main.dart';
 
+class StudioFrameSamples{
+ StudioFrameSamples({this.capacity=240}):assert(capacity>0);
+ final int capacity;
+ final _frames=<({int build,int raster})>[];
+ int get length=>_frames.length;
+ void add(int build,int raster){
+   if(build<0||raster<0)return;
+   _frames.add((build:build,raster:raster));if(_frames.length>capacity)_frames.removeAt(0);
+ }
+ void clear()=>_frames.clear();
+ int get slow60=>_frames.where((f)=>f.build>16667||f.raster>16667).length;
+ int? percentile(bool raster,double percentile){
+   if(_frames.isEmpty)return null;
+   final values=_frames.map((f)=>raster?f.raster:f.build).toList()..sort();
+   return values[((values.length*percentile.clamp(0.0,1.0)).ceil()-1).clamp(0,values.length-1).toInt()];
+ }
+ String get report{
+   String ms(int? value)=>value==null?'غير مقاس':'${(value/1000).toStringAsFixed(2)} ms';
+   return 'عينات إطارات القارئ: $length · تجاوز 16.67 ms في البناء أو الرسم: $slow60\nP95 بناء: ${ms(percentile(false,.95))} · P95 رسم: ${ms(percentile(true,.95))}';
+ }
+}
+String get studioBuildMode=>kDebugMode?'Debug':kProfileMode?'Profile':'Release';
 const studioCursorPageSize=100;
 typedef StudioCursorPage=({int total,String version,String next,List<Map<String,String>> rows});
 StudioCursorPage studioDecodeCursorPage(String output,{required String field,required int offset,required String expectedVersion,Set<int>? books}){

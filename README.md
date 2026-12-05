@@ -344,3 +344,7 @@ The launcher now checks the expected runtime files before starting. Installer ch
 
 ## Final candidate work — durable scientific references and search overhead
 - Store the four explicitly imported, validated TSV datasets in the separate local personal SQLite profile, one per kind, maximum 4 MiB each, with explicit removal. Replace only after successful parsing; revalidate on reopening and recompute verse matches against the current index. Full SQLite snapshots include the table; JSON research exchange does not. No bundled scholarly assertions or automatic grading. Search cursor helper bytes are reused per session bridge; Lucene processes still per query. Title-to-page mapping is performed on explicit preview rather than every result-row build.
+
+## 0.99.5 — research export and final performance evidence
+- Run-Optimized.cmd starts the optimized Windows release configuration, retaining build lock guard. Debug remains the default Run-Desktop.cmd mode. New reader frame sample (bounded 240, build/raster p95 and reference threshold 16.67ms), diagnostics report build mode; no performance claim without user data.
+- Export validates the exact internally generated uncompressed DOCX ZIP (directory, entry lengths, CRCs, mandatory parts, optional footnotes), PDF envelope or UTF-8 before exclusive write; checks final size and cleans partial new files. This does not validate layout in Microsoft Word or browser PDF. Added tests for dataset persistence, export corruption/no-overwrite and frame sample. 165 authored tests pending Windows execution.

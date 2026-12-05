@@ -136,6 +136,57 @@ String manuscriptFootnotes(List<Map<String,dynamic>> blocks){
  return '$out</w:footnotes>';
 }
 
+/// Verify the specific uncompressed ZIP layout emitted by zipStored:
+/// local records, central directory, sizes, CRCs and the required DOCX parts.
+Set<String> studioVerifyStoredDocx(Uint8List bytes,{bool footnotes=false}){
+ final v=ByteData.sublistView(bytes);
+ Never invalid()=>throw const FormatException('حزمة Word غير مكتملة أو تالفة');
+ int u16(int p){if(p<0||p+2>bytes.length)invalid();return v.getUint16(p,Endian.little);}
+ int u32(int p){if(p<0||p+4>bytes.length)invalid();return v.getUint32(p,Endian.little);}
+ String name(int p,int n){if(n<=0||p<0||p+n>bytes.length)invalid();return utf8.decode(bytes.sublist(p,p+n));}
+ if(bytes.length<22)invalid();
+ final e=bytes.length-22;
+ if(u32(e)!=0x06054b50||u16(e+4)!=0||u16(e+6)!=0||u16(e+20)!=0)invalid();
+ final count=u16(e+10),centralSize=u32(e+12),centralStart=u32(e+16);
+ if(count==0||count>40||u16(e+8)!=count||centralStart+centralSize!=e)invalid();
+ final local=<String,({int offset,int crc,int size})>{};
+ int p=0;
+ while(p<centralStart){
+   if(p+30>centralStart||u32(p)!=0x04034b50||u16(p+6)!=0x800||u16(p+8)!=0||u16(p+28)!=0)invalid();
+   final crc=u32(p+14),size=u32(p+18),n=u16(p+26),start=p+30+n;
+   if(u32(p+22)!=size||start+size>centralStart)invalid();
+   final entry=name(p+30,n);
+   if(local.containsKey(entry)||zipCrc(Uint8List.sublistView(bytes,start,start+size))!=crc)invalid();
+   local[entry]=(offset:p,crc:crc,size:size);p=start+size;
+ }
+ if(p!=centralStart||local.length!=count)invalid();
+ final checked=<String>{};
+ for(var i=0;i<count;i++){
+   if(p+46>e||u32(p)!=0x02014b50||u16(p+8)!=0x800||u16(p+10)!=0||u16(p+30)!=0||u16(p+32)!=0||u16(p+34)!=0)invalid();
+   final n=u16(p+28);if(p+46+n>e)invalid();
+   final entry=name(p+46,n),info=local[entry];
+   if(info==null||!checked.add(entry)||info.offset!=u32(p+42)||info.crc!=u32(p+16)||info.size!=u32(p+20)||info.size!=u32(p+24))invalid();
+   p+=46+n;
+ }
+ if(p!=e||!checked.containsAll({'[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/_rels/document.xml.rels'})||(footnotes&&!checked.contains('word/footnotes.xml')))invalid();
+ return checked;
+}
+Future<int> studioWriteVerifiedExport(File dest,List<int> data,String type,{bool footnotes=false})async{
+ if(data.isEmpty)throw const FormatException('ملف تصدير فارغ');
+ final bytes=data is Uint8List?data:Uint8List.fromList(data);
+ if(type=='docx'){await Isolate.run(()=>studioVerifyStoredDocx(bytes,footnotes:footnotes));}
+ else if(type=='pdf'){if(!studioPdfEnvelope(bytes))throw const FormatException('ملف PDF غير مكتمل');}
+ else if(type=='html'||type=='txt'){utf8.decode(bytes);}
+ else{throw const FormatException('نوع تصدير غير مدعوم');}
+ // Exclusive create: never delete a pre-existing user file on failure.
+ await dest.create(exclusive:true);
+ try{
+   await dest.writeAsBytes(bytes,flush:true);
+   final size=await dest.length();
+   if(size!=bytes.length)throw StateError('حجم الملف المحفوظ غير مطابق');
+   return size;
+ }catch(_){try{await dest.delete();}catch(_){}rethrow;}
+}
 Uint8List manuscriptDocx(Map<String,dynamic> project,List<Map<String,dynamic>> blocks,{bool includeOutline=false,bool numberHeadings=false,bool footnotes=false,String coverDetails='',bool includeCover=false}){
   var footnoteId=0;
   final refs=manuscriptReferences(blocks);
@@ -379,7 +430,7 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
       if(type!='txt')CheckboxListTile(value:cover,onChanged:busy?null:(v)=>change(()=>cover=v==true),title:const Text('صفحة غلاف مستقلة')),
       if(cover&&type!='txt')TextFormField(initialValue:coverDetails,enabled:!busy,maxLength:1000,maxLines:3,decoration:const InputDecoration(labelText:'اسم الباحث، الجهة، التاريخ (اختياري)'),onChanged:(v)=>coverDetails=v),
       if(type=='docx')CheckboxListTile(value:footnotes,onChanged:busy?null:(v)=>change(()=>footnotes=v==true),title:const Text('حواشٍ سفلية مرقمة في Word')),
-      const Text('يتضمن الملف المسودة الحالية وترتيب الفصول والاقتباسات ومراجعها. لن يُستبدل ملف موجود.'),
+      const Text('يتضمن الملف المسودة الحالية وترتيب الفصول والاقتباسات ومراجعها. لن يُستبدل ملف موجود. يفحص البرنامج بنية الحزمة والحجم قبل إعلان نجاح الحفظ؛ لا يغني ذلك عن معاينة التنسيق في Word أو PDF.'),
       if(error.isNotEmpty)SelectableText(error),
     ]),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(d),child:const Text('إغلاق')),FilledButton(onPressed:busy?null:()async{
       change((){busy=true;error='';});
@@ -390,8 +441,8 @@ class _ManuscriptEditorState extends State<_ManuscriptEditor>{
         if(!dest.path.toLowerCase().endsWith('.$type'))throw const FormatException('امتداد الملف غير مطابق');
         if(await dest.exists())throw StateError('الملف موجود، اختر اسمًا جديدًا');
         final data=type=='pdf'?await studioRenderManuscriptPdf(manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,coverDetails:cover?coverDetails:'',includeCover:cover)):type=='docx'?manuscriptDocx(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,footnotes:footnotes,coverDetails:cover?coverDetails:'',includeCover:cover):utf8.encode('\uFEFF${type=='html'?manuscriptHtml(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered,coverDetails:cover?coverDetails:'',includeCover:cover):manuscriptPlain(widget.project,blocks,includeOutline:includeOutline,numberHeadings:numbered)}');
-        await dest.create(exclusive:true);await dest.writeAsBytes(data,flush:true);
-        if(ctx.mounted)Navigator.pop(d);notify('تم تصدير البحث: ${dest.path}');
+        final bytes=await studioWriteVerifiedExport(dest,data,type,footnotes:footnotes);
+        if(ctx.mounted)Navigator.pop(d);if(mounted)notify('تم تصدير البحث وفحص بنية الملف ($bytes بايت): ${dest.path}');
       }catch(e){if(ctx.mounted)change(()=>error=str(e));}
       finally{if(ctx.mounted)change(()=>busy=false);}
     },child:const Text('اختيار مكان الحفظ'))]))));

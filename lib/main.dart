@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'dart:ui' show FrameTiming;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks;
+import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks,kDebugMode,kProfileMode;
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfx;
 import 'package:file_selector/file_selector.dart' as fs;
@@ -84,6 +86,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  _StudioContinuousReaderState? embeddedReader;
  int readerWindowSeeks=0;
  int? lastMetadataMs,lastProfileWriteMs;
+ final readerFrameSamples=StudioFrameSamples();
+ void recordReaderFrames(List<FrameTiming> timings){if(!mounted||!ready||home||studioBrowsing||selected==null)return;for(final timing in timings){readerFrameSamples.add(timing.buildDuration.inMicroseconds,timing.rasterDuration.inMicroseconds);}}
  Object? _studioThemeSignature;
  ThemeData? _studioCachedTheme;
  bool get contextualReaderRail=>!home&&!studioBrowsing&&selected!=null&&readerOutlineRail;
@@ -248,7 +252,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
    return '${b['book_name']} — ${b['author_name']}، الجزء ${page?['part']??'غير محدد'}، الصفحة ${page?['page']??'غير محددة'}${alias.isEmpty?'':' [$alias]'}';
  }
 
- @override void initState(){super.initState(); init();}
+ @override void initState(){super.initState();SchedulerBinding.instance.addTimingsCallback(recordReaderFrames);init();}
  Future<void> init() async {
   if(initializing||ready)return;
   final timer=Stopwatch()..start();
@@ -389,7 +393,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;currentIllustrations=pageIllustrations.get(id);if(alternate.trim().isNotEmpty||hasCurrentImages){positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;}});scheduleReadingPersist();if(!readerContinuous)unawaited(prefetchReaderNeighbors(t,index));}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();pageIllustrations.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){SchedulerBinding.instance.removeTimingsCallback(recordReaderFrames);if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();pageIllustrations.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;
