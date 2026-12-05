@@ -936,7 +936,7 @@ extension StudioDesign on _LibraryScreenState{
        OutlinedButton.icon(onPressed:inspectReaderPage,icon:const Icon(Icons.manage_search,size:17),label:const Text('فحص الموضع')),
        OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined,size:17),label:const Text('النسخة المصورة')),
      ]),
-     ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12)),TextButton.icon(onPressed:()=>loadPage(pos),icon:const Icon(Icons.refresh),label:const Text('إعادة فحص الموضع'))]),
+     ExpansionTile(title:const Text('التفاصيل الفنية'),children:[SelectableText(error,style:TextStyle(color:muted,fontSize:12)),TextButton.icon(onPressed:retryIllustratedPage,icon:const Icon(Icons.refresh),label:const Text('إعادة فحص الموضع'))]),
    ])))));
  }
  Widget studioReaderTools(){
@@ -1141,6 +1141,43 @@ class _StudioFootnotesState extends State<_StudioFootnotes>{
 }
 
 extension StudioIllustratedReader on _LibraryScreenState{
+ Future<void> retryIllustratedPage()async{
+   final id=currentPageId,book=bookId;if(id==null||book==null||loading)return;
+   final key='$book-$id';pageCache.remove(key);footOnlyCache.remove(key);footCache.remove(key);pageIllustrations.remove(key);
+   await loadPage(pos);
+ }
+ Future<void> showImageEvidence(Map<String,Object?> book)async{
+   final id=currentPageId;if(id==null)return;
+   final bookNumber=book['book_id'] as int,key='$bookNumber-$id';
+   final future=()async{
+     final out=StringBuffer('Shamela Studio — تشخيص مراجع الصور\nالموضع المطلوب: $key\n');
+     try{
+       final raw=await readImageEvidence(key);
+       out.writeln('معرف الوثيقة: ${raw.source}');
+       out.writeln(studioImageEvidenceField('body',raw.body));
+       out.writeln(studioImageEvidenceField('foot',raw.foot));
+     }catch(e){out.writeln('تعذر قراءة الحقول: $e');}
+     try{
+       final db=sqlite3.open(bookFile(bookNumber),mode:OpenMode.readOnly);
+       try{
+         final cols=db.select('PRAGMA table_info(page)').map((r)=>str(r['name'])).toList();
+         out.writeln('أعمدة جدول page: ${cols.join(', ')}');
+         if(cols.contains('services')){
+           final rows=db.select('SELECT services FROM page WHERE id=?',[id]);
+           if(rows.length==1){final value=rows.single['services'];
+             out.writeln('services: ${value is List<int>?'BLOB (${value.length} bytes)':studioBoundedEvidence(str(value),2000)}');
+           }
+         }
+       }finally{db.dispose();}
+     }catch(e){out.writeln('تعذر قراءة بيانات الموضع: $e');}
+     if(mounted&&currentPageId==id&&bookId==bookNumber)refreshState(()=>currentIllustrations=pageIllustrations.get(key));
+     return out.toString();
+   }();
+   await showDialog<void>(context:studioContext,builder:(dialog)=>FutureBuilder<String>(future:future,builder:(ctx,snap)=>AlertDialog(title:const Text('تشخيص مراجع الصور الأصلية'),content:SizedBox(width:780,height:490,child:snap.hasData?SingleChildScrollView(child:SelectableText(snap.data!,textDirection:TextDirection.ltr)):snap.hasError?SelectableText(str(snap.error)):const Center(child:CircularProgressIndicator())),actions:[
+     TextButton(onPressed:snap.hasData?()=>Clipboard.setData(ClipboardData(text:snap.data!)):null,child:const Text('نسخ التقرير')),
+     TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('إغلاق')),
+   ])));
+ }
  bool get hasCurrentImages=>currentIllustrations?.body.isNotEmpty==true||currentIllustrations?.foot.isNotEmpty==true;
  Widget studioPageImageSection(Map<String,Object?> book){
    final images=currentIllustrations;
@@ -1155,6 +1192,7 @@ extension StudioIllustratedReader on _LibraryScreenState{
        Text('ورد عنوان لصورة في النص، ولم نجد مرجع صورة في الترميز المسترجع.',textAlign:TextAlign.center,style:TextStyle(color:ink,fontSize:15,height:1.6)),
        const SizedBox(height:8),OutlinedButton.icon(onPressed:()=>showScannedBook(book),icon:const Icon(Icons.picture_as_pdf_outlined),label:const Text('فتح النسخة المصورة المطابقة')),
      ])),
+     Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:()=>showImageEvidence(book),icon:const Icon(Icons.manage_search),label:const Text('تشخيص مراجع الصور'))),
      if(images!=null)for(final field in [(name:'body',refs:images.body),(name:'foot',refs:images.foot)])if(field.refs.isNotEmpty)...[
        Text('مراجع الصور من الحقل ${field.name} · ${field.refs.length}',style:TextStyle(color:muted,fontSize:13)),
        for(var i=0;i<field.refs.length;i++)StudioInlineImage(key:ValueKey('$source-${field.name}-$i'),image:field.refs[i],library:root,bookDirectory:folder),

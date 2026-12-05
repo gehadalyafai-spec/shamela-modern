@@ -1,8 +1,8 @@
 # Shamela Studio 0.99.1 — release-candidate polish
 
-Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 150 authored tests; Windows analyzer and complete test suite still pending.
+Baseline: user reported all 0.90.0 automated checks passed (141 authored tests). User reported 8/8 local engine acceptance on 0.99.0 (2026-12-05, الحمد لله). This candidate contains 154 authored tests; Windows analyzer and complete test suite still pending.
 
-- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 150 tests.
+- [ ] git pull --ff-only; Check-Desktop.cmd; analyzer clean and all 154 tests.
 - [x] 0.99.0 baseline: 8/8 actual engine checks succeeded with the reported query and sample.
 - [ ] 0.99.1 dashboard and cached search: first page, next page, return to cached first, refresh from index, repeat after TTL. Ctrl+K > فحص تكامل محرك المكتبة; run a common phrase; copy report; investigate failures and repeat inconclusive tests with a suitable term. Actual bridge bytes, body cursor, next/previous, scope, sample read, title mapping, slop.
 - [ ] Wide/narrow RTL, navigation groups, scientific launchpad, fonts, light/dark and reading focus. Measure real reader performance. Rapid page navigation, normal exit/reopen, explicit saves.
@@ -13,4 +13,4 @@ Baseline: user reported all 0.90.0 automated checks passed (141 authored tests).
 - [ ] Build-Release.cmd; Verify-Release.cmd; copy package, change a test copy file, verify rejection; restore by rebuilding; install verified package and verify destination. Test portable on other Windows computers. No books or user profile bundled.
 - [ ] Final visual QA, performance benchmarks, tested Windows package, licensing/distribution review, independent trustworthy signing/update mechanism before public 1.0 release. Global linked alias pagination and curated scientific datasets remain future work. Local hashes are not signatures.
 
-- [ ] 0.99.2: 153 authored tests. Check gallery and sidebar at various sizes; book 297 printed pages 3, 7, 8; distinguish caption-only from explicit local image reference; no redundant retry and correct provenance. Validate actual image storage before claiming complete support.
+- [ ] 0.99.2: 154 authored tests. Check gallery and sidebar at various sizes; book 297 printed pages 3, 7, 8; distinguish caption-only from explicit local image reference; no redundant retry and correct provenance. Validate actual image storage before claiming complete support.

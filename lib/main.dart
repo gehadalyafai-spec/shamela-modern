@@ -143,7 +143,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final pendingPages=StudioReadQueue<String,String>();
  StudioLiveReader? liveReader;
  final footOnlyCache=StudioMemoryCache<String,String>(60,maxWeight:studioFootBudget,weigh:studioTextWeight);
- final pageIllustrations=StudioMemoryCache<String,StudioPageIllustrations>(12,maxWeight:52*1024*1024,weigh:studioIllustrationWeight);
+ final pageIllustrations=StudioMemoryCache<String,StudioPageIllustrations>(60,maxWeight:52*1024*1024,weigh:studioIllustrationWeight);
  StudioPageIllustrations? currentIllustrations;
  final footCache=StudioMemoryCache<String,String>(100,maxWeight:studioFootBudget,weigh:studioTextWeight);
  final pendingFoot=StudioPending<String,String>();
@@ -370,6 +370,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       try{
         alternate=await readStoredFoot(id);
       }catch(ex){alternateError='$ex';}
+    }
+    if(studioMissingBody(failure)&&!pageIllustrations.containsKey(id)&&mounted&&t==ticket){
+      try{await readImageEvidence(id);}catch(_){}
     }
     if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;currentIllustrations=pageIllustrations.get(id);if(alternate.trim().isNotEmpty||hasCurrentImages){positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;}});scheduleReadingPersist();unawaited(prefetchReaderNeighbors(t,index));}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}

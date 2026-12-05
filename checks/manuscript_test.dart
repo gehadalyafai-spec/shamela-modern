@@ -28,6 +28,12 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('image evidence retains raw markup and distinguishes caption-only content',(){
+    expect(studioImageEvidenceField('foot','<p>صورة اللوحة الأولى من المخطوط</p>'),contains('0 مرجع صورة'));
+    expect(studioImageEvidenceField('body','<img src="images/a.png">'),contains('src: images/a.png'));
+    expect(studioBoundedEvidence('abcdef',3),'abc…');
+  });
+
   test('page parsing retains exact image references without adding them to citable text',(){
     final page=parseReaderPage('<p>النص</p><img src="images/a.png" alt="صورة المخطوط"><p>بعد</p>');
     expect(page.text,'النص\nبعد');expect(page.images.single.source,'images/a.png');

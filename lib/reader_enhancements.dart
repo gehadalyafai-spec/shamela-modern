@@ -115,6 +115,13 @@ class _StudioInlineImageState extends State<StudioInlineImage>{
  });
 }
 bool studioHasImageCaption(String text)=>RegExp(r'(^|\n)\s*(صور من النسخ الخطيه|صور من النسخ الخطية|صوره عنوان المخطوط|صورة عنوان المخطوط|صورة اللوحه|صورة اللوحة|صورة الورقة|صورة الصفحة|صورة من المخطوط)').hasMatch(norm(text));
+String studioBoundedEvidence(String value,int limit)=>value.length<=limit?value:'${value.substring(0,limit)}…';
+String studioImageEvidenceField(String name,String raw){
+ final page=parseReaderPage(raw);
+ return ['$name: ${raw.length} حرفًا خامًا، ${page.text.length} حرفًا نصيًا، ${page.images.length} مرجع صورة محفوظ',
+   for(final ref in page.images) 'src: ${studioImageDataSource(ref.source)?'صورة مضمّنة (${ref.source.length} حرفًا)':studioBoundedEvidence(ref.source,500)}',
+   'بداية الترميز الخام: ${studioBoundedEvidence(raw,2500)}'].join('\n');
+}
 int studioIllustrationWeight(StudioPageIllustrations value)=>[...value.body,...value.foot].fold<int>(256,(n,i)=>n+studioTextWeight(i.source)+studioTextWeight(i.alt));
 
 ReaderPage parseReaderPage(String source){

@@ -51,7 +51,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       if(stored!=null){
         final parsed=parseReaderPage(stored.body),footPage=parseReaderPage(stored.foot);
         final foot=footPage.text;
-        if(mounted&&(parsed.images.isNotEmpty||footPage.images.isNotEmpty))pageIllustrations.put(key,(body:parsed.images,foot:footPage.images));
+        if(mounted)pageIllustrations.put(key,(body:parsed.images,foot:footPage.images));
         if(mounted)footCache.put(key,foot);
         if(parsed.text.trim().isEmpty){
           if(mounted)footOnlyCache.put(key,foot);
@@ -95,7 +95,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       final source=studioAliases.resolve(key);
       final worker=liveReader;
       if(worker!=null){
-        try{final stored=await worker.read(source);liveReads++;final f=parseReaderPage(stored.foot),b=parseReaderPage(stored.body);if(mounted){footCache.put(key,f.text);if(f.images.isNotEmpty||b.images.isNotEmpty)pageIllustrations.put(key,(body:b.images,foot:f.images));}return f.text;}
+        try{final stored=await worker.read(source);liveReads++;final f=parseReaderPage(stored.foot),b=parseReaderPage(stored.body);if(mounted){footCache.put(key,f.text);pageIllustrations.put(key,(body:b.images,foot:f.images));}return f.text;}
         on StudioExactPageCountException{rethrow;}
         catch(ex){worker.close();if(identical(liveReader,worker)){liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';}}
       }
@@ -104,6 +104,21 @@ extension ResearchWorkspace on _LibraryScreenState {
       if(mounted){footCache.put(key,foot);final row=(result['rows'] as List).single as Map;final b=parseReaderPage(str(row['body'])),f=parseReaderPage(str(row['foot']));if(b.images.isNotEmpty||f.images.isNotEmpty)pageIllustrations.put(key,(body:b.images,foot:f.images));}
       return foot;
     });
+  }
+  Future<({String source,String body,String foot})> readImageEvidence(String key)async{
+    final source=studioAliases.resolve(key),worker=liveReader;
+    String body,foot;
+    if(worker!=null){
+      final data=await worker.read(source);body=data.body;foot=data.foot;
+    }else{
+      final result=await research('page','page',source,'',1);
+      final rows=result['rows'];
+      if(result['count']!=1||rows is! List||rows.length!=1||rows.single is! Map||rows.single['id']!=source)throw const FormatException('تعذر التحقق من وثيقة الصورة');
+      final row=rows.single as Map;body=str(row['body']);foot=str(row['foot']);
+    }
+    final b=parseReaderPage(body),f=parseReaderPage(foot);
+    if(mounted)pageIllustrations.put(key,(body:b.images,foot:f.images));
+    return (source:source,body:body,foot:foot);
   }
   Future<StudioDisplayPage> readDisplayPage(String key)async{
     try{return (text:await readPageText(key),footOnly:false);}
