@@ -322,7 +322,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final t=++ticket;
   final requested=targetPage??studioTabTargets[id];
   showLibrary=false;
-  setState((){readerRequestedPage=requested;if(requested!=null)studioTabTargets[id]=requested;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';currentIllustrations=null;loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
+  setState((){if(bookId!=id)readerInspectorTab='toc';readerRequestedPage=requested;if(requested!=null)studioTabTargets[id]=requested;closedStudioTabs.removeWhere((entry)=>entry.book==id);selectedQuote='';studioBrowsing=false;selected=b;pages=[];tocRows=[];pos=0;body='';error='';alternatePageText='';alternatePageError='';currentIllustrations=null;loading=true;home=false;highlight=searchTerm??'';recent.remove(id);recent.insert(0,id);if(recent.length>12)recent.removeLast();if(!tabs.contains(id))tabs.add(id);});persist();
   try{
     final file=bookFile(id),exists=await File(file).exists();
     if(!mounted||t!=ticket)return;

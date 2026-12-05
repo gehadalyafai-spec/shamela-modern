@@ -194,7 +194,7 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    if(ctx!=null)unawaited(Scrollable.ensureVisible(ctx,duration:const Duration(milliseconds:160),alignment:0.05));
  }
  @override Widget build(BuildContext context){
-   if(widget.embedded){_size=owner.size;_wide=owner.readerFillWidth;_term=owner.highlight;}
+   if(widget.embedded){_size=owner.size;_wide=owner.readerFillWidth;_term=owner.highlight;_scheduleTrack();}
    final row=widget.rows[_active];
    final matches=[for(final entry in _entries.entries)if(entry.value.page!=null&&studioArabicHighlightRanges(entry.value.page!.text,_term).isNotEmpty)entry.key];
    final next=_window.next,previous=_window.previous;
@@ -238,9 +238,9 @@ class _StudioContinuousReaderState extends State<_StudioContinuousReader>{
    final key=_key(index),cached=owner.pageCache[_key(index)];
    final images=owner.pageIllustrations.get(key)??(body:cached?.images??const <StudioImageRef>[],foot:const <StudioImageRef>[]);
    final caption=studioHasImageCaption(page?.text??'');
-   String resolved=key;try{resolved=owner.studioAliases.resolve(key);}catch(_){}
+   String resolved=key;if(studioHasPageImages(images)){try{resolved=owner.studioAliases.resolve(key);}catch(_){}}
    final sourceBook=int.tryParse(resolved.split('-').first)??_book;
-   final imagePanel=studioHasPageImages(images)||caption?StudioContinuousImages(illustrations:images,library:root,bookDirectory:File(owner.bookFile(sourceBook)).parent.path,caption:caption,onInspect:widget.embedded?()=>owner.inspectContinuousPosition(index):null):null;
+   final imagePanel=studioHasPageImages(images)||caption||page?.text.isEmpty==true?StudioContinuousImages(illustrations:images,library:root,bookDirectory:File(owner.bookFile(sourceBook)).parent.path,caption:caption||page?.text.isEmpty==true,onInspect:widget.embedded?()=>owner.inspectContinuousPosition(index):null):null;
    return _StudioContinuousCard(key:ValueKey('$_generation-$index'),index:index,row:row,reference:ref,page:page,error:entry.error,retrying:_retrying.contains(index),
      paper:colors.paper,line:colors.line,accent:colors.heading,muted:colors.muted,align:owner.readerAppearance.align,active:index==_active,margin:owner.readerAppearance.margin,
      alias:owner.studioAliasNote(widget.book,row),imagePanel:imagePanel,
@@ -338,7 +338,7 @@ class _StudioContinuousImagesState extends State<StudioContinuousImages>{
  @override Widget build(BuildContext context){
    final images=widget.illustrations,count=images.body.length+images.foot.length;
    return Padding(padding:const EdgeInsets.only(top:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     if(count==0&&widget.caption)const Text('ورد عنوان صورة دون مرجع صورة صريح في المحتوى المسترجع.'),
+     if(count==0&&widget.caption)const Text('لا يتوفر مرجع صورة محفوظ للعرض هنا. افحص الموضع في الصفحة المفردة.'),
      if(count>0)Align(alignment:AlignmentDirectional.centerStart,child:OutlinedButton.icon(onPressed:()=>setState(()=>expanded=!expanded),icon:Icon(expanded?Icons.expand_less:Icons.image_outlined),label:Text(expanded?'إخفاء الصور':'عرض الصور الأصلية ($count)'))),
      if(expanded)for(final field in [(name:'body',refs:images.body),(name:'foot',refs:images.foot)])if(field.refs.isNotEmpty)...[
        Text('مراجع الصور من ${field.name}'),

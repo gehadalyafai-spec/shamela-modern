@@ -1064,6 +1064,15 @@ List<StudioOutlineEntry> studioVisibleOutline(List<StudioOutlineEntry> rows,Set<
  if(q.isNotEmpty)return rows.where((r)=>norm(r.label).contains(q)||str(r.id)==q).toList();
  return rows.where((r){final seen=<int>{r.id};var parent=r.parent;while(parent!=null&&seen.add(parent)){if(collapsed.contains(parent))return false;parent=parents[parent];}return true;}).toList();
 }
+// Selection describes the last heading page at or before the current page,
+// not a claimed paragraph-level reading location.
+Set<int> studioActiveOutlineIds(List<StudioOutlineEntry> rows,int current){
+ if(current<0)return {};
+ int? last;
+ for(final row in rows){final i=row.index;if(i!=null&&i<=current&&(last==null||i>last))last=i;}
+ if(last==null)return {};
+ return rows.where((r)=>r.index==last).map((r)=>r.id).toSet();
+}
 int? studioAdjacentHeading(List<StudioOutlineEntry> rows,int? current,int direction){
  if(current==null)return null;
  int? best;
@@ -1096,6 +1105,7 @@ class _StudioOutlineState extends State<_StudioOutline>{
    }
    final all=studioOutlineEntries(widget.rows,widget.pages,labels),rows=studioVisibleOutline(all,collapsed,query);
    final current=widget.pages.indexWhere((p)=>p['id']==widget.current);
+   final activeIds=studioActiveOutlineIds(all,current);
    final previous=studioAdjacentHeading(all,current<0?null:current,-1),next=studioAdjacentHeading(all,current<0?null:current,1);
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Padding(padding:const EdgeInsets.all(8),child:TextField(decoration:const InputDecoration(hintText:'ابحث في الأبواب',prefixIcon:Icon(Icons.search,size:17)),onChanged:(v)=>setState(()=>query=v))),
@@ -1111,7 +1121,7 @@ class _StudioOutlineState extends State<_StudioOutline>{
      if(snap.hasData&&(snap.data!['count'] as int? ?? 0)>labels.length)const Padding(padding:EdgeInsets.all(8),child:Text('بعض العناوين لم تُحمّل.')),
      Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد عناوين مطابقة')):ListView.builder(itemCount:rows.length,itemBuilder:(_,i){
        final r=rows[i],ix=r.index;
-       return Padding(padding:EdgeInsetsDirectional.only(start:r.depth*8.0),child:ListTile(dense:true,selected:ix!=null&&ix==current,leading:r.expandable?IconButton(tooltip:collapsed.contains(r.id)?'توسيع':'طي',onPressed:query.trim().isNotEmpty?null:()=>setState((){if(!collapsed.remove(r.id))collapsed.add(r.id);}),icon:Icon(collapsed.contains(r.id)?Icons.chevron_left:Icons.expand_more,size:17)):const Icon(Icons.segment,size:17),title:Text(r.label,maxLines:3,overflow:TextOverflow.ellipsis),subtitle:ix==null?const Text('الموضع غير موجود محليًا'):Text('ص ${widget.pages[ix]['page']??'—'}'),onTap:ix==null?null:()=>widget.onOpen(ix)));
+       return Padding(padding:EdgeInsetsDirectional.only(start:r.depth*8.0),child:ListTile(dense:true,selected:activeIds.contains(r.id),leading:r.expandable?IconButton(tooltip:collapsed.contains(r.id)?'توسيع':'طي',onPressed:query.trim().isNotEmpty?null:()=>setState((){if(!collapsed.remove(r.id))collapsed.add(r.id);}),icon:Icon(collapsed.contains(r.id)?Icons.chevron_left:Icons.expand_more,size:17)):const Icon(Icons.segment,size:17),title:Text(r.label,maxLines:3,overflow:TextOverflow.ellipsis),subtitle:ix==null?const Text('الموضع غير موجود محليًا'):Text('ص ${widget.pages[ix]['page']??'—'}'),onTap:ix==null?null:()=>widget.onOpen(ix)));
      })),
    ]);
  });

@@ -28,6 +28,15 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('outline tracks heading pages without inventing paragraph-level alignment',(){
+    final rows=studioOutlineEntries(
+      [{'id':1,'page':11,'parent':0},{'id':2,'page':13,'parent':0},{'id':3,'page':13,'parent':0},{'id':4,'page':99,'parent':0}],
+      [{'id':10},{'id':11},{'id':12},{'id':13},{'id':14}],{});
+    expect(studioActiveOutlineIds(rows,0),isEmpty);
+    expect(studioActiveOutlineIds(rows,2),{1});
+    expect(studioActiveOutlineIds(rows,4),{2,3});
+  });
+
   test('continuous images retain field provenance and do not imply body text',(){
     expect(studioHasPageImages(null),isFalse);
     expect(studioHasPageImages((body:[],foot:[])),isFalse);
