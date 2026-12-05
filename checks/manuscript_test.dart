@@ -28,6 +28,17 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('large markup async parser preserves text headings and images exactly',()async{
+    final raw='<h2>عنوان</h2><p>'+List.filled(9000,'نص عربي ').join()+'</p><img src="images/a.png">';
+    final foot='<p>حاشية</p>';
+    expect(raw.length,greaterThan(studioLargeMarkupThreshold));
+    final expected=studioParseFields(raw,foot),actual=await studioParseFieldsAsync(raw,foot);
+    expect(actual.body.text,expected.body.text);
+    expect(actual.body.headings,expected.body.headings);
+    expect(actual.body.images,expected.body.images);
+    expect(actual.foot.text,expected.foot.text);
+  });
+
   test('book metadata loader preserves exact rows and reads in a separate isolate',()async{
     final dir=await Directory.systemTemp.createTemp('studio-book-metadata');
     final file='${dir.path}${Platform.pathSeparator}book.db';

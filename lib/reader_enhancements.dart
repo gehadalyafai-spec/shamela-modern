@@ -125,6 +125,15 @@ String studioImageEvidenceField(String name,String raw){
 }
 int studioIllustrationWeight(StudioPageIllustrations value)=>[...value.body,...value.foot].fold<int>(256,(n,i)=>n+studioTextWeight(i.source)+studioTextWeight(i.alt));
 
+typedef StudioParsedFields=({ReaderPage body,ReaderPage foot});
+const studioLargeMarkupThreshold=65536;
+StudioParsedFields studioParseFields(String body,String foot)=>(body:parseReaderPage(body),foot:parseReaderPage(foot));
+// Large source documents are parsed away from the UI. Small pages avoid
+// isolate startup overhead. Both paths use the exact same parser.
+Future<StudioParsedFields> studioParseFieldsAsync(String body,String foot)async{
+ if(body.length+foot.length<studioLargeMarkupThreshold)return studioParseFields(body,foot);
+ return Isolate.run(()=>studioParseFields(body,foot));
+}
 ReaderPage parseReaderPage(String source){
  final fragment=html.parseFragment(source),out=StringBuffer();
  final headings=<({int start,int end})>[];

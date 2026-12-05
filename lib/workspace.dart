@@ -61,7 +61,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       on StudioExactPageCountException{rethrow;}
       catch(ex){liveReaderStatus='المسار الاحتياطي: $ex';worker.close();if(identical(liveReader,worker))liveReader=null;}
       if(stored!=null){
-        final parsed=parseReaderPage(stored.body),footPage=parseReaderPage(stored.foot);
+        final fields=await studioParseFieldsAsync(stored.body,stored.foot),parsed=fields.body,footPage=fields.foot;
         final foot=footPage.text;
         if(mounted)pageIllustrations.put(key,(body:parsed.images,foot:footPage.images));
         if(mounted)footCache.put(key,foot);
@@ -81,7 +81,8 @@ extension ResearchWorkspace on _LibraryScreenState {
       final err=proc.stderr.transform(utf8.decoder).join();
       final result=await Future.wait<Object>([out,err,proc.exitCode]).timeout(const Duration(seconds:45));
       if(result[2]!=0)throw Exception(result[1]);
-      final parsed=parseReaderPage((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'));
+      final fields=await studioParseFieldsAsync((result[0] as String).replaceAll('\r\n','\n').replaceAll('\r','\n'),'');
+      final parsed=fields.body;
       if(mounted&&parsed.images.isNotEmpty)pageIllustrations.put(key,(body:parsed.images,foot:const <StudioImageRef>[]));
       if(parsed.text.trim().isEmpty)throw StateError('SHAMELA_NO_BODY $key body=empty after markup conversion');
       if(mounted)pageCache.put(key,parsed);
@@ -107,7 +108,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       final source=studioAliases.resolve(key);
       final worker=liveReader;
       if(worker!=null){
-        try{final stored=await worker.read(source);liveReads++;final f=parseReaderPage(stored.foot),b=parseReaderPage(stored.body);if(mounted){footCache.put(key,f.text);pageIllustrations.put(key,(body:b.images,foot:f.images));}return f.text;}
+        try{final stored=await worker.read(source);liveReads++;final fields=await studioParseFieldsAsync(stored.body,stored.foot),f=fields.foot,b=fields.body;if(mounted){footCache.put(key,f.text);pageIllustrations.put(key,(body:b.images,foot:f.images));}return f.text;}
         on StudioExactPageCountException{rethrow;}
         catch(ex){worker.close();if(identical(liveReader,worker)){liveReader=null;liveReaderStatus='المسار الاحتياطي: $ex';}}
       }
@@ -128,7 +129,7 @@ extension ResearchWorkspace on _LibraryScreenState {
       if(result['count']!=1||rows is! List||rows.length!=1||rows.single is! Map||rows.single['id']!=source)throw const FormatException('تعذر التحقق من وثيقة الصورة');
       final row=rows.single as Map;body=str(row['body']);foot=str(row['foot']);
     }
-    final b=parseReaderPage(body),f=parseReaderPage(foot);
+    final fields=await studioParseFieldsAsync(body,foot),b=fields.body,f=fields.foot;
     if(mounted)pageIllustrations.put(key,(body:b.images,foot:f.images));
     return (source:source,body:body,foot:foot);
   }

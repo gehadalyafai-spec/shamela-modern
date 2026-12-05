@@ -84,6 +84,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
  _StudioContinuousReaderState? embeddedReader;
  int readerWindowSeeks=0;
  int? lastMetadataMs,lastProfileWriteMs;
+ Object? _studioThemeSignature;
+ ThemeData? _studioCachedTheme;
  bool get contextualReaderRail=>!home&&!studioBrowsing&&selected!=null&&readerOutlineRail;
  bool get wideReaderRail=>contextualReaderRail&&!focus&&!railCollapsed&&MediaQuery.sizeOf(context).width>=1060;
  String readerInspectorTab='toc';

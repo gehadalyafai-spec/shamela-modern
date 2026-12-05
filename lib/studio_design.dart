@@ -611,11 +611,14 @@ extension StudioDesign on _LibraryScreenState{
  ]));
 
  ThemeData studioTheme(){
+   final signature=(studioPaletteId,night,menuAppearance.family,menuAppearance.radius);
+   final cached=_studioCachedTheme;
+   if(cached!=null&&_studioThemeSignature==signature)return cached;
    final brightness=night?Brightness.dark:Brightness.light;
    final colors=ColorScheme.fromSeed(seedColor:palette.accent,brightness:brightness).copyWith(surface:surface,onSurface:ink,onSurfaceVariant:muted,primary:accent,secondaryContainer:active,outline:line);
    final radius=menuAppearance.radius;
    final outline=RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius),side:BorderSide(color:line));
-   return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:menuAppearance.family,fontFamilyFallback:const ['Studio Tajawal','Segoe UI','Arial'],dividerColor:line,
+   final result=ThemeData(useMaterial3:true,brightness:brightness,colorScheme:colors,scaffoldBackgroundColor:canvas,fontFamily:menuAppearance.family,fontFamilyFallback:const ['Studio Tajawal','Segoe UI','Arial'],dividerColor:line,
      dividerTheme:DividerThemeData(color:line,space:16,thickness:1),
      snackBarTheme:SnackBarThemeData(behavior:SnackBarBehavior.floating,backgroundColor:surface,contentTextStyle:TextStyle(color:ink),shape:outline),
      appBarTheme:AppBarTheme(backgroundColor:surface,foregroundColor:ink,elevation:0,scrolledUnderElevation:0),
@@ -630,6 +633,7 @@ extension StudioDesign on _LibraryScreenState{
      filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(radius)),padding:const EdgeInsets.symmetric(horizontal:15,vertical:12))),
      tooltipTheme:TooltipThemeData(waitDuration:const Duration(milliseconds:400),decoration:BoxDecoration(color:night?const Color(0xff353944):const Color(0xff273d35),borderRadius:BorderRadius.circular(6)),textStyle:TextStyle(color:Colors.white,fontFamily:menuAppearance.family,fontSize:12)),
    );
+   _studioThemeSignature=signature;_studioCachedTheme=result;return result;
  }
  List<StudioCategory> get studioOptions=>[for(final c in categories)(id:c['category_id'] as int,label:str(c['category_name']),count:counts[c['category_id']]??0)];
  String studioCategoryOf(Map<String,Object?> b)=>studioCatalogIndex.categoryLabel(categories,b['book_category']);
