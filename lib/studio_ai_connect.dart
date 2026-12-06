@@ -16,7 +16,7 @@ String studioConnectUuid(){
 }
 Future<void> studioConnectOpen(Uri uri)async{
  if(!Platform.isWindows)throw StateError('التفويض متاح على Windows في هذا الإصدار');
- if(uri.scheme!='https'||!['auth.openai.com','chatgpt.com'].contains(uri.host)||uri.userInfo.isNotEmpty)throw const FormatException('وجهة غير معتمدة');
+ if(uri.scheme!='https'||(!['auth.openai.com','chatgpt.com'].contains(uri.host)&&!studioFreeProviders.values.any((p)=>p.keys==uri.toString()))||uri.userInfo.isNotEmpty)throw const FormatException('وجهة غير معتمدة');
  // Argument list, no shell interpretation; authorization URL never logged.
  final result=await Process.run('rundll32.exe',['url.dll,FileProtocolHandler',uri.toString()]).timeout(const Duration(seconds:15));
  if(result.exitCode!=0)throw StateError('تعذر فتح المتصفح');
@@ -393,7 +393,7 @@ class StudioFreeClient{
        req.headers.contentType=ContentType.json;
        req.headers.set(HttpHeaders.authorizationHeader,'Bearer $secret');
        req.headers.set(HttpHeaders.acceptHeader,'text/event-stream');
-       req.write(jsonEncode({'model':model,'messages':[{'role':'user','content':prompt}],'stream':true,'max_completion_tokens':maxTokens}));
+       req.write(jsonEncode({'model':model,'messages':[{'role':'user','content':prompt}],'stream':true,if(provider=='gemini')'max_tokens':maxTokens else 'max_completion_tokens':maxTokens}));
        final res=await req.close();
        if(res.statusCode!=200){
          final message=switch(res.statusCode){401=>'المفتاح غير صالح.',403=>'المفتاح أو المشروع غير مصرح له بالنموذج.',404=>'النموذج غير متاح حاليًا.',429=>'انتهت الحصة أو تجاوزت حد الدقيقة. جرّب لاحقًا أو قلل التخطيط الذكي.',402=>'يتطلب المشروع رصيدًا أو فوترة. لن ينتقل البرنامج إلى خدمة مدفوعة.',_=>'تعذر تنفيذ الطلب. تحقق من المشروع والنموذج.'};
