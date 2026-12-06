@@ -28,6 +28,16 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('personal free providers use fixed HTTPS endpoints and isolated consent',(){
+    expect(studioFreeProviders.keys,containsAll(['gemini','groq']));
+    expect(studioFreeProviders['groq']!.models.first.slug,'qwen/qwen3.8-27b');
+    expect(studioFreeProviders['gemini']!.models.first.slug,'gemini-3.1-flash-lite');
+    expect(studioFreeKeyValid('fake-test-key-0123456789'),isTrue);
+    expect(studioFreeKeyValid('bad key'),isFalse);
+    expect(studioFreeIdentity('gemini','fake-test-key-0123456789'),isNot(contains('fake-test-key')));
+    expect(studioFreeIdentity('gemini','same'),isNot(studioFreeIdentity('groq','same')));
+  });
+
   test('verified registration selection separates workspaces even with identical account email',(){
     final a={'client_id':'oaiapp_a','subject':'same','email':'same@example.test'};
     final b={'client_id':'oaiapp_b','subject':'same','email':'same@example.test'};

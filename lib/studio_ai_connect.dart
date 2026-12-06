@@ -348,3 +348,81 @@ class StudioConnectClient{
    }finally{http.close(force:true);if(identical(_http,http))_http=null;}
  }
 }
+
+
+// Personal keys only. Free status depends on the user's project billing.
+const studioFreeProviders={
+ 'gemini':(name:'Gemini',keys:'https://aistudio.google.com/apikey',endpoint:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',models:[(slug:'gemini-3.1-flash-lite',name:'Gemini 3.1 Flash-Lite')]),
+ 'groq':(name:'GroqCloud',keys:'https://console.groq.com/keys',endpoint:'https://api.groq.com/openai/v1/chat/completions',models:[(slug:'qwen/qwen3.8-27b',name:'Qwen 3.8 27B'),(slug:'openai/gpt-oss-120b',name:'GPT-OSS 120B'),(slug:'openai/gpt-oss-20b',name:'GPT-OSS 20B')]),
+};
+bool studioFreeKeyValid(String key)=>key.length>=16&&key.length<=512&&RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(key);
+String studioFreeIdentity(String provider,String key)=>'free:$provider:${studioCrypto.sha256.convert(utf8.encode(key))}';
+class StudioFreeClient{
+ final _keys=<String,String>{};
+ HttpClient? _http;
+ bool _cancelled=false;
+ String? key(String provider)=>_keys[provider];
+ String? consentKey(String provider){final k=key(provider);return k==null?null:studioChatConsentKey(studioFreeIdentity(provider,k));}
+ Future<void> load()async{
+   for(final p in studioFreeProviders.keys){
+     try{final k=await _studioStorage.read(key:'shamela.ai.byok.v1.$p');if(k!=null&&studioFreeKeyValid(k))_keys[p]=k;}catch(_){}
+   }
+ }
+ Future<void> save(String provider,String key)async{
+   if(!studioFreeProviders.containsKey(provider)||!studioFreeKeyValid(key))throw const FormatException('صيغة المفتاح غير صالحة');
+   await _studioStorage.write(key:'shamela.ai.byok.v1.$provider',value:key);
+   _keys[provider]=key;
+ }
+ Future<void> forget(String provider)async{
+   final consent=consentKey(provider);_keys.remove(provider);
+   await _studioStorage.delete(key:'shamela.ai.byok.v1.$provider');
+   if(consent!=null)await _studioStorage.delete(key:consent);
+ }
+ void cancel(){_cancelled=true;_http?.close(force:true);}
+ Future<String> infer(String provider,String model,String prompt,void Function(String) progress,{int maxTokens=1800})async{
+   final config=studioFreeProviders[provider],secret=key(provider);
+   if(config==null||secret==null||!config.models.any((m)=>m.slug==model))throw StateError('اختر محركًا ونموذجًا ومفتاحًا صالحًا');
+   if(prompt.length>35000||maxTokens<1||maxTokens>2400)throw const FormatException('تجاوزت حزمة البحث الحد');
+   _cancelled=false;
+   final http=HttpClient()..connectionTimeout=const Duration(seconds:15);
+   _http=http;
+   try{
+     Future<String> run()async{
+       final req=await http.postUrl(Uri.parse(config.endpoint));
+       req.followRedirects=false;
+       req.headers.contentType=ContentType.json;
+       req.headers.set(HttpHeaders.authorizationHeader,'Bearer $secret');
+       req.headers.set(HttpHeaders.acceptHeader,'text/event-stream');
+       req.write(jsonEncode({'model':model,'messages':[{'role':'user','content':prompt}],'stream':true,'max_completion_tokens':maxTokens}));
+       final res=await req.close();
+       if(res.statusCode!=200){
+         final message=switch(res.statusCode){401=>'المفتاح غير صالح.',403=>'المفتاح أو المشروع غير مصرح له بالنموذج.',404=>'النموذج غير متاح حاليًا.',429=>'انتهت الحصة أو تجاوزت حد الدقيقة. جرّب لاحقًا أو قلل التخطيط الذكي.',402=>'يتطلب المشروع رصيدًا أو فوترة. لن ينتقل البرنامج إلى خدمة مدفوعة.',_=>'تعذر تنفيذ الطلب. تحقق من المشروع والنموذج.'};
+         throw StateError('${config.name} — HTTP ${res.statusCode}: $message');
+       }
+       final out=StringBuffer();var received=0;bool finished=false,truncated=false;
+       await for(final line in res.transform(utf8.decoder).transform(const LineSplitter())){
+         if(_cancelled)throw const StudioSearchCancelled();
+         received+=line.length;if(received>2000000)throw const FormatException('استجابة كبيرة جدًا');
+         if(!line.startsWith('data:'))continue;
+         final data=line.substring(5).trim();
+         if(data=='[DONE]')break;
+         if(data.isEmpty)continue;
+         final event=jsonDecode(data);
+         if(event is! Map||event['error']!=null)throw const FormatException('استجابة غير صالحة من المحرك');
+         final choices=event['choices'];
+         if(choices is! List||choices.isEmpty)continue;
+         final first=choices.first;if(first is! Map)continue;
+         final delta=first['delta'];
+         final content=delta is Map?delta['content']:null;
+         if(content is String&&content.isNotEmpty){out.write(content);if(out.length>100000)throw const FormatException('الإجابة كبيرة جدًا');progress(content);}
+         final reason=first['finish_reason'];
+         if(reason=='stop')finished=true;
+         else if(reason!=null){truncated=true;}
+       }
+       if(!finished||truncated||out.isEmpty)throw StateError('الإجابة غير مكتملة؛ قلل نطاق السؤال أو أعد المحاولة.');
+       return out.toString();
+     }
+     return await run().timeout(const Duration(minutes:4));
+   }finally{http.close(force:true);if(identical(_http,http))_http=null;}
+ }
+}

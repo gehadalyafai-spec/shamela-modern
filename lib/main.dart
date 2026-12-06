@@ -73,6 +73,7 @@ class LibraryScreen extends StatefulWidget {
 }
 class _LibraryScreenState extends State<LibraryScreen> {
  final studioAiConnection=StudioConnectClient();
+ final studioFreeConnection=StudioFreeClient();
  final studioAiConversations=<StudioChatConversation>[];
  List<Map<String,Object?>> books=[], categories=[], pages=[];
  Map<String,Object?>? selected;
@@ -405,7 +406,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if(mounted&&t==ticket){setState((){error=failure;alternatePageText=alternate;alternatePageError=alternateError;currentIllustrations=pageIllustrations.get(id);if(alternate.trim().isNotEmpty||hasCurrentImages){positions[selected!['book_id'] as int]=index;pageRefs[selected!['book_id'] as int]=pages[index]['id'] as int;}});scheduleReadingPersist();if(!readerContinuous)unawaited(prefetchReaderNeighbors(t,index));}
   }finally{if(mounted&&t==ticket)setState((){loading=false;lastPageMs=timer.elapsedMilliseconds;});}
  }
- @override void dispose(){studioAiConnection.cancel();SchedulerBinding.instance.removeTimingsCallback(recordReaderFrames);if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();pageIllustrations.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
+ @override void dispose(){studioAiConnection.cancel();studioFreeConnection.cancel();SchedulerBinding.instance.removeTimingsCallback(recordReaderFrames);if(readingPersistTimer!=null)persist();readingPersistTimer?.cancel();pendingPages.close();liveReader?.close();searchController.dispose();coverDatabase?.dispose();coverCache.clear();pageCache.clear();footOnlyCache.clear();footCache.clear();pageIllustrations.clear();bookMetadata.clear();outlineCache.clear();sourcePageMetadata.clear();sourceTitlePages.clear();studioSearchCache.clear();profile?.dispose();final temp=bridge;if(temp!=null){try{temp.deleteSync(recursive:true);}catch(_){}}super.dispose();}
 
  StudioPalette get palette=>studioPalettes[studioPaletteId]??studioPalettes['heritage']!;
  Color get canvas=>night?palette.darkCanvas:palette.canvas;

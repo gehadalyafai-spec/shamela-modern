@@ -279,7 +279,15 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  String? model;
  String noticeText='';
  bool busy=false,library=true,cancelled=false,showHistory=true,consented=false,consentLoading=false,smartPlan=true;
- final modelMenu=MenuController(),modeMenu=MenuController(),accountMenu=MenuController();
+ final modelMenu=MenuController(),modeMenu=MenuController(),accountMenu=MenuController(),providerMenu=MenuController();
+ String provider='chatgpt';
+ bool loadingProviders=true;
+ StudioFreeClient get free=>owner.studioFreeConnection;
+ bool get providerReady=>provider=='chatgpt'?connect.usable:free.key(provider)!=null;
+ String get providerName=>provider=='chatgpt'?'ChatGPT':studioFreeProviders[provider]!.name;
+ String? get providerConsentKey=>provider=='chatgpt'?connect.consentKey:free.consentKey(provider);
+ List<({String slug,String name})> get providerModels=>provider=='chatgpt'?connect.models:studioFreeProviders[provider]!.models;
+ Future<String> infer(String chosen,String prompt,void Function(String) progress,{bool planning=false})=>provider=='chatgpt'?connect.infer(chosen,prompt,progress):free.infer(provider,chosen,prompt,progress,maxTokens:planning?512:1800);
  StudioSearchCancellation? token;
  Timer? repaintTimer;
  StudioChatTurn? active;
@@ -289,12 +297,36 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    conversation=conversations.first;
    if(connect.models.isNotEmpty)model=connect.models.first.slug;
    composer.addListener(composerChanged);
-   if(connect.usable)unawaited(loadConsent());
+   unawaited(initProviders());
    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
  }
+ Future<void> initProviders()async{
+   await free.load();if(!mounted)return;
+   setState((){loadingProviders=false;if(!connect.usable){provider=free.key('gemini')!=null?'gemini':free.key('groq')!=null?'groq':'chatgpt';model=providerModels.isEmpty?null:providerModels.first.slug;}});
+   if(providerReady)await loadConsent();
+ }
+ Future<void> selectProvider(String value)async{
+   if(busy||loadingProviders||value==provider)return;
+   setState((){provider=value;model=providerModels.isEmpty?null:providerModels.first.slug;consented=false;noticeText='';if(conversation.accountKey!=null&&conversation.accountKey!=providerConsentKey){conversation=StudioChatConversation();conversations.insert(0,conversation);}});
+   await loadConsent();
+ }
+ Future<void> configureFree()async{
+   if(busy||loadingProviders||provider=='chatgpt')return;
+   final selected=provider,config=studioFreeProviders[selected]!;
+   final controller=TextEditingController();bool confirmed=false;
+   final value=await showDialog<String>(context:context,builder:(d)=>StatefulBuilder(builder:(d,update)=>AlertDialog(title:Text('ربط ${config.name}'),content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     const Text('أنشئ مفتاح API شخصيًا في مشروع مجاني دون تفعيل الفوترة. لا تشارك المفتاح في المحادثات. يُحفظ في التخزين الآمن للنظام.'),
+     SelectableText(config.keys),const SizedBox(height:8),TextField(controller:controller,obscureText:true,enableSuggestions:false,autocorrect:false,decoration:const InputDecoration(labelText:'مفتاح API')),
+     CheckboxListTile(value:confirmed,onChanged:(v)=>update(()=>confirmed=v??false),title:const Text('تأكدت من أن المشروع على الخطة المجانية دون فوترة'),contentPadding:EdgeInsets.zero),
+     if(selected=='gemini')const Text('قد تستخدم Google بيانات الحصة المجانية لتحسين خدماتها. لا ترسل معلومات حساسة.'),
+   ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),FilledButton(onPressed:confirmed?()=>Navigator.pop(d,controller.text.trim()):null,child:const Text('حفظ المفتاح'))])));
+   controller.dispose();if(value==null||!mounted)return;
+   await accountAction(()async{await free.save(selected,value);if(!mounted)return;setState((){model=providerModels.first.slug;noticeText='';if(conversation.accountKey!=null&&conversation.accountKey!=providerConsentKey){conversation=StudioChatConversation();conversations.insert(0,conversation);}});await loadConsent();});
+ }
+ Future<void> removeFree()=>accountAction(()async{await free.forget(provider);if(mounted)setState((){consented=false;noticeText='حُذف المفتاح المحلي.';conversation=StudioChatConversation();conversations.insert(0,conversation);});});
  void composerChanged(){if(mounted)setState((){});}
  @override void dispose(){
-   repaintTimer?.cancel();token?.cancel();if(busy)connect.cancel();
+   repaintTimer?.cancel();token?.cancel();if(busy){connect.cancel();free.cancel();}
    composer.removeListener(composerChanged);composer.dispose();focus.dispose();scroll.dispose();super.dispose();
  }
  void bottom({bool force=false}){
@@ -366,7 +398,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    }
  });
  void stop(){
-   cancelled=true;token?.cancel();connect.cancel();
+   cancelled=true;token?.cancel();connect.cancel();free.cancel();
    if(mounted)setState((){if(active!=null){active!.stopped=true;active!.status='تم إيقاف الإجابة';}else{noticeText='تم طلب الإلغاء';}});
  }
  void newChat(){
@@ -377,12 +409,13 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  Future<void> loadConsent()async{
    if(!mounted)return;
    setState((){consentLoading=true;consented=false;});
-   final key=connect.consentKey;
-   final saved=await connect.hasResearchConsent();
-   if(mounted&&key==connect.consentKey)setState((){consented=saved;consentLoading=false;});
+   final key=providerConsentKey;
+   var saved=false;
+   try{saved=key!=null&&await _studioStorage.read(key:key)=='accepted';}catch(_){}
+   if(mounted&&key==providerConsentKey)setState((){consented=saved;consentLoading=false;});
  }
  Future<void> revokeConsent()=>accountAction(()async{
-   await connect.setResearchConsent(false);
+   final key=providerConsentKey;if(key!=null)await _studioStorage.delete(key:key);
    if(mounted)setState(()=>consented=false);
  });
  Future<bool> consent({required bool explicit})async{
@@ -390,7 +423,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    if(!explicit||consentLoading)return false;
    // The visible, labelled activation button is the consent action.
    // Failure to persist must not silently enable future sessions.
-   try{await connect.setResearchConsent(true);}
+   try{final key=providerConsentKey;if(key==null)throw StateError('المحرك غير مرتبط');await _studioStorage.write(key:key,value:'accepted');}
    catch(_){if(mounted)setState(()=>noticeText='تعذر حفظ الموافقة بأمان. لم يُرسل السؤال.');return false;}
    if(!mounted)return false;
    setState(()=>consented=true);return true;
@@ -427,11 +460,11 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
        final raw=await owner.readImageEvidence(hit.id);
        final full=readableText(hit.field=='body'?raw.body:raw.foot);
        if(full.trim().isEmpty||!hit.phrases.any((q)=>studioReferenceHasAnchors(full,[q])))continue;
-       final excerpt=studioAiExcerpt(full,hit.phrases.toList(),limit:1250);
+       final excerpt=studioAiExcerpt(full,hit.phrases.toList(),limit:provider=='groq'?650:1250);
        if(excerpt.trim().isEmpty||!full.contains(excerpt)||!hit.phrases.any((q)=>studioReferenceHasAnchors(excerpt,[q])))continue;
        final e=StudioAiEvidence(id:hit.id,field:hit.field,text:excerpt,citation:owner.citation(book,meta),book:str(book['book_name']),author:str(book['author_name']),pageMapped:true,terms:hit.phrases.toList())..exactLocalVerified=true;
        result.add(e);perBook.update(key.book,(v)=>v+1,ifAbsent:()=>1);if(author.isNotEmpty)perAuthor.update(author,(v)=>v+1,ifAbsent:()=>1);
-       if(result.length>=10)break;
+       if(result.length>=(provider=='groq'?4:10))break;
      }catch(_){continue;}
    }
    t.check();return result;
@@ -446,17 +479,18 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
      focus.requestFocus();return;
    }
-   if(!connect.usable||chosen==null){await chooseAccount();return;}
+   if(loadingProviders)return;
+   if(!providerReady||chosen==null){if(provider=='chatgpt'){await chooseAccount();}else{await configureFree();}return;}
    if(consentLoading||(!consented&&!explicitConsent))return;
-   if(conversation.accountKey!=null&&conversation.accountKey!=connect.consentKey){setState(()=>noticeText='هذه المحادثة مرتبطة بحساب سابق. افتح محادثة جديدة قبل الإرسال.');return;}
+   if(conversation.accountKey!=null&&conversation.accountKey!=providerConsentKey){setState(()=>noticeText='هذه المحادثة مرتبطة بحساب سابق. افتح محادثة جديدة قبل الإرسال.');return;}
    // Set busy before opening consent, preventing duplicate sends.
    setState((){busy=true;cancelled=false;noticeText='';});
    StudioChatTurn? turn;
    try{
      if(!await consent(explicit:explicitConsent)||!mounted||cancelled)return;
-     conversation.accountKey=connect.consentKey;
+     conversation.accountKey=providerConsentKey;
      final history=List<StudioChatTurn>.of(conversation.turns);
-     final message=StudioChatTurn(q,chosen,library);turn=message;active=message;
+     final message=StudioChatTurn(q,'$providerName / $chosen',library);turn=message;active=message;
      setState((){conversation.turns.add(message);composer.clear();message.status=library?'أبحث في المصادر…':'جارٍ التحليل…';});
      WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
      if(message.library){
@@ -468,9 +502,9 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
          setState(()=>message.status='يفهم السؤال ويحدد عبارات البحث…');
          // The planner consumes a separate request on the same authorized
          // plan. If the service fails, do not silently issue more requests.
-         final raw=await connect.infer(chosen,studioChatPlanPrompt(q,history),(_){});
+         final raw=await infer(chosen,studioChatPlanPrompt(q,history),(_){},planning:true);
          if(cancelled||!mounted)return;
-         try{phrases=studioChatPlanTerms(studioAiDecodeWebDraft(raw));message.searchMethod='تخطيط ChatGPT';}
+         try{phrases=studioChatPlanTerms(studioAiDecodeWebDraft(raw));message.searchMethod='تخطيط $providerName';}
          on FormatException{message.searchMethod='عبارات محلية (تعذر تفسير خطة النموذج)';}
        }
        message.searchTerms=List.of(phrases);
@@ -484,8 +518,8 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      }
      if(cancelled||!mounted)return;
      setState(()=>message.status='جارٍ صياغة الإجابة…');
-     final prompt=studioChatPrompt(q,message.sources,history,library:message.library,catalog:catalog,searchTerms:message.searchTerms);
-     final answer=await connect.infer(chosen,prompt,(delta){
+     final prompt=studioChatPrompt(q,message.sources,provider=='groq'?const <StudioChatTurn>[]:history,library:message.library,catalog:provider=='groq'?null:catalog,searchTerms:message.searchTerms);
+     final answer=await infer(chosen,prompt,(delta){
        if(!mounted||cancelled)return;
        message.answer+=delta;message.status='يكتب الإجابة…';schedulePaint();
      });
@@ -591,13 +625,19 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(selected)Icon(Icons.check_rounded,size:17,color:c.primary),
    ])));
  }
+ Widget providerPicker(){
+   final c=chatTheme.colorScheme;
+   return MenuAnchor(controller:providerMenu,style:menuStyle(),menuChildren:[
+     for(final id in ['gemini','groq','chatgpt'])menuItem(title:id=='chatgpt'?'ChatGPT':studioFreeProviders[id]!.name,detail:id=='chatgpt'?'حساب مؤهل':'مفتاح شخصي — حصة مجانية',icon:studioLucide.LucideIcons.sparkles,selected:provider==id,onPressed:busy||loadingProviders?null:()=>selectProvider(id)),
+   ],builder:(ctx,controller,child)=>TextButton(onPressed:busy||loadingProviders?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},child:Row(mainAxisSize:MainAxisSize.min,children:[Text(providerName,style:TextStyle(color:c.primary,fontWeight:FontWeight.w600)),const SizedBox(width:6),const Icon(studioLucide.LucideIcons.chevronDown,size:16)])));
+ }
  Widget modelPicker(){
    final c=chatTheme.colorScheme;
-   final item=connect.models.where((m)=>m.slug==model);
+   final item=providerModels.where((m)=>m.slug==model);
    final name=item.isEmpty?'اختر النموذج':item.first.name;
    return MenuAnchor(controller:modelMenu,style:menuStyle(),alignmentOffset:const Offset(0,8),menuChildren:[
      Padding(padding:const EdgeInsets.fromLTRB(12,8,12,7),child:Text('النماذج المتاحة في حسابك',style:TextStyle(fontSize:12,color:c.onSurfaceVariant))),
-     for(final m in connect.models)menuItem(title:m.name,detail:'ضمن النماذج المتاحة للحساب',icon:studioLucide.LucideIcons.sparkles,selected:m.slug==model,onPressed:busy?null:()=>setState(()=>model=m.slug)),
+     for(final m in providerModels)menuItem(title:m.name,detail:provider=='chatgpt'?'ضمن النماذج المتاحة للحساب':'مرشح للحصة المجانية',icon:studioLucide.LucideIcons.sparkles,selected:m.slug==model,onPressed:busy?null:()=>setState(()=>model=m.slug)),
    ],builder:(ctx,controller,child)=>TextButton(onPressed:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},style:TextButton.styleFrom(backgroundColor:c.surfaceContainerLow,padding:const EdgeInsets.symmetric(horizontal:14,vertical:11),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13),side:BorderSide(color:c.outlineVariant))),child:Row(mainAxisSize:MainAxisSize.min,children:[
      Icon(studioLucide.LucideIcons.sparkles,size:17,color:c.primary),const SizedBox(width:9),ConstrainedBox(constraints:const BoxConstraints(maxWidth:180),child:Text(name,overflow:TextOverflow.ellipsis,style:TextStyle(color:c.onSurface,fontWeight:FontWeight.w600))),const SizedBox(width:8),Icon(studioLucide.LucideIcons.chevronDown,size:16,color:c.onSurfaceVariant),
    ])));
@@ -615,6 +655,12 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  }
  Widget accountPicker(){
    final c=chatTheme.colorScheme;
+   if(provider!='chatgpt')return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Text('$providerName · ${providerReady?'مفتاح محفوظ':'غير مفعّل'}'),
+     TextButton.icon(onPressed:busy?null:configureFree,icon:const Icon(Icons.key),label:Text(providerReady?'تغيير المفتاح':'ربط مفتاح مجاني')),
+     if(providerReady)TextButton(onPressed:busy?null:revokeConsent,child:const Text('إلغاء موافقة إرسال البيانات')),
+     if(providerReady)TextButton(onPressed:busy?null:removeFree,child:const Text('حذف المفتاح')),
+   ]);
    return MenuAnchor(controller:accountMenu,style:menuStyle(),menuChildren:[
      menuItem(title:'إدارة حصة ChatGPT',detail:'الحدود والرصيد الإضافي',icon:Icons.speed_outlined,onPressed:busy?null:()=>accountAction(()=>studioConnectOpen(Uri.parse('https://chatgpt.com/settings/usage')))),
      if(consented)menuItem(title:'إلغاء موافقة إرسال البيانات',detail:'سيُطلب الإذن مجددًا عند البحث',icon:Icons.privacy_tip_outlined,onPressed:busy?null:revokeConsent),
@@ -665,13 +711,14 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      const SizedBox(height:18),
      Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(30)),child:Text('${owner.books.length} سجل كتاب  ·  ${owner.categories.length} قسمًا',style:TextStyle(color:c.onSurfaceVariant,fontSize:13))),
      const SizedBox(height:30),
-     if(!connect.usable)...[
+     if(!providerReady&&provider!='chatgpt')FilledButton.icon(onPressed:busy||loadingProviders?null:configureFree,icon:const Icon(Icons.key),label:Text('ربط $providerName بمفتاح مجاني')),
+     if(!providerReady&&provider=='chatgpt')...[
        FilledButton.icon(onPressed:busy?null:chooseAccount,icon:const Icon(Icons.login),label:const Text('Continue with ChatGPT')),
        const SizedBox(height:8),
        TextButton.icon(onPressed:busy?null:()=>signIn(newAccount:true),icon:const Icon(Icons.person_add_alt_1_outlined,size:18),label:const Text('تسجيل جديد — دون استخدام التسجيل السابق')),
        if(busy)TextButton(onPressed:stop,child:const Text('إلغاء عملية الربط')),
      ],
-     if(connect.usable)Wrap(spacing:12,runSpacing:12,alignment:WrapAlignment.center,children:[
+     if(providerReady)Wrap(spacing:12,runSpacing:12,alignment:WrapAlignment.center,children:[
        for(final item in [('استكشف مسألة','ما أثر النية على صحة الأعمال؟',studioLucide.LucideIcons.bookOpen),('قارن الأقوال','ما أقوال العلماء في التلفظ بالنية؟',Icons.compare_arrows),('فهرس المكتبة','كم عدد الكتب وأقسام المكتبة؟',Icons.library_books_outlined)])
          SizedBox(width:216,child:Material(color:c.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:c.outlineVariant)),child:InkWell(borderRadius:BorderRadius.circular(16),onTap:busy?null:(){composer.text=item.$2;focus.requestFocus();},child:Padding(padding:const EdgeInsets.all(17),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(item.$3,color:c.primary,size:22),const SizedBox(height:10),Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:15)),const SizedBox(height:5),Text(item.$2,style:TextStyle(color:c.onSurfaceVariant,fontSize:13,height:1.5))]))))),
      ]),
@@ -679,12 +726,12 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  }
  Widget input(){
    final c=chatTheme.colorScheme;
-   final needsConsent=connect.usable&&!consented&&!consentLoading;
+   final needsConsent=providerReady&&!consented&&!consentLoading;
    final isCatalog=library&&studioChatCatalogQuestion(composer.text);
    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:960),child:Padding(padding:const EdgeInsets.fromLTRB(28,9,28,16),child:Column(mainAxisSize:MainAxisSize.min,children:[
      if(noticeText.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:SelectableText(noticeText,style:TextStyle(color:busy?c.onSurfaceVariant:c.error))),
      if(needsConsent&&!isCatalog)Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(12)),child:Row(children:[
-       Icon(Icons.privacy_tip_outlined,size:20,color:c.primary),const SizedBox(width:10),Expanded(child:Text('تفعيل مرة واحدة: يُرسل السؤال والسياق والمقتطفات وإحصاءات الفهرس إلى OpenAI. قد يستخدم التخطيط طلبًا إضافيًا من حصتك. أوقف الرصيد الإضافي لتجنب التكلفة. يمكنك إلغاء الموافقة من قائمة الحساب.',style:TextStyle(fontSize:12,height:1.6,color:c.onSurfaceVariant))),
+       Icon(Icons.privacy_tip_outlined,size:20,color:c.primary),const SizedBox(width:10),Expanded(child:Text('تفعيل مرة واحدة: يُرسل السؤال والسياق والمقتطفات وإحصاءات الفهرس عند الحاجة إلى $providerName. قد يستخدم التخطيط طلبًا إضافيًا. استخدم خطة مجانية دون فوترة، أو حصة اشتراك ChatGPT دون رصيد إضافي. يمكنك إلغاء الموافقة من قائمة الحساب.',style:TextStyle(fontSize:12,height:1.6,color:c.onSurfaceVariant))),
      ])),
      Container(decoration:BoxDecoration(color:c.surface,border:Border.all(color:c.outlineVariant),borderRadius:BorderRadius.circular(26),boxShadow:[BoxShadow(color:Colors.black.withValues(alpha:.045),blurRadius:20,offset:const Offset(0,5))]),padding:const EdgeInsets.fromLTRB(18,12,18,10),child:Column(mainAxisSize:MainAxisSize.min,children:[
        CallbackShortcuts(bindings:{const SingleActivator(LogicalKeyboardKey.enter,control:true):(){if(!busy&&(consented||isCatalog))unawaited(send());}},child:TextField(controller:composer,focusNode:focus,enabled:!busy,minLines:1,maxLines:5,maxLength:2000,textInputAction:TextInputAction.newline,style:const TextStyle(fontSize:17,height:1.6),decoration:const InputDecoration(hintText:'اسأل عن أي مسألة أو كتاب…',border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,counterText:'',filled:false))),
@@ -726,7 +773,8 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      Expanded(child:Column(children:[
        Container(height:72,padding:const EdgeInsets.symmetric(horizontal:22),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:c.outlineVariant))),child:Row(children:[
          IconButton(tooltip:'إظهار أو إخفاء المحادثات',onPressed:()=>setState(()=>showHistory=!showHistory),icon:const Icon(studioLucide.LucideIcons.panelRight,size:21)),
-         if(connect.usable)modelPicker()else TextButton(onPressed:busy?null:chooseAccount,child:const Text('ربط ChatGPT')),
+         providerPicker(),
+         if(providerReady)modelPicker()else TextButton(onPressed:busy||loadingProviders?null:provider=='chatgpt'?chooseAccount:configureFree,child:const Text('ربط المحرك')),
          const Spacer(),
          if(box.maxWidth>=850)Text('مساحة البحث العلمي',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
          const SizedBox(width:12),
