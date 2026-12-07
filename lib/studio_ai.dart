@@ -164,10 +164,12 @@ class StudioChatTurn{
  List<String> searchTerms=[];
  String searchMethod='';
  final agentResults=<Map<String,Object?>>[];
+ List<Map<String,Object?>> catalogBooks=[];
+ int catalogBookTotal=0;
  final agentTrace=<String>[];
  int aiRequests=0;
  List<StudioAiEvidence> sources=[];
- Map<String,Object?> toJson()=>{'question':question,'model':model,'library':library,'answer':answer,'complete':complete,'stopped':stopped,'catalog_answer':catalogAnswer,'search_terms':searchTerms,'search_method':searchMethod,'agent_results':agentResults,'agent_trace':agentTrace,'ai_requests':aiRequests,'sources':[for(final e in sources)e.toJson()]};
+ Map<String,Object?> toJson()=>{'question':question,'model':model,'library':library,'answer':answer,'complete':complete,'stopped':stopped,'catalog_answer':catalogAnswer,'search_terms':searchTerms,'search_method':searchMethod,'agent_results':agentResults,'catalog_books':catalogBooks,'catalog_book_total':catalogBookTotal,'agent_trace':agentTrace,'ai_requests':aiRequests,'sources':[for(final e in sources)e.toJson()]};
 }
 class StudioChatConversation{
  StudioChatConversation():created=DateTime.now();
@@ -292,15 +294,63 @@ StudioAgentPlan studioAgentParse(Object? raw){
  }
  return StudioAgentPlan(out,raw['more'] as bool);
 }
+// Conservative intent routing for explicit catalog lookups only. Research
+// questions and general book recommendations still use the model.
+({String query,bool author})? studioAgentCatalogIntent(String question){
+ final q=studioReferenceNormalize(question).trim();
+ final title=RegExp(r'^(?:هل يوجد|هل لديك|هل عندك|هل يتوفر|هل هو موجود) كتاب (.+?)(?: في (?:فهرس )?المكتبة(?: الشاملة)?| في الشاملة)?$').firstMatch(q);
+ if(title!=null)return (query:title.group(1)!,author:false);
+ final author=RegExp(r'^(?:ابحث عن|اعرض|اذكر|اريد|ارني|ما هي|ما) كتب (.+?)(?: الموجودة| المتوفرة| المتاحة)?(?: في (?:فهرس )?المكتبة(?: الشاملة)?| في الشاملة)$').firstMatch(q);
+ if(author!=null){
+   final name=author.group(1)!;
+   if(!RegExp(r'(?:^| )(?:عن|حول|في|تساعد|تناسب|لتعلم|لتنمية)(?: |$)').hasMatch(name))return (query:name,author:true);
+ }
+ return null;
+}
+String studioAgentAuthorKey(String name){
+ final n=studioReferenceNormalize(name);
+ // Well-known spelling variant; still require a matching local author row.
+ return n.replaceAll('ابن قيم الجوزية','ابن القيم').replaceAll('ابن القيم الجوزية','ابن القيم');
+}
+bool studioAgentWordsMatch(String text,String query){
+ final tokens=text.split(' ').toSet();
+ final words=query.split(' ').where((s)=>s.isNotEmpty);
+ return words.every((w)=>tokens.contains(w)||tokens.contains('ال$w')||(w.startsWith('ال')&&w.length>3&&tokens.contains(w.substring(2))));
+}
+List<Map<String,Object?>> studioAgentCatalogBooks(List<Map<String,Object?>> books,String query,{required bool author}){
+ final q=studioAgentAuthorKey(query);
+ if(q.isEmpty)return [];
+ final out=<Map<String,Object?>>[];
+ for(final b in books){
+   if(b['book_id'] is! int)continue;
+   final title=studioReferenceNormalize(str(b['book_name'])),name=studioAgentAuthorKey(str(b['author_name']));
+   bool match;
+   if(author){match=studioAgentWordsMatch(name,q);}
+   else{
+     match=studioAgentWordsMatch(title,q);
+     // A final "للثعالبي" or "لابن قتيبة" can qualify a title.
+     final words=q.split(' ');
+     for(var i=1;!match&&i<words.length;i++){
+       final part=words[i];
+       if(!part.startsWith('ل')||part.length<3)continue;
+       final authorWord=part.startsWith('لل')?'ا${part.substring(1)}':part.substring(1);
+       final suffix=[authorWord,...words.skip(i+1)].join(' ');
+       if(studioAgentWordsMatch(title,words.take(i).join(' '))&&studioAgentWordsMatch(name,suffix))match=true;
+     }
+   }
+   if(match)out.add({'book_id':b['book_id'],'title':str(b['book_name']),'author':str(b['author_name']),'category_id':b['book_category']});
+ }
+ return out;
+}
 List<Map<String,Object?>> studioAgentFindBooks(List<Map<String,Object?>> books,String query,{bool authorsOnly=false,int limit=6}){
- final q=studioReferenceNormalize(query),words=q.split(' ').where((s)=>s.isNotEmpty).toList();
+ final q=studioAgentAuthorKey(query),words=q.split(' ').where((s)=>s.isNotEmpty).toList();
  if(words.isEmpty||limit<1)return [];
  final matches=<({int score,Map<String,Object?> book})>[];
  for(final b in books){
    if(b['book_id'] is! int)continue;
-   final author=studioReferenceNormalize(str(b['author_name'])),title=studioReferenceNormalize(str(b['book_name']));
+   final author=studioAgentAuthorKey(str(b['author_name'])),title=studioReferenceNormalize(str(b['book_name']));
    final text=authorsOnly?author:'$title $author';
-   if(!words.every(text.contains))continue;
+   if(!studioAgentWordsMatch(text,q)&&!(!authorsOnly&&studioAgentCatalogBooks([b],query,author:false).isNotEmpty))continue;
    matches.add((score:(title==q&&!authorsOnly?100:title.contains(q)&&!authorsOnly?60:0)+(author==q?40:author.contains(q)?20:0),book:b));
  }
  matches.sort((a,b){final score=b.score.compareTo(a.score);return score!=0?score:(a.book['book_id'] as int).compareTo(b.book['book_id'] as int);});
@@ -566,7 +616,14 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
        return {'tool':call.name,'data':studioChatCatalog(owner.books,owner.categories),'text_search_ready':owner.researchReady&&owner.scopedReady,'access':'read_only_local_tools'};
      case 'find_books':case 'find_authors':
        final q=a['query'] as String;
-       return {'tool':call.name,'query':q,'rows':studioAgentFindBooks(owner.books,q,authorsOnly:call.name=='find_authors',limit:provider=='groq'?4:6),'bounded_results':true};
+       final all=studioAgentFindBooks(owner.books,q,authorsOnly:call.name=='find_authors',limit:owner.books.length);
+       final limit=provider=='groq'?4:8;
+       if(call.name=='find_books'){
+         final existing=turn.catalogBooks.map((b)=>b['book_id']).toSet();
+         for(final row in all){if(existing.add(row['book_id'])&&turn.catalogBooks.length<300)turn.catalogBooks.add(row);}
+         turn.catalogBookTotal=studioMath.max(turn.catalogBookTotal,all.length);
+       }
+       return {'tool':call.name,'query':q,'rows':all.take(limit).toList(),'matched_records':all.length,'bounded_results':all.length>limit};
      case 'search_text':
        final id=a['book_id'] as int?,field=a['field'] as String,terms=(a['terms'] as List).cast<String>().map((s)=>s.trim()).toList();
        if(id!=null&&!owner.byId.containsKey(id))return {'tool':call.name,'error':'معرف الكتاب غير موجود في الفهرس'};
@@ -598,9 +655,10 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    final seen=<String>{};
    turn.searchMethod='وكيل المكتبة — $providerName';
    // At most two planning requests + one final answer. No hidden retries.
-   for(var round=1;round<=2;round++){
+   final rounds=provider=='groq'?1:2;
+   for(var round=1;round<=rounds;round++){
      if(cancelled||!mounted)return;
-     setState(()=>turn.status='يحدد أدوات البحث · الجولة $round من 2…');
+     setState(()=>turn.status='يحدد أدوات البحث · الجولة $round من $rounds…');
      turn.aiRequests++;
      final raw=await infer(chosen,studioAgentPlanPrompt(turn.question,history,turn,round:round,compact:provider=='groq'),(_){},planning:true);
      if(cancelled||!mounted)return;
@@ -635,6 +693,15 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    final q=composer.text.trim(),chosen=model;
    if(busy||q.isEmpty||q.length>2000)return;
    final catalog=library?studioChatCatalog(owner.books,owner.categories):null;
+   final catalogIntent=library?studioAgentCatalogIntent(q):null;
+   if(catalogIntent!=null){
+     final rows=studioAgentCatalogBooks(owner.books,catalogIntent.query,author:catalogIntent.author);
+     final message=StudioChatTurn(q,'local-catalog',true)..catalogAnswer=true..complete=true..status=''..searchMethod='استعلام مباشر من الفهرس'..catalogBooks=rows.take(300).toList()..catalogBookTotal=rows.length;
+     message.answer=rows.isEmpty?'لم أجد سجلًا مطابقًا لعبارة البحث «${catalogIntent.query}» في الفهرس المحلي. هذا لا يثبت غياب الكتاب بصيغ عنوان أخرى.':'وجدت **${rows.length} سجلًا** مطابقًا لعبارة «${catalogIntent.query}» في فهرس مكتبتك. قد تشمل النتائج طبعات متعددة للكتاب نفسه. يمكنك فتح أي نتيجة في القارئ. لم يُستهلك أي طلب ذكاء اصطناعي.';
+     setState((){conversation.turns.add(message);composer.clear();noticeText='';});
+     WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
+     focus.requestFocus();return;
+   }
    if(library&&studioChatQuickCatalogQuestion(q)){
      final message=StudioChatTurn(q,'local-catalog',true)..catalogAnswer=true..complete=true..status=''..answer=studioChatCatalogAnswer(catalog!,engineReady:owner.researchReady&&owner.scopedReady);
      setState((){conversation.turns.add(message);composer.clear();noticeText='';});
@@ -683,7 +750,18 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(cancelled||!mounted)return;
      setState((){message.answer=answer;message.complete=true;message.status='';});
    }catch(e){
-     if(mounted&&!cancelled)setState((){if(turn==null){noticeText='$e';}else{turn.error='$e';turn.status='تعذر إكمال الإجابة';}});
+     if(mounted&&!cancelled)setState((){
+       if(turn==null){noticeText='$e';}
+       else{
+         turn.error='$e';turn.status='تعذر إكمال الإجابة';
+         if(e is StudioFreeRateLimit){
+           turn.agentTrace.add('توقف عند حد استخدام المزود؛ لم تُرسل طلبات إضافية');
+           if(turn.answer.isEmpty&&turn.sources.isNotEmpty)turn.answer='توقف التحليل بسبب حد الاستخدام. الشواهد المسترجعة متاحة أدناه للمراجعة، ولم يولّد النموذج خلاصة لها.';
+           else if(turn.answer.isEmpty&&turn.catalogBooks.isNotEmpty)turn.answer='توقف التحليل بسبب حد الاستخدام. يمكنك الاطلاع على سجلات الفهرس التي استُرجعت قبل التوقف.';
+           else if(turn.answer.isNotEmpty)turn.answer+='\n\n*توقفت الإجابة قبل اكتمالها.*';
+         }
+       }
+     });
    }finally{
      token?.cancel();token=null;active=null;
      if(mounted){setState(()=>busy=false);focus.requestFocus();}
@@ -720,6 +798,25 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(mounted)setState(()=>noticeText='حُفظت المحادثة.');
    }catch(e){if(mounted)setState(()=>noticeText='$e');}
  }
+ Future<void> openCatalogBook(int id)async{
+   if(busy)return;
+   final book=owner.byId[id];
+   if(book==null)return;
+   Navigator.pop(context);
+   await owner.openBook(book);
+ }
+ Widget catalogResults(StudioChatTurn turn){
+   final c=chatTheme.colorScheme;
+   return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:c.outlineVariant)),child:ExpansionTile(
+     initiallyExpanded:turn.catalogAnswer,
+     title:Text('سجلات الكتب · ${turn.catalogBooks.length} معروضة',style:const TextStyle(fontWeight:FontWeight.w600)),
+     subtitle:Text(turn.catalogAnswer?'${turn.catalogBookTotal} سجلًا مطابقًا · الطبعات مستقلة':'نتائج الفهرس المسترجعة فعليًا · ليست اقتباسات'),
+     children:[SizedBox(height:studioMath.min(400.0,turn.catalogBooks.length*72.0),child:ListView.builder(itemCount:turn.catalogBooks.length,itemBuilder:(_,i){
+       final row=turn.catalogBooks[i];
+       return ListTile(dense:true,leading:const Icon(Icons.menu_book_outlined),title:Text(str(row['title']),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(str(row['author']),maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'فتح الكتاب',onPressed:busy?null:()=>openCatalogBook(row['book_id'] as int),icon:const Icon(Icons.open_in_new,size:18)));
+     })),if(turn.catalogAnswer&&turn.catalogBookTotal>turn.catalogBooks.length)const Padding(padding:EdgeInsets.all(10),child:Text('اعرض نتائج أكثر عبر تضييق عنوان الكتاب أو المؤلف.'))],
+   ));
+ }
  Widget answer(StudioChatTurn turn){
    final theme=chatTheme,colors=theme.colorScheme;
    final base=(theme.textTheme.bodyLarge??const TextStyle()).copyWith(fontFamily:'Studio IBM Plex Arabic',fontSize:19,height:1.8,color:colors.onSurface,fontFamilyFallback:studioArabicFallbacks);
@@ -745,6 +842,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
          if(n>0&&n<=turn.sources.length)unawaited(preview(turn.sources[n-1]));
        },
      ),
+     if(turn.catalogBooks.isNotEmpty)catalogResults(turn),
      if(turn.stopped)Text('إجابة غير مكتملة — أوقفت التوليد.',style:theme.textTheme.bodySmall),
      if(turn.error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:SelectableText(turn.error,style:TextStyle(color:colors.error))),
      if(turn.complete||turn.stopped||turn.error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
@@ -805,7 +903,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      menuItem(title:'بحث في المكتبة',detail:'تحليل موثق بنصوص الكتب الأصلية',icon:studioLucide.LucideIcons.bookOpen,selected:library,onPressed:busy?null:()=>setState(()=>library=true)),
      menuItem(title:'محادثة عامة',detail:'دون استرجاع نصوص المكتبة',icon:Icons.chat_bubble_outline,selected:!library,onPressed:busy?null:()=>setState(()=>library=false)),
      const Divider(),
-     menuItem(title:'وكيل المكتبة',detail:'حتى جولتين لاختيار الأدوات، ثم الإجابة (3 طلبات كحد أقصى)',icon:studioLucide.LucideIcons.sparkles,selected:smartPlan,onPressed:busy?null:()=>setState(()=>smartPlan=!smartPlan)),
+     menuItem(title:'وكيل المكتبة',detail:'حتى جولتين للأدوات ثم الإجابة؛ Groq جولة واحدة لتقليل الحصة',icon:studioLucide.LucideIcons.sparkles,selected:smartPlan,onPressed:busy?null:()=>setState(()=>smartPlan=!smartPlan)),
    ],builder:(ctx,controller,child)=>TextButton(onPressed:busy?null:(){if(controller.isOpen){controller.close();}else{controller.open();}},style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:11,vertical:8),backgroundColor:c.surfaceContainerLow,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(11))),child:Row(mainAxisSize:MainAxisSize.min,children:[
      Icon(library?studioLucide.LucideIcons.bookOpen:Icons.chat_bubble_outline,size:17,color:c.primary),const SizedBox(width:7),Text(library?'بحث في المكتبة':'محادثة عامة',style:TextStyle(fontSize:13,color:c.onSurface)),const SizedBox(width:7),Icon(studioLucide.LucideIcons.chevronDown,size:15,color:c.onSurfaceVariant),
    ])));
@@ -884,7 +982,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  Widget input(){
    final c=chatTheme.colorScheme;
    final needsConsent=providerReady&&!consented&&!consentLoading;
-   final isCatalog=library&&studioChatQuickCatalogQuestion(composer.text);
+   final isCatalog=library&&(studioChatQuickCatalogQuestion(composer.text)||studioAgentCatalogIntent(composer.text)!=null);
    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:960),child:Padding(padding:const EdgeInsets.fromLTRB(28,9,28,16),child:Column(mainAxisSize:MainAxisSize.min,children:[
      if(noticeText.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:SelectableText(noticeText,style:TextStyle(color:busy?c.onSurfaceVariant:c.error))),
      if(needsConsent&&!isCatalog)Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(12)),child:Row(children:[

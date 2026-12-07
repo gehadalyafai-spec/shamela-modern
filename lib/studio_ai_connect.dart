@@ -357,6 +357,16 @@ const studioFreeProviders={
 };
 bool studioFreeKeyValid(String key)=>key.length>=16&&key.length<=512&&RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(key);
 String studioFreeIdentity(String provider,String key)=>'free:$provider:${studioCrypto.sha256.convert(utf8.encode(key))}';
+class StudioFreeRateLimit implements Exception{
+ const StudioFreeRateLimit(this.provider,this.retryAfter);
+ final String provider;
+ final int? retryAfter;
+ @override String toString()=>'$provider — تجاوز حد الاستخدام (HTTP 429). ${retryAfter==null?'راجع الحصة اليومية وحد الدقيقة لدى المزود.':'مدة الانتظار التي أشار إليها الخادم: $retryAfter ثانية.'} لم تُعد المحاولة تلقائيًا.';
+}
+int? studioFreeRetrySeconds(String? value){
+ final n=int.tryParse(value??'');
+ return n!=null&&n>=0?n:null;
+}
 class StudioFreeClient{
  final _keys=<String,String>{};
  HttpClient? _http;
@@ -395,6 +405,7 @@ class StudioFreeClient{
        req.headers.set(HttpHeaders.acceptHeader,'text/event-stream');
        req.write(jsonEncode({'model':model,'messages':[{'role':'user','content':prompt}],'stream':true,if(provider=='gemini')'max_tokens':maxTokens else 'max_completion_tokens':maxTokens}));
        final res=await req.close();
+       if(res.statusCode==429)throw StudioFreeRateLimit(config.name,studioFreeRetrySeconds(res.headers.value('retry-after')));
        if(res.statusCode!=200){
          final message=switch(res.statusCode){401=>'المفتاح غير صالح.',403=>'المفتاح أو المشروع غير مصرح له بالنموذج.',404=>'النموذج غير متاح حاليًا.',429=>'انتهت الحصة أو تجاوزت حد الدقيقة. جرّب لاحقًا أو قلل التخطيط الذكي.',402=>'يتطلب المشروع رصيدًا أو فوترة. لن ينتقل البرنامج إلى خدمة مدفوعة.',_=>'تعذر تنفيذ الطلب. تحقق من المشروع والنموذج.'};
          throw StateError('${config.name} — HTTP ${res.statusCode}: $message');

@@ -28,6 +28,25 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('explicit catalog requests use deterministic local records without provider quota',(){
+    final rows=<Map<String,Object?>>[
+      {'book_id':11235,'book_name':'فقه اللغة وسر العربية','author_name':'أبو منصور الثعالبي'},
+      {'book_id':1,'book_name':'الفوائد','author_name':'ابن قيم الجوزية'},
+      {'book_id':2,'book_name':'الفوائد - طبعة أخرى','author_name':'ابن القيم'},
+      {'book_id':3,'book_name':'شرح كتب ابن القيم','author_name':'باحث آخر'},
+    ];
+    final a=studioAgentCatalogIntent('هل يوجد كتاب فقه اللغة وسر العربية للثعالبي في المكتبة؟')!;
+    expect(a.author,isFalse);
+    expect(studioAgentCatalogBooks(rows,a.query,author:a.author).single['book_id'],11235);
+    final b=studioAgentCatalogIntent('ابحث عن كتب ابن القيم الموجودة في فهرس المكتبة.')!;
+    expect(b.author,isTrue);
+    expect(studioAgentCatalogBooks(rows,b.query,author:b.author).map((r)=>r['book_id']),[1,2]);
+    expect(studioAgentCatalogIntent('ما حكم التلفظ بالنية؟'),isNull);
+    expect(studioAgentCatalogIntent('ابحث عن كتب في الفقه الموجودة في المكتبة'),isNull);
+    expect(studioFreeRetrySeconds('17'),17);
+    expect(studioFreeRetrySeconds('invalid'),isNull);
+  });
+
   test('agent validates allowed read-only tools and bounded requests',(){
     final plan=studioAgentParse({'calls':[{'tool':'find_books','args':{'query':'فقه اللغة'}},{'tool':'search_text','args':{'terms':['التلفظ بالنية'],'field':'body','book_id':42}}],'more':true});
     expect(plan.calls.length,2);
