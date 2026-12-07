@@ -175,12 +175,92 @@ class StudioChatTurn{
  List<StudioAiEvidence> sources=[];
  Map<String,Object?> toJson()=>{'question':question,'model':model,'library':library,'answer':answer,'complete':complete,'stopped':stopped,'catalog_answer':catalogAnswer,'search_terms':searchTerms,'search_method':searchMethod,'agent_results':agentResults,'catalog_books':catalogBooks,'catalog_book_total':catalogBookTotal,'agent_trace':agentTrace,'quote_checks':quoteChecks,'research_depth':researchDepth,'round_budget':roundBudget,'page_reads':pageReads,'ai_requests':aiRequests,'sources':[for(final e in sources)e.toJson()]};
 }
+// Local archive is opt-in, stored separately from original library and keys.
+// Restore only completed/aborted snapshots, never active requests.
+List<StudioChatConversation> studioChatRestoreArchive(Object? raw){
+ if(raw is! Map||raw['format']!='shamela-ai-archive-v1'||raw['conversations'] is! List)throw const FormatException('صيغة سجل المحادثات غير صالحة');
+ final result=<StudioChatConversation>[];
+ String text(Object? v,int limit)=>v is String?studioAiBound(v,limit):'';
+ for(final row in (raw['conversations'] as List).take(40)){
+   if(row is! Map||row['turns'] is! List)continue;
+   final key=row['account_key'];
+   if(key is! String||!RegExp(r'^shamela\.ai\.research-consent\.v1\.[a-f0-9]{64}$').hasMatch(key))continue;
+   final chat=StudioChatConversation(createdAt:DateTime.tryParse(text(row['created'],60)))..accountKey=key..project=text(row['project'],80)..customTitle=text(row['title'],80);
+   for(final item in (row['turns'] as List).take(40)){
+     if(item is! Map||item['question'] is! String||item['model'] is! String)continue;
+     final turn=StudioChatTurn(text(item['question'],2000),text(item['model'],200),item['library']==true)
+       ..answer=text(item['answer'],100000)..complete=item['complete']==true..stopped=item['stopped']==true
+       ..error=text(item['error'],1000)..status=''..searchMethod=text(item['search_method'],200);
+     if(!turn.complete&&!turn.stopped&&turn.error.isEmpty)turn.stopped=true;
+     final req=item['ai_requests'];if(req is int)turn.aiRequests=req.clamp(0,5).toInt();
+     if(item['agent_trace'] is List)turn.agentTrace.addAll((item['agent_trace'] as List).whereType<String>().take(12).map((s)=>studioAiBound(s,200)));
+     if(item['search_terms'] is List)turn.searchTerms=(item['search_terms'] as List).whereType<String>().take(24).map((s)=>studioAiBound(s,150)).toList();
+     if(item['sources'] is List){
+       for(final s in (item['sources'] as List).take(10)){
+         if(s is! Map||s['id'] is! String||!RegExp(r'^[1-9]\d{0,9}-[1-9]\d{0,9}$').hasMatch(s['id'] as String)||!['body','foot'].contains(s['field'])||s['text'] is! String)continue;
+         turn.sources.add(StudioAiEvidence(id:s['id'] as String,field:s['field'] as String,text:text(s['text'],2000),citation:text(s['citation'],500),book:text(s['book'],250),author:text(s['author'],200),pageMapped:s['local_page_mapped']==true,terms:const [])..exactLocalVerified=s['exact_local_excerpt_verified']==true);
+       }
+     }
+     // Do not renumber damaged source lists: discard their linkable snapshots.
+     if(item['sources'] is List&&(item['sources'] as List).length!=turn.sources.length)turn.sources.clear();
+     turn.quoteChecks=studioAgentAnswerChecks(turn.answer,turn.sources);
+     if(item['catalog_books'] is List){
+       for(final b in (item['catalog_books'] as List).take(300)){
+         if(b is! Map||b['book_id'] is! int||(b['book_id'] as int)<=0||!turn.catalogBookIds.add(b['book_id'] as int))continue;
+         turn.catalogBooks.add({'book_id':b['book_id'],'title':text(b['title'],300),'author':text(b['author'],200),'category_id':b['category_id'] is int?b['category_id']:null});
+       }
+       final total=item['catalog_book_total'];
+       turn.catalogBookTotal=total is int?studioMath.max(turn.catalogBooks.length,total.clamp(0,100000).toInt()):turn.catalogBooks.length;
+     }
+     chat.turns.add(turn);
+   }
+   if(chat.turns.isNotEmpty)result.add(chat);
+ }
+ return result;
+}
+String studioChatArchive(List<StudioChatConversation> chats){
+ final rows=<Map<String,Object?>>[];
+ var budget=5*1024*1024;
+ for(final chat in chats.where((c)=>c.turns.isNotEmpty&&c.accountKey!=null).take(40)){
+   final turns=<Map<String,Object?>>[];
+   for(final t in chat.turns.reversed.take(40)){
+     final row=t.toJson()..remove('agent_results')..['error']=t.error;
+     final size=utf8.encode(jsonEncode(row)).length;
+     if(size>budget)break;
+     budget-=size;turns.insert(0,row);
+   }
+   if(turns.isNotEmpty)rows.add({'created':chat.created.toIso8601String(),'account_key':chat.accountKey,'title':chat.customTitle,'project':chat.project,'turns':turns});
+ }
+ return jsonEncode({'format':'shamela-ai-archive-v1','conversations':rows});
+}
+String studioChatMarkdownExport(StudioChatConversation chat){
+ final out=StringBuffer('# ${chat.title}\n\n');
+ if(chat.project.isNotEmpty)out.writeln('المشروع: ${chat.project}\n');
+ for(final t in chat.turns){
+   out.writeln('## السؤال\n\n${t.question}\n\n## الإجابة — ${t.model}\n\n${t.answer}\n');
+   if(!t.complete)out.writeln('> إجابة غير مكتملة.\n');
+   if(t.sources.isNotEmpty){
+     out.writeln('### المصادر المسترجعة\n');
+     for(var i=0;i<t.sources.length;i++){
+       final s=t.sources[i];out.writeln('- [S${i+1}] ${s.citation} — ${s.field} — ${s.url}');
+       out.writeln('  ${s.text.replaceAll('\n',' ')}\n');
+     }
+   }
+   if(t.catalogBooks.isNotEmpty){
+     out.writeln('### سجلات الفهرس (${t.catalogBooks.length} من ${t.catalogBookTotal})\n');
+     for(final b in t.catalogBooks){out.writeln('- ${b['title']} — ${b['author']} (معرف ${b['book_id']})');}
+   }
+   out.writeln('\n---\n');
+ }
+ return out.toString();
+}
 class StudioChatConversation{
- StudioChatConversation():created=DateTime.now();
+ StudioChatConversation({DateTime? createdAt}):created=createdAt??DateTime.now();
  final DateTime created;
  String? accountKey;
+ String project='',customTitle='';
  final turns=<StudioChatTurn>[];
- String get title=>turns.isEmpty?'محادثة جديدة':studioAiBound(turns.first.question,65);
+ String get title=>customTitle.isNotEmpty?customTitle:turns.isEmpty?'محادثة جديدة':studioAiBound(turns.first.question,65);
 }
 List<String> studioChatSearchTerms(String question,{String previous='' }){
  final raw=RegExp(r'[\u0621-\u063A\u0641-\u064A\u064B-\u065F\u0670]+').allMatches(question).map((m)=>m.group(0)!).toList();
@@ -443,9 +523,18 @@ List<Map<String,Object?>> studioAgentPromptResults(List<Map<String,Object?>> res
  final out=<Map<String,Object?>>[];
  var budget=compact?3600:8500;
  for(final r in results.reversed){
-   final size=jsonEncode(r).length;
+   Map<String,Object?> entry=r;
+   if(r['tool']=='library_info'&&r['data'] is Map&&compact){
+     final data=r['data'] as Map;
+     entry={...r,'data':{for(final k in data.keys)if(k!='categories')k.toString():data[k]},'category_list_omitted':true};
+   }
+   var size=jsonEncode(entry).length;
+   if(size>budget&&entry['rows'] is List){
+     entry={...entry,'rows':(entry['rows'] as List).take(2).toList(),if(entry['book_rows'] is List)'book_rows':(entry['book_rows'] as List).take(2).toList(),'prompt_rows_truncated':true};
+     size=jsonEncode(entry).length;
+   }
    if(size>budget)continue;
-   budget-=size;out.insert(0,r);
+   budget-=size;out.insert(0,entry);
  }
  return out;
 }
@@ -506,6 +595,9 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  String noticeText='';
  StudioChatReading reading=const StudioChatReading();
  bool readingLoading=true;
+ bool showSourceRail=false;
+ String historyQuery='';
+ StudioChatTurn? inspectedTurn;
  bool busy=false,library=true,cancelled=false,showHistory=true,consented=false,consentLoading=false;
  int researchDepth=1;
  final modelMenu=MenuController(),modeMenu=MenuController(),accountMenu=MenuController(),providerMenu=MenuController();
@@ -522,6 +614,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  StudioChatTurn? active;
  @override void initState(){
    super.initState();
+   restoreChatArchive();
    if(conversations.isEmpty)conversations.add(StudioChatConversation());
    conversation=conversations.first;
    if(connect.models.isNotEmpty)model=connect.models.first.slug;
@@ -529,6 +622,63 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    unawaited(initProviders());
    unawaited(loadReading());
    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});
+ }
+ void restoreChatArchive(){
+   if(owner.studioAiArchiveLoaded)return;
+   owner.studioAiArchiveLoaded=true;
+   final db=owner.profile;
+   if(db==null||!owner.profileWritable)return;
+   try{
+     db.execute('CREATE TABLE IF NOT EXISTS ai_chat_archive (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+     final rows=db.select('SELECT data FROM ai_chat_archive WHERE id=1');
+     if(rows.isEmpty)return;
+     final raw=rows.first['data'] as String;
+     if(raw.length>6*1024*1024)throw const FormatException('السجل كبير جدًا');
+     final restored=studioChatRestoreArchive(jsonDecode(raw));
+     owner.studioAiArchiveEnabled=true;
+     if(conversations.isEmpty)conversations.addAll(restored);
+   }catch(_){noticeText='تعذر استعادة سجل المحادثات المحلي؛ لم تُحذف بياناته.';}
+ }
+ void persistChatArchive(){
+   if(!owner.studioAiArchiveEnabled)return;
+   try{
+     final db=owner.profile;if(db==null||!owner.profileWritable)throw StateError('التخزين المحلي غير متاح');
+     db.execute('CREATE TABLE IF NOT EXISTS ai_chat_archive (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+     db.execute('INSERT OR REPLACE INTO ai_chat_archive(id,data) VALUES(1,?)',[studioChatArchive(conversations)]);
+   }catch(_){noticeText='تعذر حفظ سجل المحادثات المحلي.';}
+ }
+ Future<void> toggleArchive()async{
+   if(busy)return;
+   final enabled=owner.studioAiArchiveEnabled;
+   final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:Text(enabled?'إيقاف حفظ المحادثات؟':'حفظ المحادثات محليًا؟'),content:Text(enabled?'سيُحذف السجل الدائم من قاعدة البيانات الشخصية، وتبقى المحادثات في ذاكرة الجلسة الحالية. لا يشمل ذلك النسخ التي صدّرتها.':'تُحفظ حتى 40 محادثة و40 رسالة لكل محادثة ضمن حد حجمي محلي. قاعدة البيانات الشخصية ليست مشفرة؛ لا تخزن أسئلة حساسة على جهاز مشترك. لا تُحفظ مفاتيح API أو رموز الدخول.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:Text(enabled?'إيقاف وحذف':'تفعيل الحفظ'))]));
+   if(yes!=true||!mounted)return;
+   try{
+     final db=owner.profile;if(db==null||!owner.profileWritable)throw StateError('التخزين المحلي غير متاح');
+     db.execute('CREATE TABLE IF NOT EXISTS ai_chat_archive (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+     if(enabled){db.execute('DELETE FROM ai_chat_archive WHERE id=1');owner.studioAiArchiveEnabled=false;}
+     else{db.execute('INSERT OR REPLACE INTO ai_chat_archive(id,data) VALUES(1,?)',[studioChatArchive(conversations)]);owner.studioAiArchiveEnabled=true;}
+     setState((){noticeText='';});
+   }catch(_){setState(()=>noticeText='تعذر تعديل إعداد حفظ المحادثات.');}
+ }
+ Future<void> editChat(StudioChatConversation item)async{
+   if(busy)return;
+   var title=item.customTitle,project=item.project;
+   final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('تنظيم المحادثة'),content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
+     TextFormField(initialValue:title,maxLength:80,onChanged:(v)=>title=v,decoration:InputDecoration(labelText:'اسم المحادثة',hintText:item.title)),
+     TextFormField(initialValue:project,maxLength:80,onChanged:(v)=>project=v,decoration:const InputDecoration(labelText:'اسم المشروع أو الموضوع (اختياري)')),
+   ])),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حفظ'))]));
+   if(yes!=true||!mounted)return;
+   setState((){item.customTitle=title.trim();item.project=project.trim();persistChatArchive();});
+ }
+ Future<void> deleteChat(StudioChatConversation item)async{
+   if(busy)return;
+   final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('حذف المحادثة؟'),content:Text(item.title),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));
+   if(yes!=true||!mounted)return;
+   setState((){
+     conversations.remove(item);
+     if(identical(item,conversation)){if(conversations.isEmpty)conversations.add(StudioChatConversation());conversation=conversations.first;inspectedTurn=null;}
+     persistChatArchive();
+   });
  }
  Future<void> loadReading()async{
    var value=const StudioChatReading();
@@ -564,6 +714,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    await free.load();if(!mounted)return;
    setState((){loadingProviders=false;if(!connect.usable){provider=free.key('gemini')!=null?'gemini':free.key('groq')!=null?'groq':'gemini';model=providerModels.isEmpty?null:providerModels.first.slug;}});
    if(providerReady)await loadConsent();
+   if(mounted&&conversation.accountKey!=null&&conversation.accountKey!=providerConsentKey)setState((){conversation=StudioChatConversation();conversations.insert(0,conversation);});
  }
  Future<void> selectProvider(String value)async{
    if(busy||loadingProviders||value==provider)return;
@@ -935,7 +1086,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      });
    }finally{
      token?.cancel();token=null;active=null;
-     if(mounted){setState(()=>busy=false);focus.requestFocus();}
+     if(mounted){setState((){busy=false;persistChatArchive();});focus.requestFocus();}
    }
  }
  Future<void> preview(StudioAiEvidence e)async{
@@ -961,11 +1112,16 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    ));
  }
  Future<void> exportChat()async{
+   final format=await showDialog<String>(context:context,builder:(d)=>SimpleDialog(title:const Text('تصدير المحادثة'),children:[
+     SimpleDialogOption(onPressed:()=>Navigator.pop(d,'md'),child:const Text('Markdown — نص البحث والمراجع')),
+     SimpleDialogOption(onPressed:()=>Navigator.pop(d,'json'),child:const Text('JSON — بيانات البحث')),
+   ]));
+   if(format==null||!mounted)return;
    try{
-     final dest=await fs.getSaveLocation(suggestedName:'Shamela-AI-chat.json',acceptedTypeGroups:const [fs.XTypeGroup(label:'JSON',extensions:['json'])]);
+     final dest=await fs.getSaveLocation(suggestedName:'Shamela-AI-chat.$format',acceptedTypeGroups:[fs.XTypeGroup(label:format=='md'?'Markdown':'JSON',extensions:[format])]);
      if(dest==null||!mounted)return;
      final f=File(dest.path);await f.create(exclusive:true);
-     await f.writeAsString(const JsonEncoder.withIndent('  ').convert({'format':'shamela-chat-v1','title':conversation.title,'created':conversation.created.toIso8601String(),'turns':[for(final t in conversation.turns)t.toJson()]}),flush:true);
+     await f.writeAsString(format=='md'?studioChatMarkdownExport(conversation):const JsonEncoder.withIndent('  ').convert({'format':'shamela-chat-v1','title':conversation.title,'project':conversation.project,'created':conversation.created.toIso8601String(),'turns':[for(final t in conversation.turns)t.toJson()]}),flush:true);
      if(mounted)setState(()=>noticeText='حُفظت المحادثة.');
    }catch(e){if(mounted)setState(()=>noticeText='$e');}
  }
@@ -1055,7 +1211,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      if(turn.error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:SelectableText(turn.error,style:TextStyle(color:colors.error))),
      if(turn.complete||turn.stopped||turn.error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
        if(turn.answer.isNotEmpty)IconButton(tooltip:'نسخ الإجابة',onPressed:()=>Clipboard.setData(ClipboardData(text:turn.answer)),icon:const Icon(Icons.copy_outlined,size:19)),
-       if(turn.sources.isNotEmpty)OutlinedButton.icon(onPressed:busy?null:()=>sources(turn),icon:const Icon(Icons.menu_book_outlined,size:18),label:Text('المصادر (${turn.sources.length})')),
+       if(turn.sources.isNotEmpty)OutlinedButton.icon(onPressed:busy?null:(){if(MediaQuery.sizeOf(context).width>=1250){setState((){inspectedTurn=turn;showSourceRail=true;});}else{unawaited(sources(turn));}},icon:const Icon(Icons.menu_book_outlined,size:18),label:Text('المصادر (${turn.sources.length})')),
        if(turn.complete&&turn.library&&!turn.catalogAnswer)Text('راجع النسبة والاستدلال قبل الاعتماد.',style:theme.textTheme.bodySmall),
        if(turn.aiRequests>0||turn.searchTerms.isNotEmpty||turn.agentTrace.isNotEmpty)TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('مسار البحث'),content:SelectableText('${turn.searchMethod}\n${turn.searchTerms.join('\n')}\nالشواهد المسترجعة: ${turn.sources.length}\nطلبات النموذج: ${turn.aiRequests}\n${turn.agentTrace.join('\n')}'),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إغلاق'))])),icon:const Icon(Icons.manage_search,size:18),label:const Text('مسار البحث')),
      ])),
@@ -1142,6 +1298,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
  }
  Widget historyPanel(){
    final theme=chatTheme,c=theme.colorScheme;
+   final visible=conversations.where((item)=>historyQuery.trim().isEmpty||studioReferenceNormalize('${item.title} ${item.project}').contains(studioReferenceNormalize(historyQuery))).toList();
    return Container(width:282,color:c.surfaceContainerLow,padding:const EdgeInsets.fromLTRB(15,20,15,16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      Row(children:[
        Container(width:36,height:36,decoration:BoxDecoration(color:c.primary,borderRadius:BorderRadius.circular(11)),child:Icon(studioLucide.LucideIcons.bookOpen,color:c.onPrimary,size:20)),
@@ -1153,13 +1310,17 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
      const SizedBox(height:26),
      Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Text('المحادثات الأخيرة',style:theme.textTheme.labelMedium?.copyWith(color:c.onSurfaceVariant))),
      const SizedBox(height:10),
-     Expanded(child:ListView.builder(itemCount:conversations.length,itemBuilder:(_,i){
-       final item=conversations[i],selected=identical(item,conversation);
-       return Padding(padding:const EdgeInsets.only(bottom:5),child:Material(color:selected?c.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(12),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:busy?null:(){setState(()=>conversation=item);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});},child:Padding(padding:const EdgeInsets.symmetric(horizontal:11,vertical:13),child:Row(children:[
-         Icon(Icons.chat_bubble_outline,size:17,color:selected?c.primary:c.onSurfaceVariant),const SizedBox(width:10),Expanded(child:Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:14,fontWeight:selected?FontWeight.w600:FontWeight.w400))),
+     TextField(onChanged:(v)=>setState(()=>historyQuery=v),decoration:const InputDecoration(isDense:true,prefixIcon:Icon(Icons.search,size:18),hintText:'بحث في المحادثات')),
+     const SizedBox(height:8),
+     Expanded(child:ListView.builder(itemCount:visible.length,itemBuilder:(_,i){
+       final item=visible[i],selected=identical(item,conversation);
+       return Padding(padding:const EdgeInsets.only(bottom:5),child:Material(color:selected?c.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(12),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:busy?null:(){setState((){conversation=item;inspectedTurn=null;});WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)bottom(force:true);});},child:Padding(padding:const EdgeInsets.symmetric(horizontal:11,vertical:13),child:Row(children:[
+         Icon(Icons.chat_bubble_outline,size:17,color:selected?c.primary:c.onSurfaceVariant),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:14,fontWeight:selected?FontWeight.w600:FontWeight.w400)),if(item.project.isNotEmpty)Text(item.project,maxLines:1,overflow:TextOverflow.ellipsis,style:theme.textTheme.labelSmall)])),
+         PopupMenuButton<String>(enabled:!busy,padding:EdgeInsets.zero,icon:const Icon(Icons.more_horiz,size:18),onSelected:(v){if(v=='edit'){unawaited(editChat(item));}else if(v=='delete'){unawaited(deleteChat(item));}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('تسمية وتنظيم')),PopupMenuItem(value:'delete',child:Text('حذف'))]),
        ])))));
      })),
      const Divider(),
+     TextButton.icon(onPressed:busy?null:toggleArchive,icon:Icon(owner.studioAiArchiveEnabled?Icons.save_outlined:Icons.history,size:18),label:Text(owner.studioAiArchiveEnabled?'الحفظ المحلي مفعّل':'تفعيل حفظ المحادثات')),
      accountPicker(),
    ]));
  }
@@ -1227,6 +1388,29 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
    );
    return Theme(data:localTheme,child:Builder(builder:(ctx)=>chatShell(ctx)));
  }
+ Widget sourceRail(){
+   final theme=chatTheme,c=theme.colorScheme;
+   final chosen=inspectedTurn;
+   final turn=chosen!=null&&conversation.turns.contains(chosen)?chosen:studioFirst(conversation.turns.reversed.where((t)=>t.sources.isNotEmpty));
+   return Container(width:310,color:c.surfaceContainerLow,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+       Icon(Icons.menu_book_outlined,color:c.primary,size:20),const SizedBox(width:8),
+       Expanded(child:Text('المصادر · ${turn?.sources.length??0}',style:theme.textTheme.titleMedium)),
+       IconButton(tooltip:'إغلاق المصادر',onPressed:()=>setState(()=>showSourceRail=false),icon:const Icon(Icons.close,size:20)),
+     ])),
+     const Divider(height:1),
+     if(turn==null)const Padding(padding:EdgeInsets.all(16),child:Text('تظهر هنا شواهد البحث بعد استرجاعها من الكتب.')),
+     if(turn!=null)Expanded(child:ListView(padding:const EdgeInsets.all(10),children:[
+       Text(turn.question,maxLines:3,overflow:TextOverflow.ellipsis,style:theme.textTheme.bodySmall),
+       const SizedBox(height:8),
+       for(var i=0;i<turn.sources.length;i++)Card(elevation:0,child:ExpansionTile(
+         title:Text('${i+1}. ${turn.sources[i].book}',maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:14,fontWeight:FontWeight.w600)),
+         subtitle:Text(turn.sources[i].citation,maxLines:3,overflow:TextOverflow.ellipsis,style:theme.textTheme.bodySmall),
+         children:[Padding(padding:const EdgeInsets.all(12),child:SelectableText(turn.sources[i].text,style:TextStyle(fontFamily:reading.font,fontSize:reading.size,height:reading.height))),TextButton.icon(onPressed:busy?null:()=>preview(turn.sources[i]),icon:const Icon(Icons.open_in_new,size:16),label:Text(turn.sources[i].field=='foot'?'فتح الحاشية':'فتح المتن'))],
+       )),
+     ])),
+   ]));
+ }
  Widget chatShell(BuildContext ctx){
    _chatThemeContext=ctx;
    final c=Theme.of(ctx).colorScheme;
@@ -1240,6 +1424,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
          const Spacer(),
          if(box.maxWidth>=850)Text('مساحة البحث العلمي',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
          const SizedBox(width:12),
+         if(box.maxWidth>=1250)IconButton(tooltip:'مساحة المصادر',onPressed:()=>setState(()=>showSourceRail=!showSourceRail),icon:const Icon(Icons.menu_book_outlined,size:22)),
          IconButton(tooltip:'مظهر المحادثة والخط',onPressed:readingLoading?null:readingSettings,icon:const Icon(Icons.text_fields,size:22)),
          IconButton(tooltip:'محادثة جديدة',onPressed:busy?null:newChat,icon:const Icon(Icons.add_comment_outlined,size:21)),
          IconButton(tooltip:'تصدير المحادثة',onPressed:busy||conversation.turns.isEmpty?null:exportChat,icon:const Icon(Icons.download_outlined,size:21)),
@@ -1248,6 +1433,7 @@ class _StudioAiScreenState extends State<_StudioAiScreen>{
        Expanded(child:conversation.turns.isEmpty?welcome():ListView.builder(controller:scroll,padding:const EdgeInsets.only(top:36,bottom:12),itemCount:conversation.turns.length,itemBuilder:(_,i)=>Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:reading.width),child:Padding(padding:const EdgeInsets.symmetric(horizontal:32),child:answer(conversation.turns[i])))))),
        input(),
      ])),
+     if(showSourceRail&&box.maxWidth>=1250)...[VerticalDivider(width:1,thickness:1,color:c.outlineVariant),sourceRail()],
    ]))));
  }
 }

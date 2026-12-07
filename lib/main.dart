@@ -75,6 +75,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
  final studioAiConnection=StudioConnectClient();
  final studioFreeConnection=StudioFreeClient();
  final studioAiConversations=<StudioChatConversation>[];
+ bool studioAiArchiveLoaded=false,studioAiArchiveEnabled=false;
  List<Map<String,Object?>> books=[], categories=[], pages=[];
  Map<String,Object?>? selected;
  String query='', body='', error='', startup='';

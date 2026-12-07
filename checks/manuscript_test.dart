@@ -28,6 +28,20 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('AI archive keeps account isolation, source references and local research metadata',(){
+    final chat=StudioChatConversation()..accountKey=studioChatConsentKey('test')..project='بحث'..customTitle='عنوان';
+    final turn=StudioChatTurn('سؤال','Gemini',true)..answer='جواب'..complete=true;
+    chat.turns.add(turn);
+    final saved=studioChatArchive([chat]);
+    final restored=studioChatRestoreArchive(jsonDecode(saved)).single;
+    expect(restored.accountKey,chat.accountKey);
+    expect(restored.title,'عنوان');
+    expect(restored.project,'بحث');
+    expect(restored.turns.single.answer,'جواب');
+    expect(studioChatMarkdownExport(restored),contains('## السؤال'));
+    expect(studioChatRestoreArchive({'format':'shamela-ai-archive-v1','conversations':[{'account_key':'invalid','turns':[]}]}),isEmpty);
+  });
+
   test('agent contextual pages use real ordered IDs and bounded heading segments',(){
     final pages=<Map<String,Object?>>[{'id':5},{'id':9},{'id':20},{'id':30}];
     final headings=<Map<String,Object?>>[{'id':1,'page':5},{'id':2,'page':20}];
