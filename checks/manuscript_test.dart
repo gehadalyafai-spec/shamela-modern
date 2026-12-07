@@ -28,6 +28,18 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('agent page slices preserve exact Unicode text and next offsets',(){
+    final one=studioAgentTextSlice('أب😀ج',0,3);
+    expect(one.text,'أب😀');
+    expect(one.nextOffset,3);
+    expect(one.total,4);
+    final two=studioAgentTextSlice('أب😀ج',3,3);
+    expect(two.text,'ج');
+    expect(two.nextOffset,isNull);
+    expect(studioAgentTextSlice('أب',10,3).text,isEmpty);
+    expect(studioAgentParse({'calls':[{'tool':'read_page','args':{'book_id':42,'page_id':9,'field':'body','offset':20}}],'more':true}).calls.single.args['offset'],20);
+  });
+
   test('AI archive keeps account isolation, source references and local research metadata',(){
     final chat=StudioChatConversation()..accountKey=studioChatConsentKey('test')..project='بحث'..customTitle='عنوان';
     final turn=StudioChatTurn('سؤال','Gemini',true)..answer='جواب'..complete=true;
