@@ -28,6 +28,27 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('agent validates allowed read-only tools and bounded requests',(){
+    final plan=studioAgentParse({'calls':[{'tool':'find_books','args':{'query':'فقه اللغة'}},{'tool':'search_text','args':{'terms':['التلفظ بالنية'],'field':'body','book_id':42}}],'more':true});
+    expect(plan.calls.length,2);
+    expect(plan.more,isTrue);
+    expect(()=>studioAgentParse({'calls':[{'tool':'delete_book','args':{}}],'more':false}),throwsFormatException);
+    expect(()=>studioAgentParse({'calls':[{'tool':'read_page','args':{'book_id':0,'page_id':2,'field':'body'}}],'more':false}),throwsFormatException);
+    expect(()=>studioAgentParse({'calls':[{'tool':'library_info','args':{'path':'secret'}}],'more':false}),throwsFormatException);
+    expect(()=>studioAgentParse({'calls':List.filled(3,{'tool':'library_info','args':{}}),'more':false}),throwsFormatException);
+    expect(studioChatQuickCatalogQuestion('كم عدد الكتب وأقسام المكتبة؟'),isTrue);
+    expect(studioChatQuickCatalogQuestion('هل تفهم أنت وكيف اتصالك بالمكتبة؟'),isFalse);
+  });
+  test('agent catalog tool returns actual book IDs and author counts',(){
+    final books=<Map<String,Object?>>[
+      {'book_id':1,'book_name':'فقه اللغة وسر العربية','author_name':'الثعالبي','main_author':7},
+      {'book_id':2,'book_name':'يتيمة الدهر','author_name':'الثعالبي','main_author':7},
+    ];
+    expect(studioAgentFindBooks(books,'فقه اللغة').single['book_id'],1);
+    expect(studioAgentFindBooks(books,'الثعالبي',authorsOnly:true).single['matching_records'],2);
+    expect(studioAgentFindBooks(books,'اسم غير موجود'),isEmpty);
+  });
+
   test('personal free providers use fixed HTTPS endpoints and isolated consent',(){
     expect(studioFreeProviders.keys,containsAll(['gemini','groq']));
     expect(studioFreeProviders['groq']!.models.first.slug,'qwen/qwen3.8-27b');
