@@ -28,6 +28,24 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('agent contextual pages use real ordered IDs and bounded heading segments',(){
+    final pages=<Map<String,Object?>>[{'id':5},{'id':9},{'id':20},{'id':30}];
+    final headings=<Map<String,Object?>>[{'id':1,'page':5},{'id':2,'page':20}];
+    expect(studioAgentPageWindow(pages,9,1,1),[5,9,20]);
+    expect(studioAgentPageWindow(pages,10,1,1),isEmpty);
+    expect(studioAgentHeadingWindow(pages,headings,1),[5,9]);
+    expect(studioAgentHeadingWindow(pages,headings,1,offset:2),isEmpty);
+    expect(studioAgentRounds('gemini',2),4);
+    expect(studioAgentRounds('groq',2),2);
+    expect(studioAgentQuoteStatus('هذا نص عربي','نص عربي'),'exact');
+    expect(studioAgentQuoteStatus('هذا نص عربي','نص مختلف'),'missing');
+  });
+  test('agent advanced tools reject invalid bounds and arbitrary arguments',(){
+    expect(studioAgentParse({'calls':[{'tool':'get_toc','args':{'book_id':42,'query':'الصيام'}}],'more':true}).calls.single.name,'get_toc');
+    expect(()=>studioAgentParse({'calls':[{'tool':'read_page_range','args':{'book_id':42,'page_id':5,'before':20,'after':1,'field':'body'}}],'more':false}),throwsFormatException);
+    expect(()=>studioAgentParse({'calls':[{'tool':'verify_quote','args':{'book_id':42,'page_id':5,'field':'both','quote':'نص عربي'}}],'more':false}),throwsFormatException);
+  });
+
   test('AI reading appearance validates settings and packaged fonts',(){
     final d=StudioChatReading.fromJson(null);
     expect(d.size,16);
