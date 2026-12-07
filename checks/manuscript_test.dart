@@ -28,6 +28,20 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('compound book research validates model-selected scope and ranks title matches',(){
+    final plan=studioAgentParse({'calls':[{'tool':'research_book','args':{'query':'زاد المعاد','author':'ابن القيم','topic':'الصيام','field':'body'}}],'more':false});
+    expect(plan.calls.single.name,'research_book');
+    final books=<Map<String,Object?>>[
+      {'book_id':9,'book_name':'مختصر زاد المعاد','author_name':'محمد بن عبد الوهاب'},
+      {'book_id':197,'book_name':'زاد المعاد في هدي خير العباد','author_name':'ابن القيم'},
+      {'book_id':198,'book_name':'زاد المعاد - طبعة أخرى','author_name':'ابن قيم الجوزية'},
+    ];
+    expect(studioAgentResearchBooks(books,'زاد المعاد',author:'ابن القيم').map((b)=>b['book_id']),[197,198]);
+    expect(studioAgentResearchBooks(books,'زاد المعاد',author:'غير موجود'),isEmpty);
+    expect(()=>studioAgentParse({'calls':[{'tool':'research_book','args':{'query':'زاد المعاد','topic':'','field':'body'}}],'more':false}),throwsFormatException);
+    expect(studioAgentParse({'calls':[{'tool':'get_toc','args':{'book_id':197,'query':'الصيام','read_matches':false}}],'more':true}).calls.single.args['read_matches'],false);
+  });
+
   test('agent page slices preserve exact Unicode text and next offsets',(){
     final one=studioAgentTextSlice('أب😀ج',0,3);
     expect(one.text,'أب😀');
