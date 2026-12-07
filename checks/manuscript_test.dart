@@ -28,6 +28,30 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('agent heading ranking and contextual slices preserve exact source offsets',(){
+    expect(studioAgentHeadingScore('فصل في الصيام','الصيام'),greaterThan(studioAgentHeadingScore('فصل طويل في أحكام الصيام وأنواعه','الصيام')));
+    expect(studioAgentHeadingScore('صيام التطوع','الصيام'),greaterThan(0));
+    expect(studioAgentHeadingScore('الصيامية','الصيام'),0);
+    final full='${List.filled(50,'مقدمة ').join()}😀 وفي الصيام أحكام. وخاتمة';
+    final slice=studioAgentTopicSlice(full,['الصيام'],40);
+    expect(slice.topicMatched,isTrue);
+    expect(slice.text,contains('الصيام'));
+    expect(studioAgentTextSlice(full,slice.offset,40).text,slice.text);
+    expect(slice.offset,greaterThan(0));
+  });
+  test('agent follows prior identifiers without treating old answers as evidence',(){
+    final t=StudioChatTurn('كتاب سابق','Gemini',true)..complete=true..answer='نص سابق ليس دليلًا';
+    t.catalogBooks.add({'book_id':197,'title':'زاد المعاد','author':'ابن القيم'});
+    final refs=studioAgentPreviousReferences([t],compact:true);
+    expect(jsonEncode(refs),contains('197'));
+    expect(jsonEncode(refs),isNot(contains(t.answer)));
+    t.complete=false;
+    expect(studioAgentPreviousReferences([t],compact:true),isEmpty);
+    final plan=studioAgentParse({'calls':[{'tool':'research_book','args':{'query':'زاد المعاد','topic':'الصيام','terms':['الصوم'],'field':'body'}}],'more':false});
+    expect(plan.calls.single.args['terms'],['الصوم']);
+    expect(()=>studioAgentParse({'calls':[{'tool':'research_book','args':{'query':'زاد المعاد','topic':'الصيام','terms':List.filled(4,'الصوم'),'field':'body'}}],'more':false}),throwsFormatException);
+  });
+
   test('compound book research validates model-selected scope and ranks title matches',(){
     final plan=studioAgentParse({'calls':[{'tool':'research_book','args':{'query':'زاد المعاد','author':'ابن القيم','topic':'الصيام','field':'body'}}],'more':false});
     expect(plan.calls.single.name,'research_book');
