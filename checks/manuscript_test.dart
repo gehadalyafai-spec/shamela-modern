@@ -28,6 +28,25 @@ Map<String,String> readStoredZip(Uint8List bytes) {
   return parts;
 }
 void main(){
+  test('AI reading appearance validates settings and packaged fonts',(){
+    final d=StudioChatReading.fromJson(null);
+    expect(d.size,16);
+    final saved=d.copyWith(font:'Studio Cairo',size:14,width:1200);
+    expect(StudioChatReading.fromJson(saved.toJson()).font,'Studio Cairo');
+    expect(StudioChatReading.fromJson(saved.toJson()).size,14);
+    expect(StudioChatReading.fromJson({'font':'invalid','size':200}).size,24);
+    expect(StudioChatReading.fromJson({'font':'invalid'}).font,d.font);
+  });
+  test('author tool expands actual catalog records by author identifier',(){
+    final books=<Map<String,Object?>>[
+      {'book_id':1,'book_name':'كتاب أول','main_author':57,'author_name':'ابن عثيمين'},
+      {'book_id':2,'book_name':'كتاب ثان','main_author':57,'author_name':'محمد بن صالح العثيمين'},
+      {'book_id':3,'book_name':'شرح مؤلفات ابن عثيمين','main_author':99,'author_name':'مؤلف آخر'},
+    ];
+    expect(studioAgentBooksForAuthors(books,[{'author_id':57,'author':'ابن عثيمين'}]).map((r)=>r['book_id']),[1,2]);
+    expect(studioChatPrompt('ما مؤلفات هذا المؤلف؟',[],[],library:true),contains('book_rows'));
+  });
+
   test('explicit catalog requests use deterministic local records without provider quota',(){
     final rows=<Map<String,Object?>>[
       {'book_id':11235,'book_name':'فقه اللغة وسر العربية','author_name':'أبو منصور الثعالبي'},
